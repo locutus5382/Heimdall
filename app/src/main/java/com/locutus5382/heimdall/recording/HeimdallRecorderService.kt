@@ -43,6 +43,7 @@ class HeimdallRecorderService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        RecorderForensics.note("RECORDER_SERVICE_CREATED")
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
             .createNotificationChannel(NotificationChannel(
                 CHANNEL_ID, getString(R.string.recorder_channel),
@@ -78,6 +79,15 @@ class HeimdallRecorderService : Service() {
                 val phase = state.javaClass.simpleName
                 if (phase != previousPhase) {
                     previousPhase = phase
+                    RecorderForensics.note("RECORDER_PHASE_" + phase +
+                        " id=" + when (state) {
+                            is RecorderStatus.Recording -> state.sessionId
+                            is RecorderStatus.Stopping -> state.sessionId
+                            is RecorderStatus.Saving -> state.sessionId
+                            is RecorderStatus.Finished -> state.sessionId
+                            is RecorderStatus.NeedsAttention -> state.sessionId
+                            else -> "-"
+                        })
                     runCatching {
                         HeimdallTileService.notifyStatusChanged(applicationContext)
                     }
@@ -91,6 +101,8 @@ class HeimdallRecorderService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
+        if (action == START || action == STOP) RecorderForensics.note(
+            "RECORDER_COMMAND_" + if (action == START) "START" else "STOP")
         // Register synchronously on Main, including INSPECT. An earlier command
         // completing must never stop the Service while a newer one is waiting.
         commandTracker.begin(startId)
@@ -120,7 +132,8 @@ class HeimdallRecorderService : Service() {
             startForeground(NOTIFICATION_ID, notification("Preparing recorder"))
             foregroundLive = true
             notificationGate.reset()
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            RecorderForensics.note("FOREGROUND_REJECTED_" + failure.javaClass.simpleName)
             // The engine failure transition is mutex-serialized; retain the
             // command lease until that transition finishes.
             scope.launch {
@@ -143,7 +156,8 @@ class HeimdallRecorderService : Service() {
                         STOP -> engine.stop()
                         else -> Unit
                     }
-                } catch (_: Exception) {
+                } catch (failure: Exception) {
+                    RecorderForensics.note("COMMAND_FAILED_" + failure.javaClass.simpleName)
                     engine.reportStartFailure("COMMAND_FAILED")
                 }
                 when (val state = engine.status.value) {
@@ -247,6 +261,7 @@ class HeimdallRecorderService : Service() {
     }
 
     override fun onDestroy() {
+        RecorderForensics.note("RECORDER_SERVICE_DESTROY")
         // Android calls onDestroy on its main thread. NEVER runBlocking here:
         // the sampler has a Main dispatcher and cancelAndJoin could wait for
         // that same blocked thread (creating a 3s timeout / stuck teardown).
