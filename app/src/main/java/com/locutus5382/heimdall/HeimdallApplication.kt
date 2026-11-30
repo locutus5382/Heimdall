@@ -7,6 +7,7 @@ import android.content.SharedPreferences
 import com.locutus5382.heimdall.engine.RecorderStatus
 import com.locutus5382.heimdall.recording.HeimdallRecorderService
 import com.locutus5382.heimdall.recording.RecorderStatusHub
+import com.locutus5382.heimdall.recording.RecorderForensics
 import com.locutus5382.heimdall.recording.SessionArchive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +19,22 @@ import kotlinx.coroutines.flow.StateFlow
  */
 class HeimdallApplication : Application() {
     val graph: HeimdallAppGraph by lazy { HeimdallAppGraph(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        RecorderForensics.note("APP_STARTED")
+        RecorderForensics.installCrashCapture(this)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        RecorderForensics.note("TRIM_MEMORY_" + level)
+        super.onTrimMemory(level)
+    }
+
+    override fun onLowMemory() {
+        RecorderForensics.note("LOW_MEMORY_CALLBACK")
+        super.onLowMemory()
+    }
 }
 
 class HeimdallAppGraph(application: Application) {
