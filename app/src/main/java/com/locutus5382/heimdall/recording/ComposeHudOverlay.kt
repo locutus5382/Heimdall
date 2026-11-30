@@ -1,0 +1,370 @@
+package com.locutus5382.heimdall.recording
+
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
+import android.util.Log
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.widget.TextView
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import com.locutus5382.heimdall.engine.HudLayout
+import com.locutus5382.heimdall.engine.HudProfile
+import com.locutus5382.heimdall.engine.HudSafetyAlertEngine
+import com.locutus5382.heimdall.engine.HudTelemetryHistory
+import com.locutus5382.heimdall.engine.RecorderStatus
+import com.locutus5382.heimdall.ui.hud2.HeimdallHud2
+import com.locutus5382.heimdall.ui.hud2.Hud2Snapshot
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/**
+ * Single owner for one Compose HUD and its independent 48dp unlock chip.
+ * No sensors, no new recorder, no per-frame timer. Pref changes and actual
+ * persisted-recorder states feed immutable Compose snapshots.
+ *
+ * PULSE informs Compose/lifecycle/visibility, but this owner fixes the unsafe
+ * clear-on-failed-detach pattern: an attached owner is NEVER forgotten.
+ */
+internal class ComposeHudOverlay(context: Context) :
+    SharedPreferences.OnSharedPreferenceChangeListener {
+    private val app = context.applicationContext
+    private val wm = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val main = Handler(Looper.getMainLooper())
+    private val store = HudProfileStore(app)
+    private val stats = MutableStateFlow(
+        Hud2Snapshot(0L, 0L, 0L, null)
+    )
+    private val profile = MutableStateFlow(store.read())
+    private val safety = HudSafetyAlertEngine()
+    private val history = HudTelemetryHistory(60)
+    private var host: ComposeHudHost? = null
+    private var params: WindowManager.LayoutParams? = null
+    private var unlock: TextView? = null
+    private var unlockParams: WindowManager.LayoutParams? = null
+    private var activeSession = -1L
+    private var lastStatus: RecorderStatus = RecorderStatus.Idle
+    private var appForeground = true
+    private var disposed = false
+    private var detachmentPending = false
+    private var lastAttachFailureAt = 0L
+    private var stopRequested = false
+    private val density = app.resources.displayMetrics.density
+    private fun dp(value: Int): Int = (value * density + .5f).toInt()
+    private fun toDp(value: Int): Int = (value / density + .5f).toInt()
+
+    init { store.prefs.registerOnSharedPreferenceChangeListener(this) }
+
+    fun render(status: RecorderStatus, visibleActivity: Boolean) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            main.post { render(status, visibleActivity) }
+            return
+        }
+        if (disposed) return
+        lastStatus = status
+        appForeground = visibleActivity
+        val recording = status as? RecorderStatus.Recording
+        if (recording == null) {
+            activeSession = -1L
+            history.clear()
+            safety.reset()
+            detach()
+            return
+        }
+        if (activeSession != recording.sessionId) {
+            activeSession = recording.sessionId
+            history.clear()
+            safety.reset()
+            stopRequested = false
+        }
+        history.add(recording.sessionId, recording.last)
+        safety.observe(recording.sessionId, recording.last)
+        val now = SystemClock.elapsedRealtime()
+        val fresh = recording.last?.takeIf { sample ->
+            sample.observedElapsedMs?.let { it <= now && now - it <= 5_000L }
+                ?: false
+        }
+        stats.value = Hud2Snapshot(
+            sessionId = recording.sessionId,
+            elapsedMs = (now - (recording.startedElapsedMs ?: now)).coerceAtLeast(0L),
+            persistedSamples = recording.persistedSamples,
+            sample = fresh,
+            history = history.snapshot(),
+            alert = safety.visibleStateAt(now).primary
+        )
+        profile.value = store.read()
+        if (appForeground || !store.enabled() || !Settings.canDrawOverlays(app)) {
+            detach()
+            return
+        }
+        if (detachmentPending) {
+            detach()
+            if (detachmentPending) return
+        }
+        if (host == null && now - lastAttachFailureAt >= 3_000L) attach()
+        syncProfile()
+    }
+
+    override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
+        if (key?.startsWith("hud_") != true || disposed) return
+        main.post { render(lastStatus, appForeground) }
+    }
+
+    private fun attach() {
+        if (host != null || unlock != null || detachmentPending || disposed) return
+        val newHost = ComposeHudHost(app)
+        newHost.setContent {
+            val snapshot by stats.collectAsState()
+            val layout by profile.collectAsState()
+            HeimdallHud2(
+                state = snapshot, profile = layout,
+                onDrag = { dx, dy -> move(dx, dy) },
+                onSettle = ::snap,
+                onCycle = ::cycle,
+                onLock = { store.saveLock(true) },
+                onStop = ::stop
+            )
+        }
+        val layout = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            flags(store.read().locked),
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = dp(store.x())
+            y = dp(store.y())
+            title = "Heimdall Compose HUD"
+        }
+        val result = runCatching { wm.addView(newHost.view, layout) }
+        if (result.isFailure) {
+            lastAttachFailureAt = SystemClock.elapsedRealtime()
+            RecorderForensics.note("HUD_ATTACH_FAILED_" +
+                result.exceptionOrNull()?.javaClass?.simpleName)
+            val detached = releaseOverlayOrRetain(
+                remove = { wm.removeViewImmediate(newHost.view) },
+                attached = { newHost.view.isAttachedToWindow },
+                conceal = { newHost.view.visibility = View.GONE },
+                report = { Log.w("HeimdallHUD2", "Attach rollback failed", it) }
+            )
+            if (detached) newHost.dispose()
+            else {
+                host = newHost
+                params = layout
+                detachmentPending = true
+            }
+            return
+        }
+        host = newHost
+        params = layout
+        newHost.attached()
+        RecorderForensics.note("HUD_ATTACHED_COMPOSE")
+        newHost.view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (host === newHost && !detachmentPending) clampAndUpdate()
+        }
+        newHost.view.post {
+            if (host === newHost && !detachmentPending) {
+                clampAndUpdate()
+                syncProfile()
+            }
+        }
+    }
+
+    private fun flags(locked: Boolean): Int =
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            if (locked) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            else WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+
+    private fun syncProfile() {
+        val h = host ?: return
+        val lp = params ?: return
+        val config = store.read()
+        if (detachmentPending) return
+        val desired = flags(config.locked)
+        if (lp.flags != desired) {
+            lp.flags = desired
+            if (!safeUpdate(h.view, lp)) return
+        }
+        if (config.locked) attachUnlock() else removeUnlock()
+        positionUnlock()
+    }
+
+    private fun attachUnlock() {
+        if (unlock != null || host == null || detachmentPending) return
+        val chip = TextView(app).apply {
+            text = "◈"
+            textSize = 21f
+            setTextColor(android.graphics.Color.rgb(102, 213, 237))
+            gravity = Gravity.CENTER
+            contentDescription = "Unlock Heimdall HUD"
+            background = GradientDrawable().apply {
+                setColor(android.graphics.Color.rgb(18, 24, 32))
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), android.graphics.Color.rgb(80, 113, 134))
+            }
+            setOnClickListener { store.saveLock(false) }
+        }
+        val lp = WindowManager.LayoutParams(
+            dp(48), dp(48),
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            title = "Heimdall HUD unlock"
+        }
+        val added = runCatching { wm.addView(chip, lp) }
+        if (added.isFailure) {
+            val detached = releaseOverlayOrRetain(
+                remove = { wm.removeViewImmediate(chip) },
+                attached = { chip.isAttachedToWindow },
+                conceal = { chip.visibility = View.GONE },
+                report = { Log.w("HeimdallHUD2", "Unlock rollback failed", it) }
+            )
+            if (!detached) {
+                unlock = chip
+                unlockParams = lp
+                detachmentPending = true
+            }
+            RecorderForensics.note("HUD_UNLOCK_ATTACH_FAILED")
+        } else {
+            unlock = chip
+            unlockParams = lp
+            positionUnlock()
+        }
+    }
+
+    private fun removeUnlock(): Boolean {
+        val u = unlock ?: return true
+        val detached = releaseOverlayOrRetain(
+            remove = { wm.removeViewImmediate(u) },
+            attached = { u.isAttachedToWindow },
+            conceal = { u.visibility = View.GONE },
+            report = { Log.w("HeimdallHUD2", "Unlock removal failure", it) }
+        )
+        if (detached) {
+            unlock = null
+            unlockParams = null
+        } else detachmentPending = true
+        return detached
+    }
+
+    private fun detach() {
+        if (!removeUnlock()) return
+        val h = host ?: run {
+            detachmentPending = false
+            return
+        }
+        val removed = releaseOverlayOrRetain(
+            remove = { wm.removeViewImmediate(h.view) },
+            attached = { h.view.isAttachedToWindow },
+            conceal = { h.view.visibility = View.GONE },
+            report = { Log.w("HeimdallHUD2", "HUD removal failed", it) }
+        )
+        if (!removed) {
+            detachmentPending = true
+            return
+        }
+        h.dispose()
+        host = null
+        params = null
+        detachmentPending = false
+        RecorderForensics.note("HUD_DETACHED_COMPOSE")
+    }
+
+    private fun move(dx: Float, dy: Float) {
+        val p = params ?: return
+        if (store.read().locked || detachmentPending) return
+        p.x += dx.toInt()
+        p.y += dy.toInt()
+        clampAndUpdate()
+    }
+    private fun bounds(): Pair<Int, Int> {
+        val screen = wm.maximumWindowMetrics.bounds
+        return screen.width() to screen.height()
+    }
+    private fun clampAndUpdate() {
+        val p = params ?: return
+        val h = host ?: return
+        val (w, height) = bounds()
+        val vw = h.view.width.takeIf { it > 0 } ?: dp(300)
+        val vh = h.view.height.takeIf { it > 0 } ?: dp(130)
+        p.x = p.x.coerceIn(0, (w - vw).coerceAtLeast(0))
+        p.y = p.y.coerceIn(0, (height - vh).coerceAtLeast(0))
+        safeUpdate(h.view, p)
+        positionUnlock()
+    }
+    private fun safeUpdate(view: View, p: WindowManager.LayoutParams): Boolean {
+        if (detachmentPending) return false
+        return runCatching { wm.updateViewLayout(view, p) }.fold(
+            onSuccess = { true },
+            onFailure = {
+                RecorderForensics.note("HUD_UPDATE_FAILED_" + it.javaClass.simpleName)
+                detach()
+                false
+            }
+        )
+    }
+    private fun positionUnlock() {
+        val chip = unlock ?: return
+        val p = unlockParams ?: return
+        val v = host?.view ?: return
+        val mainP = params ?: return
+        if (detachmentPending) return
+        val (w, h) = bounds()
+        p.x = (mainP.x + v.width - dp(50)).coerceIn(0, (w - dp(48)).coerceAtLeast(0))
+        p.y = (mainP.y + v.height).coerceIn(0, (h - dp(48)).coerceAtLeast(0))
+        runCatching { wm.updateViewLayout(chip, p) }.onFailure {
+            RecorderForensics.note("HUD_UNLOCK_UPDATE_FAILED")
+            detach()
+        }
+    }
+    private fun snap() {
+        val p = params ?: return
+        val h = host ?: return
+        val (w, _) = bounds()
+        val vw = h.view.width.coerceAtLeast(1)
+        p.x = if (p.x + vw / 2 < w / 2) dp(10)
+            else (w - vw - dp(10)).coerceAtLeast(0)
+        clampAndUpdate()
+        store.savePosition(toDp(p.x), toDp(p.y))
+    }
+    private fun cycle() {
+        val next = when (store.read().layout) {
+            HudLayout.PILL -> HudLayout.RIBBON
+            HudLayout.RIBBON -> HudLayout.CARD
+            HudLayout.CARD, HudLayout.SPINE -> HudLayout.PILL
+        }
+        store.saveLayout(next)
+    }
+    private fun stop() {
+        if (stopRequested) return
+        stopRequested = true
+        runCatching {
+            app.startForegroundService(Intent(app, HeimdallRecorderService::class.java)
+                .setAction(HeimdallRecorderService.STOP))
+        }.onFailure {
+            stopRequested = false
+            RecorderForensics.note("HUD_STOP_DISPATCH_FAILED")
+        }
+    }
+
+    fun close() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            main.post { close() }
+            return
+        }
+        disposed = true
+        store.prefs.unregisterOnSharedPreferenceChangeListener(this)
+        detach()
+    }
+}
