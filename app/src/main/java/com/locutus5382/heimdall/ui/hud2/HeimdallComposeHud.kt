@@ -209,13 +209,17 @@ private fun HudHistory(history: List<HudTelemetryHistory.Point>) {
         for (index in 1 until points.size) {
             val a = points[index - 1]
             val b = points[index]
-            if (a.cpuLoad == null || b.cpuLoad == null ||
+            // These Point fields are defined in a different Gradle module;
+            // Kotlin cannot smart-cast their public properties directly.
+            val aLoad = a.cpuLoad
+            val bLoad = b.cpuLoad
+            if (aLoad == null || bLoad == null ||
                 b.timeMs - a.timeMs > 5_000L) continue
             drawLine(Ink.cyan,
                 Offset(((a.timeMs - first) / span).coerceIn(0f, 1f) * size.width,
-                    size.height * (1f - (a.cpuLoad / 100.0).toFloat())),
+                    size.height * (1f - (aLoad / 100.0).toFloat())),
                 Offset(((b.timeMs - first) / span).coerceIn(0f, 1f) * size.width,
-                    size.height * (1f - (b.cpuLoad / 100.0).toFloat())),
+                    size.height * (1f - (bLoad / 100.0).toFloat())),
                 strokeWidth = 1.7.dp.toPx(), cap = StrokeCap.Round)
         }
     }
