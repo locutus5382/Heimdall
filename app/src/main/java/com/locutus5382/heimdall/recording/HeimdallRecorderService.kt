@@ -40,6 +40,7 @@ class HeimdallRecorderService : Service() {
     private val commandTracker = ServiceCommandTracker()
     private val notificationGate = RecorderNotificationGate()
     private lateinit var engine: NativeRecorderEngine
+    private lateinit var composeHud: ComposeHudOverlay
 
     override fun onCreate() {
         super.onCreate()
@@ -57,13 +58,29 @@ class HeimdallRecorderService : Service() {
             overhead = RecorderOverheadHub.monitor,
             processCpuNowMs = { android.os.Process.getElapsedCpuTime() },
         )
+        // Opt-in Compose HUD is a disposable Service observer, not a sampler.
+        composeHud = ComposeHudOverlay(applicationContext)
+        scope.launch {
+            AppVisibilityHub.visible.collect { visible ->
+                runCatching { composeHud.render(engine.status.value, visible) }
+                    .onFailure {
+                        RecorderForensics.note("HUD_VISIBILITY_RENDER_FAILED_" +
+                            it.javaClass.simpleName)
+                    }
+            }
+        }
         scope.launch {
             var previousPhase: String? = null
             engine.status.collect { state ->
                 RecorderStatusHub.publish(state)
-                // Bifrost V2 clean-slate: the rejected Canvas HUD is retired.
-                // No overlay is attached until the separately reviewed HUD 2.0
-                // implementation is ready. Recording and notification still run.
+                // HUD 2.0 receives only the recorder's committed state.
+                // Any overlay failure is isolated from SQLite and engine state.
+                runCatching {
+                    composeHud.render(state, AppVisibilityHub.visible.value)
+                }.onFailure {
+                    RecorderForensics.note("HUD_STATUS_RENDER_FAILED_" +
+                        it.javaClass.simpleName)
+                }
                 when (state) {
                     is RecorderStatus.Recording, is RecorderStatus.Stopping,
                     is RecorderStatus.Saving, RecorderStatus.Preparing ->
@@ -272,6 +289,7 @@ class HeimdallRecorderService : Service() {
         // Preserve the original startup error rather than masking it here.
         val state = if (::engine.isInitialized) engine.status.value
             else RecorderStatus.Idle
+        if (::composeHud.isInitialized) runCatching { composeHud.close() }
         scope.cancel()
         engineScope.cancel()
         val interrupted = when (state) {
