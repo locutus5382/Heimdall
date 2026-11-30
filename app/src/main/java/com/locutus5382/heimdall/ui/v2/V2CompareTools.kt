@@ -217,13 +217,6 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel) {
                 }
             }
         }
-        V2Surface {
-            Text("HUD 2.0  /  REBUILD IN PROGRESS",
-                color = V2Palette.amber, fontWeight = FontWeight.Bold)
-            Text("The rejected overlay is disabled in this branch. " +
-                "It will not start with the recorder. " +
-                "A new micro HUD and Studio will be implemented independently.",
-                color = V2Palette.muted, fontSize = 12.sp)
-        }
+        V2ComposeHudStudio()
     }
 }

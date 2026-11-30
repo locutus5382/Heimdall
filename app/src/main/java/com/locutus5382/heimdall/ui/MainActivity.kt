@@ -13,6 +13,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import com.locutus5382.heimdall.HeimdallApplication
+import com.locutus5382.heimdall.recording.AppVisibilityHub
 import com.locutus5382.heimdall.engine.RecorderStatus
 import com.locutus5382.heimdall.ui.dashboard.DashboardViewModel
 import com.locutus5382.heimdall.ui.v2.BifrostV2Theme
@@ -109,7 +110,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        AppVisibilityHub.setVisible(true)
         if (::dashboard.isInitialized)
             dashboard.onOverlayPermissionChanged(Settings.canDrawOverlays(this))
+    }
+
+    override fun onPause() {
+        AppVisibilityHub.setVisible(false)
+        super.onPause()
     }
 }

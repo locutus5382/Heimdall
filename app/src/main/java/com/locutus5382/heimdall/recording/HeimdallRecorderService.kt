@@ -40,9 +40,11 @@ class HeimdallRecorderService : Service() {
     private val commandTracker = ServiceCommandTracker()
     private val notificationGate = RecorderNotificationGate()
     private lateinit var engine: NativeRecorderEngine
+    private lateinit var composeHud: ComposeHudOverlay
 
     override fun onCreate() {
         super.onCreate()
+        RecorderForensics.note("RECORDER_SERVICE_CREATED")
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
             .createNotificationChannel(NotificationChannel(
                 CHANNEL_ID, getString(R.string.recorder_channel),
@@ -56,13 +58,29 @@ class HeimdallRecorderService : Service() {
             overhead = RecorderOverheadHub.monitor,
             processCpuNowMs = { android.os.Process.getElapsedCpuTime() },
         )
+        // Opt-in Compose HUD is a disposable Service observer, not a sampler.
+        composeHud = ComposeHudOverlay(applicationContext)
+        scope.launch {
+            AppVisibilityHub.visible.collect { visible ->
+                runCatching { composeHud.render(engine.status.value, visible) }
+                    .onFailure {
+                        RecorderForensics.note("HUD_VISIBILITY_RENDER_FAILED_" +
+                            it.javaClass.simpleName)
+                    }
+            }
+        }
         scope.launch {
             var previousPhase: String? = null
             engine.status.collect { state ->
                 RecorderStatusHub.publish(state)
-                // Bifrost V2 clean-slate: the rejected Canvas HUD is retired.
-                // No overlay is attached until the separately reviewed HUD 2.0
-                // implementation is ready. Recording and notification still run.
+                // HUD 2.0 receives only the recorder's committed state.
+                // Any overlay failure is isolated from SQLite and engine state.
+                runCatching {
+                    composeHud.render(state, AppVisibilityHub.visible.value)
+                }.onFailure {
+                    RecorderForensics.note("HUD_STATUS_RENDER_FAILED_" +
+                        it.javaClass.simpleName)
+                }
                 when (state) {
                     is RecorderStatus.Recording, is RecorderStatus.Stopping,
                     is RecorderStatus.Saving, RecorderStatus.Preparing ->
@@ -78,6 +96,15 @@ class HeimdallRecorderService : Service() {
                 val phase = state.javaClass.simpleName
                 if (phase != previousPhase) {
                     previousPhase = phase
+                    RecorderForensics.note("RECORDER_PHASE_" + phase +
+                        " id=" + when (state) {
+                            is RecorderStatus.Recording -> state.sessionId
+                            is RecorderStatus.Stopping -> state.sessionId
+                            is RecorderStatus.Saving -> state.sessionId
+                            is RecorderStatus.Finished -> state.sessionId
+                            is RecorderStatus.NeedsAttention -> state.sessionId
+                            else -> "-"
+                        })
                     runCatching {
                         HeimdallTileService.notifyStatusChanged(applicationContext)
                     }
@@ -91,6 +118,8 @@ class HeimdallRecorderService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
+        if (action == START || action == STOP) RecorderForensics.note(
+            "RECORDER_COMMAND_" + if (action == START) "START" else "STOP")
         // Register synchronously on Main, including INSPECT. An earlier command
         // completing must never stop the Service while a newer one is waiting.
         commandTracker.begin(startId)
@@ -120,7 +149,8 @@ class HeimdallRecorderService : Service() {
             startForeground(NOTIFICATION_ID, notification("Preparing recorder"))
             foregroundLive = true
             notificationGate.reset()
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            RecorderForensics.note("FOREGROUND_REJECTED_" + failure.javaClass.simpleName)
             // The engine failure transition is mutex-serialized; retain the
             // command lease until that transition finishes.
             scope.launch {
@@ -143,7 +173,8 @@ class HeimdallRecorderService : Service() {
                         STOP -> engine.stop()
                         else -> Unit
                     }
-                } catch (_: Exception) {
+                } catch (failure: Exception) {
+                    RecorderForensics.note("COMMAND_FAILED_" + failure.javaClass.simpleName)
                     engine.reportStartFailure("COMMAND_FAILED")
                 }
                 when (val state = engine.status.value) {
@@ -247,6 +278,7 @@ class HeimdallRecorderService : Service() {
     }
 
     override fun onDestroy() {
+        RecorderForensics.note("RECORDER_SERVICE_DESTROY")
         // Android calls onDestroy on its main thread. NEVER runBlocking here:
         // the sampler has a Main dispatcher and cancelAndJoin could wait for
         // that same blocked thread (creating a 3s timeout / stuck teardown).
@@ -257,6 +289,7 @@ class HeimdallRecorderService : Service() {
         // Preserve the original startup error rather than masking it here.
         val state = if (::engine.isInitialized) engine.status.value
             else RecorderStatus.Idle
+        if (::composeHud.isInitialized) runCatching { composeHud.close() }
         scope.cancel()
         engineScope.cancel()
         val interrupted = when (state) {

@@ -171,6 +171,18 @@ class RuntimeDiagnostics(context: Context) {
             }.getOrNull())
         line("Process CPU time since launch ms",
             runCatching { android.os.Process.getElapsedCpuTime() }.getOrNull())
+        // Android exit records distinguish low-memory process kills from
+        // sampler READ/WRITE failures and ordinary user/system stops.
+        val exitHistory = RecorderForensics.exitReasons(app)
+        line("Recent process exit reason",
+            exitHistory.firstOrNull() ?: "unavailable")
+        exitHistory.drop(1).take(3).forEachIndexed { index, value ->
+            line("Earlier process exit " + (index + 2), value)
+        }
+        line("Previous captured crash", RecorderForensics.lastCrash(app)
+            ?.lineSequence()?.take(8)?.joinToString(" / ") ?: "none")
+        line("Recorder lifecycle breadcrumbs",
+            RecorderForensics.recent(18).joinToString(" | ").ifBlank { "none" })
         line("Overhead measurement caveat",
             "App PSS/CPU include UI, service, analysis and report rendering; " +
                 "compare controlled idle-vs-recording runs on Odin")
