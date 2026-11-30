@@ -34,6 +34,6 @@ class BifrostV2NavigationAndroidTest {
         compose.onNodeWithContentDescription("Navigate to Tools").performClick()
         compose.onNodeWithText("LOCAL DEVICE UTILITIES").assertExists()
         compose.onNodeWithText("RUN DIAGNOSTICS").assertExists()
-        compose.onNodeWithText("HUD 2.0  /  REBUILD IN PROGRESS").assertExists()
+        compose.onNodeWithText("HUD STUDIO  /  REAL COMPOSE COMPONENTS").assertExists()
     }
 }
