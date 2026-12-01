@@ -17,6 +17,8 @@ import android.widget.TextView
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.locutus5382.heimdall.engine.HudLayout
+import com.locutus5382.heimdall.engine.HudPixelPoint
+import com.locutus5382.heimdall.engine.HudWindowPlacement
 import com.locutus5382.heimdall.engine.HudVisibilityGate
 import com.locutus5382.heimdall.engine.HudWindowTruth
 import com.locutus5382.heimdall.ui.hud2.Hud2Phase
@@ -60,6 +62,11 @@ internal class ComposeHudOverlay(context: Context) :
     private var detachmentPending = false
     private var lastAttachFailureAt = 0L
     private var stopRequested = false
+    private var appliedPosition: HudPixelPoint? = null
+    private var unlockAppliedPosition: HudPixelPoint? = null
+    private var updatingWindow = false
+    private var dragRemainderX = 0f
+    private var dragRemainderY = 0f
     private var startRequested = false
     private var lastAlertSampleElapsedMs = Long.MIN_VALUE
     private val density = app.resources.displayMetrics.density
@@ -223,6 +230,9 @@ internal class ComposeHudOverlay(context: Context) :
         }
         host = newHost
         params = layout
+        appliedPosition = HudPixelPoint(layout.x, layout.y)
+        dragRemainderX = 0f
+        dragRemainderY = 0f
         newHost.attached()
         RecorderForensics.note("HUD_ATTACHED_COMPOSE")
         newHost.view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
@@ -306,6 +316,7 @@ internal class ComposeHudOverlay(context: Context) :
         } else {
             unlock = chip
             unlockParams = lp
+            unlockAppliedPosition = HudPixelPoint(lp.x, lp.y)
             positionUnlock()
         }
     }
@@ -321,6 +332,7 @@ internal class ComposeHudOverlay(context: Context) :
         if (detached) {
             unlock = null
             unlockParams = null
+            unlockAppliedPosition = null
         } else detachmentPending = true
         return detached
     }
@@ -349,44 +361,77 @@ internal class ComposeHudOverlay(context: Context) :
         h.dispose()
         host = null
         params = null
+        appliedPosition = null
+        dragRemainderX = 0f
+        dragRemainderY = 0f
         detachmentPending = false
         RecorderForensics.note("HUD_DETACHED_COMPOSE")
         publishWindowState()
     }
 
+
     private fun move(dx: Float, dy: Float) {
         val p = params ?: return
-        if (store.read().locked || store.positionLocked() || detachmentPending) return
-        p.x += dx.toInt()
-        p.y += dy.toInt()
+        if (host == null || store.read().locked ||
+            store.positionLocked() || detachmentPending) return
+        // Accumulate sub-pixel deltas rather than losing every small drag.
+        if (!dx.isFinite() || !dy.isFinite()) return
+        dragRemainderX += dx
+        dragRemainderY += dy
+        val changeX = dragRemainderX.toInt()
+        val changeY = dragRemainderY.toInt()
+        dragRemainderX -= changeX
+        dragRemainderY -= changeY
+        if (changeX == 0 && changeY == 0) return
+        p.x = (p.x.toLong() + changeX).coerceIn(
+            Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
+        p.y = (p.y.toLong() + changeY).coerceIn(
+            Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
         clampAndUpdate()
     }
+
     private fun bounds(): Pair<Int, Int> {
         val screen = wm.maximumWindowMetrics.bounds
         return screen.width() to screen.height()
     }
+
     private fun clampAndUpdate() {
         val p = params ?: return
         val h = host ?: return
+        if (detachmentPending || updatingWindow) return
         val (w, height) = bounds()
         val vw = h.view.width.takeIf { it > 0 } ?: dp(300)
         val vh = h.view.height.takeIf { it > 0 } ?: dp(130)
-        p.x = p.x.coerceIn(0, (w - vw).coerceAtLeast(0))
-        p.y = p.y.coerceIn(0, (height - vh).coerceAtLeast(0))
-        safeUpdate(h.view, p)
+        val corrected = HudWindowPlacement.clamp(p.x, p.y, w, height, vw, vh)
+        p.x = corrected.x
+        p.y = corrected.y
+        // Layout callbacks may occur repeatedly after Compose measurements.
+        // Never call WindowManager again when coordinates are already applied.
+        if (appliedPosition != corrected && !safeUpdate(h.view, p)) return
         positionUnlock()
     }
+
     private fun safeUpdate(view: View, p: WindowManager.LayoutParams): Boolean {
-        if (detachmentPending) return false
-        return runCatching { wm.updateViewLayout(view, p) }.fold(
-            onSuccess = { true },
-            onFailure = {
-                RecorderForensics.note("HUD_UPDATE_FAILED_" + it.javaClass.simpleName)
-                detach()
-                false
-            }
-        )
+        if (detachmentPending || updatingWindow) return false
+        updatingWindow = true
+        return try {
+            runCatching { wm.updateViewLayout(view, p) }.fold(
+                onSuccess = {
+                    if (host?.view === view)
+                        appliedPosition = HudPixelPoint(p.x, p.y)
+                    true
+                },
+                onFailure = {
+                    RecorderForensics.note("HUD_UPDATE_FAILED_" + it.javaClass.simpleName)
+                    detach()
+                    false
+                }
+            )
+        } finally {
+            updatingWindow = false
+        }
     }
+
     private fun positionUnlock() {
         val chip = unlock ?: return
         val p = unlockParams ?: return
@@ -394,23 +439,41 @@ internal class ComposeHudOverlay(context: Context) :
         val mainP = params ?: return
         if (detachmentPending) return
         val (w, h) = bounds()
-        p.x = (mainP.x + v.width - dp(50)).coerceIn(0, (w - dp(48)).coerceAtLeast(0))
-        p.y = (mainP.y + v.height).coerceIn(0, (h - dp(48)).coerceAtLeast(0))
-        runCatching { wm.updateViewLayout(chip, p) }.onFailure {
+        val desired = HudWindowPlacement.unlock(
+            mainP.x, mainP.y, v.width, v.height, w, h, dp(48), dp(2)
+        )
+        p.x = desired.x
+        p.y = desired.y
+        if (desired == unlockAppliedPosition) return
+        runCatching { wm.updateViewLayout(chip, p) }.onSuccess {
+            unlockAppliedPosition = desired
+        }.onFailure {
             RecorderForensics.note("HUD_UNLOCK_UPDATE_FAILED")
             detach()
         }
     }
+
     private fun snap() {
         val p = params ?: return
         val h = host ?: return
-        val (w, _) = bounds()
-        val vw = h.view.width.coerceAtLeast(1)
-        p.x = if (p.x + vw / 2 < w / 2) dp(10)
-            else (w - vw - dp(10)).coerceAtLeast(0)
+        if (detachmentPending) return
+        val (w, height) = bounds()
+        val vw = h.view.width.takeIf { it > 0 } ?: dp(300)
+        val vh = h.view.height.takeIf { it > 0 } ?: dp(130)
+        val placement = HudWindowPlacement.snap(
+            p.x, p.y, w, height, vw, vh, dp(10)
+        )
+        p.x = placement.x
+        p.y = placement.y
+        dragRemainderX = 0f
+        dragRemainderY = 0f
         clampAndUpdate()
-        store.savePosition(toDp(p.x), toDp(p.y))
+        // Never persist coordinates from a failed, removed overlay.
+        if (host === h && !detachmentPending && appliedPosition == placement) {
+            store.savePosition(toDp(placement.x), toDp(placement.y))
+        }
     }
+
     private fun cycle() {
         val next = when (store.read().layout) {
             HudLayout.PILL -> HudLayout.RIBBON
