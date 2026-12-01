@@ -1,7 +1,7 @@
 package com.locutus5382.heimdall.ui.v2
 
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
@@ -11,6 +11,7 @@ import com.locutus5382.heimdall.engine.HudProfile
 import com.locutus5382.heimdall.engine.HudLayout
 import com.locutus5382.heimdall.engine.HudMetric
 import com.locutus5382.heimdall.engine.DeviceSample
+import com.locutus5382.heimdall.ui.navigation.BifrostTestActivity
 import com.locutus5382.heimdall.ui.hud2.HeimdallHud2
 import com.locutus5382.heimdall.ui.hud2.Hud2Phase
 import com.locutus5382.heimdall.ui.hud2.Hud2Snapshot
@@ -24,7 +25,10 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class Hud2ReadyControlAndroidTest {
-    @get:Rule val compose = createComposeRule()
+    // The test runner's generic ComponentActivity is not registered in the
+    // target APK, especially after R8. Use the existing non-exported host
+    // present only in debug/leanDebug manifests.
+    @get:Rule val compose = createAndroidComposeRule<BifrostTestActivity>()
 
     @Test fun readyHudOffersStartAndIndependentMovementLock() {
         var starts = 0
