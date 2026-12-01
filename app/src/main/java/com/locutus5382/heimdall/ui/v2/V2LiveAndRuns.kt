@@ -129,7 +129,7 @@ internal fun V2LiveScreen(
                 Box(Modifier.background(V2Palette.panel, RoundedCornerShape(25.dp))
                     .border(1.dp, V2Palette.border, RoundedCornerShape(25.dp))
                     .padding(horizontal = 11.dp, vertical = 7.dp)) {
-                    Text("●  OFFLINE", color = V2Palette.teal, fontSize = 10.sp,
+                    Text("●  LOCAL", color = V2Palette.teal, fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -180,7 +180,8 @@ private fun V2RecorderCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(7.dp).height(7.dp)
                 .background(accent, RoundedCornerShape(5.dp)))
-            Text("  " + status, color = accent, fontSize = 11.sp,
+            Spacer(Modifier.width(7.dp))
+            Text(status, color = accent, fontSize = 11.sp,
                 fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Text(
                 when (val s = state.status) {
