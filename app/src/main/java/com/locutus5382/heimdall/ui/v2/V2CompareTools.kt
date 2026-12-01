@@ -217,6 +217,7 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel) {
                 }
             }
         }
+        V2ClusterTuneCard()
         V2ComposeHudStudio()
     }
 }

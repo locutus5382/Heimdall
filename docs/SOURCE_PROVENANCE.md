@@ -25,10 +25,16 @@ Upstream license: https://github.com/AurelioB/ClusterTune/blob/main/LICENSE
 - **Current integration:** user-entered ClusterTune profile names and source-qualified
   observed CPU/GPU frequency evidence. A manually declared profile is **not**
   a verified applied profile.
-- **Future implementation:** optional, explicitly user-approved, read-only
-  `state.get` through ClusterTune's public API. Never call write or tuning methods.
-  If MIT-covered source is incorporated, preserve its full license and required
-  copyright notice in distributed copies.
+- **Current on-demand reader:** Tools provides an explicit, opt-in, read-only
+  `state.get` request through ClusterTune's public ContentProvider API. It
+  displays provider-reported profile and CPU/GPU maximums. It never uses
+  `tuning.set`, `profile.apply`, root or device-control operations.
+- **Not yet implemented:** automatic capture and immutable provenance stamping
+  into each DUKO recording. On-demand API status must not be presented as saved
+  session evidence. Future session provenance also needs source, time and user
+  authorization recorded alongside the profile.
+- If MIT-covered source is incorporated later, preserve its license and
+  required copyright notice in distributed copies.
 
 ## PULSE — keiretrogaming — GNU GPL version 2
 

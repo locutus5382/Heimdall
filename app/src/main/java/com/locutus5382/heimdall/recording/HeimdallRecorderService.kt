@@ -184,11 +184,19 @@ class HeimdallRecorderService : Service() {
             notificationGate.reset()
         } catch (failure: Exception) {
             RecorderForensics.note("FOREGROUND_REJECTED_" + failure.javaClass.simpleName)
-            // The engine failure transition is mutex-serialized; retain the
-            // command lease until that transition finishes.
+            // A HUD-only ARM failure must never mark a running recorder as failed.
+            // Roll back the preference and preserve the existing recorder status.
             scope.launch {
                 try {
-                    engine.reportStartFailure("FOREGROUND_NOT_ALLOWED")
+                    if (action == ARM_HUD) {
+                        hudPreferences.setEnabled(false)
+                        runCatching {
+                            composeHud.render(engine.status.value, AppVisibilityHub.visible.value)
+                        }
+                    } else {
+                        // START/STOP failure transitions remain serialized by the engine.
+                        engine.reportStartFailure("FOREGROUND_NOT_ALLOWED")
+                    }
                 } finally {
                     commandTracker.finish()
                     stopIfNoCommandsAndTerminal()
@@ -215,7 +223,14 @@ class HeimdallRecorderService : Service() {
                     }
                 } catch (failure: Exception) {
                     RecorderForensics.note("COMMAND_FAILED_" + failure.javaClass.simpleName)
-                    engine.reportStartFailure("COMMAND_FAILED")
+                    if (action == ARM_HUD) {
+                        hudPreferences.setEnabled(false)
+                        runCatching {
+                            composeHud.render(engine.status.value, AppVisibilityHub.visible.value)
+                        }
+                    } else {
+                        engine.reportStartFailure("COMMAND_FAILED")
+                    }
                 }
                 when (val state = engine.status.value) {
                     is RecorderStatus.Recording, is RecorderStatus.Stopping,

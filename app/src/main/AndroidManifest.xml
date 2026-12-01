@@ -4,6 +4,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- Optional, explicit user grant for the in-game HUD. No accessibility use. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <!-- Optional local read-only inter-app API; no Internet or vendor tuning permissions. -->
+    <queries>
+        <provider android:authorities="com.aure.clustertune.api"/>
+    </queries>
     <!-- Deliberately NO INTERNET, root, boot, accessibility, device-administration or remote telemetry. -->
     <application
         android:name=".HeimdallApplication"
