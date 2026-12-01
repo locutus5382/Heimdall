@@ -29,11 +29,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.locutus5382.heimdall.engine.DeviceSample
 import com.locutus5382.heimdall.engine.HudLayout
 import com.locutus5382.heimdall.engine.HudProfile
 import com.locutus5382.heimdall.engine.HudTelemetryHistory
 import com.locutus5382.heimdall.recording.HudProfileStore
+import com.locutus5382.heimdall.recording.HudWindowStatusHub
 import com.locutus5382.heimdall.recording.HeimdallRecorderService
 import com.locutus5382.heimdall.ui.hud2.HeimdallHud2
 import com.locutus5382.heimdall.ui.hud2.Hud2Snapshot
@@ -49,6 +51,7 @@ internal fun V2ComposeHudStudio() {
     val store = remember(context) { HudProfileStore(context.applicationContext) }
     var config by remember(store) { mutableStateOf(store.read()) }
     var enabled by remember(store) { mutableStateOf(store.enabled()) }
+    val hudWindow by HudWindowStatusHub.state.collectAsStateWithLifecycle()
     var positionLocked by remember(store) { mutableStateOf(store.positionLocked()) }
     var permission by remember(context) {
         mutableStateOf(Settings.canDrawOverlays(context))
@@ -166,13 +169,25 @@ internal fun V2ComposeHudStudio() {
                 }
             ) { Text(if (enabled) "DISABLE HUD" else "ENABLE HUD") }
         }
-        Text(if (enabled && permission)
-            "HUD armed. READY/START is available while not recording; " +
-                "STOP & SAVE is available during recording. Exit Heimdall to show it."
-        else if (!permission)
-            "Overlay permission is optional. Recording works without it."
-        else "HUD disabled. Recording and DUKO continue normally.",
-            color = V2Palette.muted, fontSize = 11.sp)
+        Text(when {
+            !permission -> "Overlay permission is optional. Recording works without it."
+            !enabled -> "HUD disabled. Recording and DUKO continue normally."
+            hudWindow.detachmentPending ->
+                "HUD window detach is pending; a new window will not be created until removal succeeds."
+            hudWindow.visible -> "HUD is attached and visible outside Heimdall."
+            else -> "HUD requested. It hides while Heimdall is open; " +
+                "switch to your game to use READY / START or STOP & SAVE."
+        }, color = V2Palette.muted, fontSize = 11.sp)
+        if (enabled && permission) {
+            Text(
+                if (hudWindow.requested != enabled)
+                    "Window status: awaiting recorder service update"
+                else "Window attached: ${if (hudWindow.attached) "YES" else "NO"}" +
+                    "  ·  Visible: ${if (hudWindow.visible) "YES" else "NO"}" +
+                    "  ·  ${hudWindow.reason.replace('_', ' ')}",
+                color = V2Palette.subtle, fontSize = 10.sp
+            )
+        }
         issue?.let { Text(it, color = V2Palette.coral, fontSize = 11.sp) }
         Text("PIN locks movement while keeping recording buttons usable. " +
             "TOUCH-THROUGH locks HUD touches with a separate 48dp unlock chip. " +

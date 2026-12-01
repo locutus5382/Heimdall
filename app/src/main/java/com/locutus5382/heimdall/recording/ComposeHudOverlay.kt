@@ -18,6 +18,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.locutus5382.heimdall.engine.HudLayout
 import com.locutus5382.heimdall.engine.HudVisibilityGate
+import com.locutus5382.heimdall.engine.HudWindowTruth
 import com.locutus5382.heimdall.ui.hud2.Hud2Phase
 import com.locutus5382.heimdall.engine.HudProfile
 import com.locutus5382.heimdall.engine.HudSafetyAlertEngine
@@ -127,7 +128,10 @@ internal class ComposeHudOverlay(context: Context) :
         positionLocked.value = store.positionLocked()
         if (detachmentPending) {
             detach()
-            if (detachmentPending) return
+            if (detachmentPending) {
+                publishWindowState()
+                return
+            }
         }
         val decision = HudVisibilityGate.resolve(
             requested = store.enabled(),
@@ -137,10 +141,29 @@ internal class ComposeHudOverlay(context: Context) :
         )
         if (!decision.show) {
             detach()
+            publishWindowState()
             return
         }
         if (host == null && now - lastAttachFailureAt >= 3_000L) attach()
         syncProfile()
+        publishWindowState()
+    }
+
+    /**
+     * Publish measured WindowManager state, not the user preference alone.
+     * A requested HUD can be intentionally hidden in Heimdall, waiting for
+     * an attach retry, or held during a failed-detach rollback.
+     */
+    private fun publishWindowState() {
+        val window = host?.view
+        HudWindowStatusHub.publish(HudWindowTruth.resolve(
+            requested = store.enabled(),
+            overlayPermission = Settings.canDrawOverlays(app),
+            appForeground = appForeground,
+            detachPending = detachmentPending,
+            windowAttached = window?.isAttachedToWindow == true,
+            windowVisible = window?.visibility == View.VISIBLE,
+        ))
     }
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
@@ -294,9 +317,13 @@ internal class ComposeHudOverlay(context: Context) :
     }
 
     private fun detach() {
-        if (!removeUnlock()) return
+        if (!removeUnlock()) {
+            publishWindowState()
+            return
+        }
         val h = host ?: run {
             detachmentPending = false
+            publishWindowState()
             return
         }
         val removed = releaseOverlayOrRetain(
@@ -307,6 +334,7 @@ internal class ComposeHudOverlay(context: Context) :
         )
         if (!removed) {
             detachmentPending = true
+            publishWindowState()
             return
         }
         h.dispose()
@@ -314,6 +342,7 @@ internal class ComposeHudOverlay(context: Context) :
         params = null
         detachmentPending = false
         RecorderForensics.note("HUD_DETACHED_COMPOSE")
+        publishWindowState()
     }
 
     private fun move(dx: Float, dy: Float) {
@@ -414,5 +443,6 @@ internal class ComposeHudOverlay(context: Context) :
         disposed = true
         store.prefs.unregisterOnSharedPreferenceChangeListener(this)
         detach()
+        publishWindowState()
     }
 }
