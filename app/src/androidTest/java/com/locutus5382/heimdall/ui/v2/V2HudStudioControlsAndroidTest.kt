@@ -2,12 +2,15 @@ package com.locutus5382.heimdall.ui.v2
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.locutus5382.heimdall.engine.HudMetric
@@ -28,6 +31,35 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class V2HudStudioControlsAndroidTest {
     @get:Rule val compose = createAndroidComposeRule<BifrostTestActivity>()
+
+    @Test fun narrowHudStudioKeepsEnableAndTouchActionsWithinViewport() {
+        val store = HudProfileStore(compose.activity.applicationContext)
+        val before = store.read()
+        val beforeEnabled = store.enabled()
+        val beforePositionLock = store.positionLocked()
+        try {
+            store.save(HudProfile())
+            store.setEnabled(false)
+            store.savePositionLock(false)
+            compose.setContent {
+                // Simulate a narrow, vertically scrolling Tools pane.
+                Column(Modifier.width(310.dp).verticalScroll(rememberScrollState())) {
+                    V2ComposeHudStudio()
+                }
+            }
+            for (label in listOf("PIN POSITION", "TOUCH-THROUGH", "ENABLE HUD")) {
+                val control = compose.onNodeWithText(label)
+                control.performScrollTo().assertIsDisplayed()
+                val maxRight = 310f * compose.activity.resources.displayMetrics.density
+                assertTrue(label + " is clipped horizontally",
+                    control.fetchSemanticsNode().boundsInRoot.right <= maxRight + 2f)
+            }
+        } finally {
+            store.save(before)
+            store.setEnabled(beforeEnabled)
+            store.savePositionLock(beforePositionLock)
+        }
+    }
 
     @Test fun panelOpacityWidthAndMetricChooserPersistWithoutRecording() {
         val store = HudProfileStore(compose.activity.applicationContext)

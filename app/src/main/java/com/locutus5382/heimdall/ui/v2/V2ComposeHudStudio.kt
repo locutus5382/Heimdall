@@ -8,7 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -47,6 +48,7 @@ import com.locutus5382.heimdall.ui.hud2.Hud2Snapshot
  * Production HUD renderer inside the real Tools/Studio. Preview values are
  * deliberately marked DEMO. Recording stays independent of Studio.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun V2ComposeHudStudio() {
     val context = LocalContext.current
@@ -112,8 +114,10 @@ internal fun V2ComposeHudStudio() {
         Text("The same layout renders in HUD Studio and over the game. " +
             "Preview uses DEMO data; wide RIBBON can be scrolled horizontally.",
             color = V2Palette.muted, fontSize = 11.sp)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = 3) {
             listOf(HudLayout.PILL, HudLayout.RIBBON, HudLayout.CARD).forEach { layout ->
                 OutlinedButton(onClick = { store.saveLayout(layout) }) {
                     Text(layout.token.uppercase(), color = if (config.layout == layout)
@@ -133,10 +137,13 @@ internal fun V2ComposeHudStudio() {
         Text(config.selectedMetrics().size.toString() + " / " +
             config.layout.metricLimit() + " visible slots · select or remove below",
             color = V2Palette.muted, fontSize = 11.sp)
-        HudMetric.entries.chunked(3).forEach { group ->
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                group.forEach { metric ->
+        // Every metric remains reachable on portrait without a hidden
+        // horizontal swipe. The grid wraps naturally on the Odin in landscape.
+        FlowRow(Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            maxItemsInEachRow = 3) {
+            HudMetric.entries.forEach { metric ->
                     val selected = metric in config.selectedMetrics()
                     OutlinedButton(onClick = {
                         val change = config.withMetricToggled(metric)
@@ -154,7 +161,6 @@ internal fun V2ComposeHudStudio() {
                             color = if (selected) V2Palette.cyan else V2Palette.muted,
                             fontSize = 10.sp)
                     }
-                }
             }
         }
         OutlinedButton(onClick = {
@@ -164,8 +170,10 @@ internal fun V2ComposeHudStudio() {
         }) { Text("RESTORE DEFAULT METRICS", fontSize = 10.sp) }
         Text("HUD WIDTH", color = V2Palette.cyan,
             fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            maxItemsInEachRow = 4) {
             listOf(.85f, 1f, 1.15f, 1.25f).forEach { width ->
                 OutlinedButton(onClick = {
                     store.save(config.copy(scale = width))
@@ -179,8 +187,10 @@ internal fun V2ComposeHudStudio() {
         }
         Text("PANEL OPACITY", color = V2Palette.cyan,
             fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            maxItemsInEachRow = 3) {
             listOf(.55f, .76f, .90f).forEach { opacity ->
                 OutlinedButton(onClick = {
                     store.save(config.copy(opacity = opacity))
@@ -195,8 +205,12 @@ internal fun V2ComposeHudStudio() {
         Text("The preview uses exactly the chosen metrics. Unsupported live " +
             "sensors display —, never zero. Width is limited by the display.",
             color = V2Palette.subtle, fontSize = 10.sp)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Critical HUD enable/disable and overlay-permission actions must
+        // never disappear off-screen behind a horizontal-scroll gesture.
+        FlowRow(Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = 2) {
             OutlinedButton(onClick = { store.savePositionLock(!positionLocked) }) {
                 Text(if (positionLocked) "UNPIN POSITION" else "PIN POSITION")
             }
