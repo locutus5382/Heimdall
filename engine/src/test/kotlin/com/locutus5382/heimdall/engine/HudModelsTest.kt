@@ -34,6 +34,15 @@ class HudModelsTest {
         assertEquals(setOf(HudMetric.CPU_LOAD), HudMetric.parse("cpu,unknown"))
     }
 
+    @Test fun studioOpacityPresetsSurviveProfileSanitization() {
+        for (requested in listOf(.55f, .76f, .90f)) {
+            val actual = HudProfile(opacity = requested).sanitized().opacity
+            assertEquals(requested, actual, .001f)
+        }
+        assertEquals(.45f, HudProfile(opacity = .15f).sanitized().opacity, .001f)
+        assertEquals(.9f, HudProfile(opacity = .99f).sanitized().opacity, .001f)
+    }
+
     @Test fun bothHudRenderersShareIdenticalMetricSelection() {
         val defaultPill = HudProfile().selectedMetrics()
         assertEquals(listOf(HudMetric.CPU_LOAD, HudMetric.GPU_CLOCK), defaultPill)
