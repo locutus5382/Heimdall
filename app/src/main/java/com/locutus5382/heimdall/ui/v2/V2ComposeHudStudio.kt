@@ -34,6 +34,7 @@ import com.locutus5382.heimdall.engine.HudLayout
 import com.locutus5382.heimdall.engine.HudProfile
 import com.locutus5382.heimdall.engine.HudTelemetryHistory
 import com.locutus5382.heimdall.recording.HudProfileStore
+import com.locutus5382.heimdall.recording.HeimdallRecorderService
 import com.locutus5382.heimdall.ui.hud2.HeimdallHud2
 import com.locutus5382.heimdall.ui.hud2.Hud2Snapshot
 
@@ -48,6 +49,7 @@ internal fun V2ComposeHudStudio() {
     val store = remember(context) { HudProfileStore(context.applicationContext) }
     var config by remember(store) { mutableStateOf(store.read()) }
     var enabled by remember(store) { mutableStateOf(store.enabled()) }
+    var positionLocked by remember(store) { mutableStateOf(store.positionLocked()) }
     var permission by remember(context) {
         mutableStateOf(Settings.canDrawOverlays(context))
     }
@@ -58,6 +60,7 @@ internal fun V2ComposeHudStudio() {
             if (key?.startsWith("hud_") == true) {
                 config = store.read()
                 enabled = store.enabled()
+                positionLocked = store.positionLocked()
             }
         }
         store.prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -114,11 +117,15 @@ internal fun V2ComposeHudStudio() {
         Box(Modifier.fillMaxWidth()
             .background(V2Palette.background, RoundedCornerShape(13.dp))
             .padding(13.dp)) {
-            HeimdallHud2(preview, config, demo = true)
+            HeimdallHud2(preview, config,
+                positionLocked = positionLocked, demo = true)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { store.savePositionLock(!positionLocked) }) {
+                Text(if (positionLocked) "UNPIN POSITION" else "PIN POSITION")
+            }
             OutlinedButton(onClick = { store.saveLock(!config.locked) }) {
-                Text(if (config.locked) "UNLOCK TOUCHES" else "LOCK TOUCHES")
+                Text(if (config.locked) "ENABLE TOUCHES" else "TOUCH-THROUGH")
             }
             if (!permission) OutlinedButton(onClick = {
                 runCatching {
@@ -131,20 +138,45 @@ internal fun V2ComposeHudStudio() {
             Button(
                 enabled = permission,
                 onClick = {
-                    store.prefs.edit().putBoolean("hud_enabled", !enabled).apply()
-                    enabled = !enabled
+                    val wantEnabled = !store.enabled()
+                    store.setEnabled(wantEnabled)
+                    if (wantEnabled) {
+                        runCatching {
+                            context.startForegroundService(
+                                Intent(context, HeimdallRecorderService::class.java)
+                                    .setAction(HeimdallRecorderService.ARM_HUD)
+                            )
+                        }.onFailure {
+                            store.setEnabled(false)
+                            issue = "Android refused to arm the HUD: " +
+                                it.javaClass.simpleName
+                        }
+                    } else {
+                        runCatching {
+                            context.startService(
+                                Intent(context, HeimdallRecorderService::class.java)
+                                    .setAction(HeimdallRecorderService.DISARM_HUD)
+                            )
+                        }.onFailure {
+                            issue = "Could not disarm HUD service: " +
+                                it.javaClass.simpleName
+                        }
+                    }
+                    enabled = store.enabled()
                 }
             ) { Text(if (enabled) "DISABLE HUD" else "ENABLE HUD") }
         }
         Text(if (enabled && permission)
-            "HUD enabled. It appears during recording while Heimdall is in the background."
+            "HUD armed. READY/START is available while not recording; " +
+                "STOP & SAVE is available during recording. Exit Heimdall to show it."
         else if (!permission)
             "Overlay permission is optional. Recording works without it."
         else "HUD disabled. Recording and DUKO continue normally.",
             color = V2Palette.muted, fontSize = 11.sp)
         issue?.let { Text(it, color = V2Palette.coral, fontSize = 11.sp) }
-        Text("Locked overlay is game-touch-through; separate 48dp chip unlocks it. " +
-            "Recording STOP is always available from Quick Settings and notification.",
+        Text("PIN locks movement while keeping recording buttons usable. " +
+            "TOUCH-THROUGH locks HUD touches with a separate 48dp unlock chip. " +
+            "Quick Settings and notification remain independent controls.",
             color = V2Palette.subtle, fontSize = 10.sp)
     }
 }
