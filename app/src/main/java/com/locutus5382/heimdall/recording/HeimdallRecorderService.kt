@@ -269,7 +269,9 @@ class HeimdallRecorderService : Service() {
             state is RecorderStatus.Saving) return
         // An explicitly enabled READY HUD holds this Service foreground,
         // but never starts a second sampler or creates an empty session.
-        if (hudArmed()) {
+        // An interrupted session still needs its actionable recovery
+        // notification. Never replace that warning with a READY HUD message.
+        if (hudArmed() && state !is RecorderStatus.NeedsAttention) {
             if (!foregroundLive) {
                 try {
                     startForeground(NOTIFICATION_ID, notification(
