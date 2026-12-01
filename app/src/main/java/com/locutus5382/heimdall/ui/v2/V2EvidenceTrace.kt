@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -77,6 +78,23 @@ internal fun V2RecordedTrace(
                         val normalized = ((reading - low) / span).coerceIn(0.0, 1.0)
                         return Offset(x, size.height * (1f - normalized.toFloat()))
                     }
+                    // Thin dashed reference from the actual session accumulator,
+                    // not a re-averaged or fabricated chart-bucket estimate.
+                    val mean = trace.signal.arithmeticMean
+                        ?.takeIf { it.isFinite() && it in low..high }
+                    if (mean != null) {
+                        val meanY = size.height *
+                            (1f - ((mean - low) / span).toFloat().coerceIn(0f, 1f))
+                        drawLine(
+                            color = trace.color.copy(alpha = 0.62f),
+                            start = Offset(0f, meanY),
+                            end = Offset(size.width, meanY),
+                            strokeWidth = 1.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(
+                                6.dp.toPx(), 5.dp.toPx()
+                            ))
+                        )
+                    }
                     points.forEachIndexed { index, point ->
                         if (!point.value.isFinite()) return@forEachIndexed
                         val current = position(point.elapsedMs, point.value)
@@ -127,6 +145,11 @@ internal fun V2RecordedTrace(
                 "–" + formatV2Number(high) + "  •  gaps are not joined" +
                 "  •  outlined rings mark actual minimum/maximum observations",
                 color = V2Palette.muted, fontSize = 10.sp)
+            if (traces.any { it.signal.arithmeticMean?.isFinite() == true }) {
+                Text("Dashed horizontal lines show original arithmetic means; " +
+                    "no line bridges missing samples.",
+                    color = V2Palette.subtle, fontSize = 10.sp)
+            }
             traces.forEach { trace ->
                 val s = trace.signal
                 Text(s.label + "    min " + formatV2Number(s.minimum) +
