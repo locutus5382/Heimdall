@@ -13,11 +13,15 @@ import com.locutus5382.heimdall.recording.HeimdallRecorderService
 import com.locutus5382.heimdall.recording.RecorderStatusHub
 import com.locutus5382.heimdall.recording.SessionArchive
 import com.locutus5382.heimdall.recording.TileDispatchGate
+import com.locutus5382.heimdall.recording.TileCommandDecision
+import com.locutus5382.heimdall.recording.decideTileCommand
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * A remote control, NEVER an independent recorder. A cold process can have
@@ -40,68 +44,81 @@ class HeimdallTileService : TileService() {
     }
 
     private fun dispatch() {
-        // Acquire synchronously, before the first suspension. Repeated tile
-        // taps cannot race the unfinished-session disk check or START dispatch.
+        // Acquire synchronously, before the first suspension. A fast second
+        // tap cannot issue another START while the first is checking storage.
         if (!dispatchGate.acquire()) return
         scope.launch {
             try {
-            val state = RecorderStatusHub.state.value
-            if (state is RecorderStatus.Preparing ||
-                state is RecorderStatus.Stopping ||
-                state is RecorderStatus.Saving) return@launch
-
-            // If Android recreated only the tile process, an in-memory Idle
-            // state cannot authorize replacing a still-unfinished session.
-            val pending = try {
-                archive.unfinishedSessionId()
-            } catch (_: Exception) {
-                openDashboard()
-                return@launch
-            }
-            if ((state is RecorderStatus.Idle || state is RecorderStatus.Finished) &&
-                pending != null) {
-                openDashboard()
-                refresh(pending)
-                return@launch
-            }
-
-            val action = when (state) {
-                is RecorderStatus.Recording -> HeimdallRecorderService.STOP
-                is RecorderStatus.NeedsAttention -> {
-                    if (state.sessionId == null) {
-                        openDashboard()
+                val atTap = RecorderStatusHub.state.value
+                var pending: Long? = null
+                var diskChecked = false
+                // Only a possible START needs the SQLite safety gate. STOP
+                // must remain responsive even if a vendor's disk is busy.
+                if (atTap is RecorderStatus.Idle ||
+                    atTap is RecorderStatus.Finished) {
+                    try {
+                        pending = readPendingSessionOnIo()
+                        diskChecked = true
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
+                        // Fail closed on storage errors, never issue START.
+                    }
+                }
+                // IMPORTANT: after the suspension, use the *latest* state.
+                // Do not turn a tapped START into STOP when a different
+                // control already started a recording during the disk read.
+                val decision = decideTileCommand(
+                    atTap, RecorderStatusHub.state.value, diskChecked, pending)
+                when (decision) {
+                    TileCommandDecision.IGNORE -> {
+                        refresh(pending, diskChecked)
                         return@launch
                     }
-                    HeimdallRecorderService.STOP
+                    TileCommandDecision.REVIEW -> {
+                        openDashboard()
+                        refresh(pending, diskChecked)
+                        return@launch
+                    }
+                    else -> Unit
                 }
-                RecorderStatus.Idle, is RecorderStatus.Finished ->
-                    HeimdallRecorderService.START
-                else -> return@launch
-            }
-            try {
-                startForegroundService(
-                    Intent(this@HeimdallTileService, HeimdallRecorderService::class.java)
-                        .setAction(action)
-                )
-            } catch (_: Exception) {
-                // Vendor/Android FGS restrictions are not a successful START.
-                openDashboard()
-                return@launch
-            }
-            refresh(pending)
+                val action = if (decision == TileCommandDecision.START)
+                    HeimdallRecorderService.START else HeimdallRecorderService.STOP
+                try {
+                    startForegroundService(
+                        Intent(this@HeimdallTileService,
+                            HeimdallRecorderService::class.java).setAction(action)
+                    )
+                } catch (_: Exception) {
+                    // Android/FGS denial is not a successful command.
+                    openDashboard()
+                    return@launch
+                }
+                refresh(pending, diskChecked)
             } finally {
                 dispatchGate.release()
             }
         }
     }
 
+    /** SQLite must never be accessed on the TileService main dispatcher. */
+    private suspend fun readPendingSessionOnIo(): Long? =
+        withContext(Dispatchers.IO) { archive.unfinishedSessionId() }
+
     private suspend fun refreshFromDisk() {
-        val pending = try { archive.unfinishedSessionId() }
-        catch (_: Exception) { null }
-        refresh(pending)
+        var pending: Long? = null
+        val checked = try {
+            pending = readPendingSessionOnIo()
+            true
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            false
+        }
+        refresh(pending, checked)
     }
 
-    private fun refresh(pending: Long?) {
+    private fun refresh(pending: Long?, diskChecked: Boolean = true) {
         val tile = qsTile ?: return
         val status = RecorderStatusHub.state.value
         tile.label = "Heimdall"
@@ -115,7 +132,8 @@ class HeimdallTileService : TileService() {
                 is RecorderStatus.NeedsAttention -> "Session needs review"
                 RecorderStatus.Preparing -> "Preparing"
                 is RecorderStatus.Stopping, is RecorderStatus.Saving -> "Saving"
-                else -> if (pending != null) "Review interrupted session"
+                else -> if (!diskChecked) "Open Heimdall to check storage"
+                        else if (pending != null) "Review interrupted session"
                         else "Tap to record"
             }
         }
