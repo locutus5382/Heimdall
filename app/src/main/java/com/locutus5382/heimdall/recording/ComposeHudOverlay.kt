@@ -162,7 +162,7 @@ internal class ComposeHudOverlay(context: Context) :
             appForeground = appForeground,
             detachPending = detachmentPending,
             windowAttached = window?.isAttachedToWindow == true,
-            windowVisible = window?.visibility == View.VISIBLE,
+            windowVisible = window?.isShown == true,
         ))
     }
 
@@ -225,6 +225,14 @@ internal class ComposeHudOverlay(context: Context) :
         params = layout
         newHost.attached()
         RecorderForensics.note("HUD_ATTACHED_COMPOSE")
+        newHost.view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) {
+                if (host === newHost) publishWindowState()
+            }
+            override fun onViewDetachedFromWindow(view: View) {
+                if (host === newHost) publishWindowState()
+            }
+        })
         newHost.view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (host === newHost && !detachmentPending) clampAndUpdate()
         }
@@ -232,6 +240,7 @@ internal class ComposeHudOverlay(context: Context) :
             if (host === newHost && !detachmentPending) {
                 clampAndUpdate()
                 syncProfile()
+                publishWindowState()
             }
         }
     }

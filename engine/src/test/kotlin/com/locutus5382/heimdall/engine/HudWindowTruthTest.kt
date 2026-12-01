@@ -40,5 +40,31 @@ class HudWindowTruthTest {
         assertTrue(state.attached)
         assertTrue(state.visible)
         assertEquals("VISIBLE", state.reason)
+    } 
+    @Test fun allPermutationsMaintainVisibilityInvariant() {
+        for (requested in listOf(false, true))
+            for (allowed in listOf(false, true))
+                for (foreground in listOf(false, true))
+                    for (pending in listOf(false, true))
+                        for (attached in listOf(false, true))
+                            for (shown in listOf(false, true)) {
+                                val state = HudWindowTruth.resolve(
+                                    requested, allowed, foreground, pending, attached, shown
+                                )
+                                assertEquals(requested && allowed && !foreground &&
+                                    !pending && attached && shown, state.visible)
+                                assertEquals(requested, state.requested)
+                                assertEquals(attached, state.attached)
+                                assertEquals(pending, state.detachPending)
+                            }
+    }
+
+    @Test fun disabledAndDeniedWinBeforeAttachmentStatus() {
+        val disabled = HudWindowTruth.resolve(false, true, false, false, true, true)
+        assertFalse(disabled.visible)
+        assertEquals("DISABLED", disabled.reason)
+        val denied = HudWindowTruth.resolve(true, false, true, true, true, true)
+        assertFalse(denied.visible)
+        assertEquals("PERMISSION_REQUIRED", denied.reason)
     }
 }

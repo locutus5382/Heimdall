@@ -172,11 +172,14 @@ internal fun V2ComposeHudStudio() {
         Text(when {
             !permission -> "Overlay permission is optional. Recording works without it."
             !enabled -> "HUD disabled. Recording and DUKO continue normally."
-            hudWindow.detachmentPending ->
+            hudWindow.detachPending ->
                 "HUD window detach is pending; a new window will not be created until removal succeeds."
-            hudWindow.visible -> "HUD is attached and visible outside Heimdall."
-            else -> "HUD requested. It hides while Heimdall is open; " +
-                "switch to your game to use READY / START or STOP & SAVE."
+            hudWindow.visible -> "HUD is attached and visible over another app."
+            hudWindow.reason == "APP_FOREGROUND" ->
+                "HUD requested and safely hidden while Heimdall is in the foreground."
+            hudWindow.reason == "NOT_ATTACHED" ->
+                "HUD requested but not attached. Check the overlay permission and recorder service."
+            else -> "HUD requested. Open your game to use READY / START or STOP & SAVE."
         }, color = V2Palette.muted, fontSize = 11.sp)
         if (enabled && permission) {
             Text(
