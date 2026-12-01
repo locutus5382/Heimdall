@@ -129,8 +129,8 @@ fun HeimdallHud2(
         Modifier.width(width.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(Brush.verticalGradient(listOf(
-                Ink.panel.copy(alpha = p.opacity.coerceIn(.68f, .96f)),
-                Color(0xFF090D13).copy(alpha = p.opacity.coerceIn(.68f, .96f)),
+                Ink.panel.copy(alpha = p.opacity),
+                Color(0xFF090D13).copy(alpha = p.opacity),
             )))
             .border(1.dp, Brush.linearGradient(listOf(
                 Ink.cyan.copy(alpha = .58f), Ink.line, Ink.line
@@ -192,7 +192,7 @@ fun HeimdallHud2(
                         horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         row.forEachIndexed { index, metric ->
                             Box(Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
-                                .background(Ink.inner.copy(alpha = .78f))
+                                .background(Ink.inner.copy(alpha = p.opacity))
                                 .padding(8.dp)) {
                                 HudValue(metric, state.sample,
                                     if (index == 0) Ink.cyan else Ink.amber, true)
@@ -202,7 +202,7 @@ fun HeimdallHud2(
                 }
                 Text("CPU LOAD  /  RECORDED HISTORY",
                     color = Ink.muted, fontSize = 9.sp)
-                HudHistory(state.history)
+                HudHistory(state.history, p.opacity)
             }
         }
 
@@ -275,10 +275,10 @@ private fun HudValue(item: HudMetric, sample: DeviceSample?, tint: Color, large:
 
 /** Genuine bounded samples. Discontinuities and missing readings stay gaps. */
 @Composable
-private fun HudHistory(history: List<HudTelemetryHistory.Point>) {
+private fun HudHistory(history: List<HudTelemetryHistory.Point>, panelOpacity: Float) {
     val points = history.takeLast(60)
     Canvas(Modifier.fillMaxWidth().height(27.dp)
-        .background(Ink.inner, RoundedCornerShape(6.dp))) {
+        .background(Ink.inner.copy(alpha = panelOpacity), RoundedCornerShape(6.dp))) {
         if (points.size < 2) return@Canvas
         val first = points.first().timeMs
         val span = (points.last().timeMs - first).coerceAtLeast(1L).toFloat()
