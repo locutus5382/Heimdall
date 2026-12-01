@@ -45,6 +45,7 @@ internal class ComposeHudOverlay(context: Context) :
         Hud2Snapshot(0L, 0L, 0L, null)
     )
     private val profile = MutableStateFlow(store.read())
+    private val positionLocked = MutableStateFlow(store.positionLocked())
     private val safety = HudSafetyAlertEngine()
     private val history = HudTelemetryHistory(60)
     private var host: ComposeHudHost? = null
@@ -123,6 +124,7 @@ internal class ComposeHudOverlay(context: Context) :
             }
         )
         profile.value = store.read()
+        positionLocked.value = store.positionLocked()
         if (detachmentPending) {
             detach()
             if (detachmentPending) return
@@ -152,6 +154,7 @@ internal class ComposeHudOverlay(context: Context) :
         newHost.setContent {
             val snapshot by stats.collectAsState()
             val layout by profile.collectAsState()
+            val pinned by positionLocked.collectAsState()
             HeimdallHud2(
                 state = snapshot, profile = layout,
                 onDrag = { dx, dy -> move(dx, dy) },
@@ -161,7 +164,7 @@ internal class ComposeHudOverlay(context: Context) :
                 onPositionLock = { store.savePositionLock(!store.positionLocked()) },
                 onStart = ::start,
                 onStop = ::stop,
-                positionLocked = store.positionLocked()
+                positionLocked = pinned
             )
         }
         val layout = WindowManager.LayoutParams(
