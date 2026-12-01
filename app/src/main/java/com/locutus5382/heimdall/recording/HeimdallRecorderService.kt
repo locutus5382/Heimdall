@@ -176,33 +176,46 @@ class HeimdallRecorderService : Service() {
         try {
             // Foreground BEFORE any potentially slow SQLite or sensor work.
             startForeground(NOTIFICATION_ID, notification(
-                if (action == ARM_HUD) "HUD ready · no recording"
-                else "Preparing recorder",
+                when (action) {
+                    ARM_HUD -> "HUD ready · no recording"
+                    STOP -> "Stopping and saving recording"
+                    else -> "Preparing recorder"
+                },
                 actionName = if (action == ARM_HUD) "HIDE HUD" else "STOP"
             ))
             foregroundLive = true
             notificationGate.reset()
         } catch (failure: Exception) {
             RecorderForensics.note("FOREGROUND_REJECTED_" + failure.javaClass.simpleName)
-            // A HUD-only ARM failure must never mark a running recorder as failed.
-            // Roll back the preference and preserve the existing recorder status.
-            scope.launch {
-                try {
-                    if (action == ARM_HUD) {
-                        hudPreferences.setEnabled(false)
-                        runCatching {
-                            composeHud.render(engine.status.value, AppVisibilityHub.visible.value)
+            when (foregroundFailureReaction(action)) {
+                ForegroundFailureReaction.CONTINUE_STOP -> {
+                    // Once STOP has reached our Service, never lose the
+                    // durable terminal intent because Android rejected a
+                    // notification/foreground refresh. The recorder owns the
+                    // subsequent STOP/finalization state and may flag review.
+                    RecorderForensics.note("STOP_CONTINUES_AFTER_FOREGROUND_REJECTION")
+                }
+                ForegroundFailureReaction.DISABLE_HUD,
+                ForegroundFailureReaction.REJECT_START -> {
+                    scope.launch {
+                        try {
+                            if (action == ARM_HUD) {
+                                hudPreferences.setEnabled(false)
+                                runCatching {
+                                    composeHud.render(
+                                        engine.status.value, AppVisibilityHub.visible.value)
+                                }
+                            } else {
+                                engine.reportStartFailure("FOREGROUND_NOT_ALLOWED")
+                            }
+                        } finally {
+                            commandTracker.finish()
+                            stopIfNoCommandsAndTerminal()
                         }
-                    } else {
-                        // START/STOP failure transitions remain serialized by the engine.
-                        engine.reportStartFailure("FOREGROUND_NOT_ALLOWED")
                     }
-                } finally {
-                    commandTracker.finish()
-                    stopIfNoCommandsAndTerminal()
+                    return START_NOT_STICKY
                 }
             }
-            return START_NOT_STICKY
         }
         scope.launch {
             try {
@@ -228,8 +241,13 @@ class HeimdallRecorderService : Service() {
                         runCatching {
                             composeHud.render(engine.status.value, AppVisibilityHub.visible.value)
                         }
-                    } else {
+                    } else if (action == START) {
                         engine.reportStartFailure("COMMAND_FAILED")
+                    } else {
+                        // STOP failure belongs to the existing session and
+                        // must never become a fabricated START failure. The
+                        // engine's durable STOP/review state remains intact.
+                        RecorderForensics.note("STOP_COMMAND_REQUIRES_RETRY")
                     }
                 }
                 when (val state = engine.status.value) {
