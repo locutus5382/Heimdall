@@ -29,6 +29,8 @@ Upstream license: https://github.com/AurelioB/ClusterTune/blob/main/LICENSE
   `state.get` request through ClusterTune's public ContentProvider API. It
   displays provider-reported profile and CPU/GPU maximums. It never uses
   `tuning.set`, `profile.apply`, root or device-control operations.
+- **Safety boundaries:** individual UI requests only, maximum 64 KiB JSON,
+  bounded CPU policy entries, null-preserving parsing and no periodic refresh.
 - **Not yet implemented:** automatic capture and immutable provenance stamping
   into each DUKO recording. On-demand API status must not be presented as saved
   session evidence. Future session provenance also needs source, time and user

@@ -46,7 +46,11 @@ internal object ClusterTuneReadOnlyProbe {
                     ?: return@withContext ClusterTuneProbeResult.Unavailable(
                         "ClusterTune returned no state data."
                     )
-                ClusterTuneProbeResult.Available(parseClusterTuneState(data))
+                if (data.length > 64_000) {
+                    ClusterTuneProbeResult.Unavailable(
+                        "ClusterTune response exceeds the read-only inspection limit."
+                    )
+                } else ClusterTuneProbeResult.Available(parseClusterTuneState(data))
             } catch (failure: SecurityException) {
                 ClusterTuneProbeResult.Unavailable("ClusterTune access was blocked by Android.")
             } catch (failure: Exception) {
@@ -72,11 +76,17 @@ internal data class ClusterTuneStateSnapshot(
     val executionMethod: String?,
 )
 
+/** Treat explicit JSON null, an absent key and blank text equally. */
+private fun optionalText(value: JSONObject?, key: String, max: Int): String? {
+    if (value == null || value.isNull(key)) return null
+    return value.optString(key).trim()
+        .takeIf { it.isNotBlank() && it != "null" }?.take(max)
+}
+
 /** Parse only bounded, documented read-only fields; missing values stay null. */
 internal fun parseClusterTuneState(json: String): ClusterTuneStateSnapshot {
     val root = JSONObject(json)
-    val profile = root.optJSONObject("profile")?.optString("name")
-        ?.takeIf { it.isNotBlank() }?.take(100)
+    val profile = optionalText(root.optJSONObject("profile"), "name", 100)
     val effective = root.optJSONObject("effective")
     val cpu = root.optJSONArray("cpu")
     val limits = buildList {
@@ -93,11 +103,10 @@ internal fun parseClusterTuneState(json: String): ClusterTuneStateSnapshot {
         ?.optLong("max_hz", -1L)?.takeIf { it > 0L }
     return ClusterTuneStateSnapshot(
         profile = profile,
-        effectiveName = effective?.optString("name")?.takeIf { it.isNotBlank() }?.take(100),
-        effectiveSource = effective?.optString("source")?.takeIf { it.isNotBlank() }?.take(50),
+        effectiveName = optionalText(effective, "name", 100),
+        effectiveSource = optionalText(effective, "source", 50),
         cpuMaximumsMHz = limits.distinctBy { it.first }.sortedBy { it.first },
         gpuMaximumMHz = gpuHz?.div(1_000_000.0),
-        executionMethod = root.optString("execution_method")
-            .takeIf { it.isNotBlank() }?.take(50),
+        executionMethod = optionalText(root, "execution_method", 50),
     )
 }

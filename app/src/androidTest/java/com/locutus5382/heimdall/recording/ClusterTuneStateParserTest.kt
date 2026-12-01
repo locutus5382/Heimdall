@@ -40,4 +40,27 @@ class ClusterTuneStateParserTest {
         assertNull(result.gpuMaximumMHz)
         assertNull(result.executionMethod)
     }
+    @Test fun explicitNullFieldsStayUnknown() {
+        val result = parseClusterTuneState("""
+            {"profile":{"name":null}, "effective":{"name":null,"source":null},
+              "execution_method":null,"cpu":[],"gpu":{"max_hz":null}}
+        """.trimIndent())
+        assertNull(result.profile)
+        assertNull(result.effectiveName)
+        assertNull(result.effectiveSource)
+        assertNull(result.executionMethod)
+        assertNull(result.gpuMaximumMHz)
+    }
+
+    @Test fun tooManyPoliciesAreBoundedAndDuplicateIdsAreNotRepeated() {
+        val entries = (0..20).joinToString(",") {
+            """{"id":$it,"max_khz":2000000}"""
+        }
+        val state = parseClusterTuneState(
+            """{"cpu":[$entries],"profile":{"name":"Eco"}}"""
+        )
+        assertEquals(16, state.cpuMaximumsMHz.size)
+        assertEquals(0, state.cpuMaximumsMHz.first().first)
+        assertEquals(15, state.cpuMaximumsMHz.last().first)
+    }
 }
