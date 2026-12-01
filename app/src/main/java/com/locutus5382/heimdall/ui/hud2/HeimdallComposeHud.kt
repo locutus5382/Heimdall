@@ -31,7 +31,11 @@ import java.util.Locale
  * No new sensor polling, no animations and no mutable global chart arrays.
  * Based on PULSE's tiered Compose overlay approach, with Heimdall visuals.
  */
+enum class Hud2Phase { READY, PREPARING, RECORDING, SAVING, FINISHED, NEEDS_ATTENTION }
+
+/** An immutable view of one recorder, never a parallel live sampler. */
 data class Hud2Snapshot(
+    val phase: Hud2Phase = Hud2Phase.READY,
     val sessionId: Long,
     val elapsedMs: Long,
     val persistedSamples: Long,
@@ -86,7 +90,10 @@ fun HeimdallHud2(
     onSettle: () -> Unit = {},
     onCycle: () -> Unit = {},
     onLock: () -> Unit = {},
+    onPositionLock: () -> Unit = {},
+    onStart: () -> Unit = {},
     onStop: () -> Unit = {},
+    positionLocked: Boolean = false,
     demo: Boolean = false,
 ) {
     val p = profile.sanitized()
@@ -111,7 +118,7 @@ fun HeimdallHud2(
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Row(
-            Modifier.fillMaxWidth().then(if (p.locked) Modifier
+            Modifier.fillMaxWidth().then(if (p.locked || positionLocked) Modifier
                 else Modifier.pointerInput(Unit) {
                     detectDragGestures(onDragEnd = onSettle, onDragCancel = onSettle) { change, drag ->
                         change.consume()
@@ -125,10 +132,20 @@ fun HeimdallHud2(
                 fontWeight = FontWeight.Bold, letterSpacing = .7.sp)
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Box(Modifier.size(6.dp).background(Ink.coral, RoundedCornerShape(5.dp)))
-                Text(if (demo) "DEMO" else "REC", color = Ink.coral,
+                val recording = state.phase == Hud2Phase.RECORDING
+                val phaseTint = if (recording) Ink.coral else if (
+                    state.phase == Hud2Phase.READY || state.phase == Hud2Phase.FINISHED
+                ) Ink.cyan else Ink.amber
+                Box(Modifier.size(6.dp).background(phaseTint, RoundedCornerShape(5.dp)))
+                Text(if (demo) "DEMO" else when(state.phase) {
+                    Hud2Phase.READY, Hud2Phase.FINISHED -> "READY"
+                    Hud2Phase.PREPARING -> "STARTING"
+                    Hud2Phase.RECORDING -> "REC"
+                    Hud2Phase.SAVING -> "SAVING"
+                    Hud2Phase.NEEDS_ATTENTION -> "REVIEW"
+                }, color = phaseTint,
                     fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text(time(state.elapsedMs), color = Ink.white,
+                if (recording) Text(time(state.elapsedMs), color = Ink.white,
                     fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
         }
@@ -171,10 +188,19 @@ fun HeimdallHud2(
             Text(state.alert?.shortLabel ?: "LOCAL  ·  READ ONLY",
                 color = if (state.alert != null) Ink.coral else Ink.muted,
                 fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!p.locked) Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            if (!p.locked) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                when (state.phase) {
+                    Hud2Phase.READY, Hud2Phase.FINISHED ->
+                        Action("START", Ink.cyan, "Start recording", onStart)
+                    Hud2Phase.RECORDING ->
+                        Action("STOP", Ink.coral, "Stop and save recording", onStop)
+                    else -> Text("BUSY", color = Ink.amber, fontSize = 9.sp)
+                }
                 Action("MODE", Ink.cyan, "Change HUD style", onCycle)
-                Action("LOCK", Ink.amber, "Lock HUD touches", onLock)
-                Action("STOP", Ink.coral, "Stop and save session", onStop)
+                Action(if (positionLocked) "UNPIN" else "PIN", Ink.amber,
+                    if (positionLocked) "Unlock HUD position" else "Lock HUD position",
+                    onPositionLock)
+                Action("PASS", Ink.muted, "Lock touches; use separate unlock chip", onLock)
             }
         }
     }
