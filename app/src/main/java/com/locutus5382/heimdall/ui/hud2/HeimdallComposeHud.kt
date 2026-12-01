@@ -35,13 +35,13 @@ enum class Hud2Phase { READY, PREPARING, RECORDING, SAVING, FINISHED, NEEDS_ATTE
 
 /** An immutable view of one recorder, never a parallel live sampler. */
 data class Hud2Snapshot(
-    val phase: Hud2Phase = Hud2Phase.READY,
     val sessionId: Long,
     val elapsedMs: Long,
     val persistedSamples: Long,
     val sample: DeviceSample?,
     val history: List<HudTelemetryHistory.Point> = emptyList(),
     val alert: HudSafetyAlert? = null,
+    val phase: Hud2Phase = Hud2Phase.READY,
 )
 
 private object Ink {
