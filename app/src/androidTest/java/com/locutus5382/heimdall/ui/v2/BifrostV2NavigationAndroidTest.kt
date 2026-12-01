@@ -33,6 +33,7 @@ class BifrostV2NavigationAndroidTest {
     @Test fun setupGoesToIndependentToolsRatherThanOldHudStudio() {
         compose.onNodeWithContentDescription("Navigate to Tools").performClick()
         compose.onNodeWithText("LOCAL DEVICE UTILITIES").assertExists()
+        compose.onNodeWithText("BUILD ID").assertExists()
         compose.onNodeWithText("RUN DIAGNOSTICS").assertExists()
         compose.onNodeWithText("HUD STUDIO  /  REAL COMPOSE COMPONENTS").assertExists()
     }

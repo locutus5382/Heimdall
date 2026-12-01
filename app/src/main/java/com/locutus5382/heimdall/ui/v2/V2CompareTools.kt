@@ -18,6 +18,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +32,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.locutus5382.heimdall.ui.CompareScreenViewModel
 import com.locutus5382.heimdall.ui.DukoMultiRunViewModel
 import com.locutus5382.heimdall.ui.DiagnosticsViewModel
+import com.locutus5382.heimdall.BuildConfig
+import com.locutus5382.heimdall.R
 
 /**
  * New layouts; old DUKO comparisons and device probes remain the sole
@@ -189,6 +192,17 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         V2PageTitle("LOCAL DEVICE UTILITIES", "Tools",
             "Diagnostics are read-only; nothing is uploaded or modified")
+        V2Surface {
+            Text("BUILD ID", color = V2Palette.cyan,
+                fontWeight = FontWeight.Bold)
+            Text(BuildConfig.VERSION_NAME + "  ·  revision " +
+                stringResource(R.string.heimdall_build_revision),
+                color = V2Palette.text, fontSize = 11.sp)
+            Text("Match this revision with the APK SHA-256 manifest " +
+                "before interpreting Odin test results. Local builds " +
+                "are labelled local; CI test signing is not stable.",
+                color = V2Palette.muted, fontSize = 10.sp)
+        }
         V2Surface {
             Text("DEVICE INSPECTION", color = V2Palette.cyan,
                 fontWeight = FontWeight.Bold)
