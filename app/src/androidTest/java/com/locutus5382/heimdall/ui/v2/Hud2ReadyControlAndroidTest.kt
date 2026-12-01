@@ -1,9 +1,12 @@
 package com.locutus5382.heimdall.ui.v2
 
 import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.locutus5382.heimdall.engine.HudProfile
@@ -68,7 +71,7 @@ class Hud2ReadyControlAndroidTest {
             )
         }
         compose.onNodeWithText("READY").assertExists()
-        compose.onNodeWithText("—").assertExists()
+        compose.onAllNodesWithText("—").assertCountEquals(2)
         compose.onNodeWithContentDescription("Start recording").assertDoesNotExist()
     }
 }
