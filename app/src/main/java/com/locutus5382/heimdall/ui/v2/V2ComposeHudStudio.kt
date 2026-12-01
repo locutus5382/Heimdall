@@ -34,6 +34,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.locutus5382.heimdall.engine.DeviceSample
 import com.locutus5382.heimdall.engine.HudLayout
+import com.locutus5382.heimdall.engine.HudMetric
 import com.locutus5382.heimdall.engine.HudProfile
 import com.locutus5382.heimdall.engine.HudTelemetryHistory
 import com.locutus5382.heimdall.recording.HudProfileStore
@@ -111,7 +112,8 @@ internal fun V2ComposeHudStudio() {
         Text("The same layout renders in HUD Studio and over the game. " +
             "Preview uses DEMO data; wide RIBBON can be scrolled horizontally.",
             color = V2Palette.muted, fontSize = 11.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(HudLayout.PILL, HudLayout.RIBBON, HudLayout.CARD).forEach { layout ->
                 OutlinedButton(onClick = { store.saveLayout(layout) }) {
                     Text(layout.token.uppercase(), color = if (config.layout == layout)
@@ -126,7 +128,75 @@ internal fun V2ComposeHudStudio() {
             HeimdallHud2(preview, config,
                 positionLocked = positionLocked, demo = true)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("CUSTOMIZE / METRICS", color = V2Palette.cyan,
+            fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+        Text(config.selectedMetrics().size.toString() + " / " +
+            config.layout.metricLimit() + " visible slots · select or remove below",
+            color = V2Palette.muted, fontSize = 11.sp)
+        HudMetric.entries.chunked(3).forEach { group ->
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                group.forEach { metric ->
+                    val selected = metric in config.selectedMetrics()
+                    OutlinedButton(onClick = {
+                        val change = config.withMetricToggled(metric)
+                        if (change == null) {
+                            issue = if (selected) "Keep at least one HUD metric."
+                            else "This layout has " + config.layout.metricLimit() +
+                                " slots. Remove another metric first."
+                        } else {
+                            store.save(change)
+                            config = store.read()
+                            issue = null
+                        }
+                    }) {
+                        Text(metric.title,
+                            color = if (selected) V2Palette.cyan else V2Palette.muted,
+                            fontSize = 10.sp)
+                    }
+                }
+            }
+        }
+        OutlinedButton(onClick = {
+            store.save(config.copy(metrics = HudMetric.defaults))
+            config = store.read()
+            issue = null
+        }) { Text("RESTORE DEFAULT METRICS", fontSize = 10.sp) }
+        Text("HUD WIDTH", color = V2Palette.cyan,
+            fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(.85f, 1f, 1.15f, 1.25f).forEach { width ->
+                OutlinedButton(onClick = {
+                    store.save(config.copy(scale = width))
+                    config = store.read()
+                }) {
+                    Text((width * 100).toInt().toString() + "%",
+                        color = if (config.scale == width) V2Palette.cyan
+                            else V2Palette.muted, fontSize = 10.sp)
+                }
+            }
+        }
+        Text("PANEL OPACITY", color = V2Palette.cyan,
+            fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(.55f, .76f, .90f).forEach { opacity ->
+                OutlinedButton(onClick = {
+                    store.save(config.copy(opacity = opacity))
+                    config = store.read()
+                }) {
+                    Text((opacity * 100).toInt().toString() + "%",
+                        color = if (config.opacity == opacity) V2Palette.cyan
+                            else V2Palette.muted, fontSize = 10.sp)
+                }
+            }
+        }
+        Text("The preview uses exactly the chosen metrics. Unsupported live " +
+            "sensors display —, never zero. Width is limited by the display.",
+            color = V2Palette.subtle, fontSize = 10.sp)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { store.savePositionLock(!positionLocked) }) {
                 Text(if (positionLocked) "UNPIN POSITION" else "PIN POSITION")
             }
