@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.os.IBinder
+import android.provider.Settings
 import com.locutus5382.heimdall.R
 import com.locutus5382.heimdall.ui.HeimdallTileService
 import com.locutus5382.heimdall.ui.MainActivity
@@ -28,6 +29,9 @@ class HeimdallRecorderService : Service() {
         const val START = "com.locutus5382.heimdall.action.START"
         const val STOP = "com.locutus5382.heimdall.action.STOP"
         const val INSPECT = "com.locutus5382.heimdall.action.INSPECT"
+        /** User explicitly enables the READY HUD in Tools; no sampler is started. */
+        const val ARM_HUD = "com.locutus5382.heimdall.action.ARM_HUD"
+        const val DISARM_HUD = "com.locutus5382.heimdall.action.DISARM_HUD"
         private const val NOTIFICATION_ID = 1701
         private const val CHANNEL_ID = "heimdall_recorder"
     }
@@ -41,6 +45,18 @@ class HeimdallRecorderService : Service() {
     private val notificationGate = RecorderNotificationGate()
     private lateinit var engine: NativeRecorderEngine
     private lateinit var composeHud: ComposeHudOverlay
+    private val hudPreferences by lazy { HudProfileStore(applicationContext) }
+
+    private fun hudArmed(): Boolean =
+        hudPreferences.enabled() && Settings.canDrawOverlays(this)
+
+    private fun hudReadyNotification() {
+        if (!foregroundLive) return
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(
+            NOTIFICATION_ID, notification("HUD ready · tap HUD to start recording",
+                actionName = "HIDE HUD")
+        )
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -120,9 +136,22 @@ class HeimdallRecorderService : Service() {
         val action = intent?.action
         if (action == START || action == STOP) RecorderForensics.note(
             "RECORDER_COMMAND_" + if (action == START) "START" else "STOP")
+        if (action == ARM_HUD || action == DISARM_HUD)
+            RecorderForensics.note("HUD_COMMAND_" + action.substringAfterLast("."))
         // Register synchronously on Main, including INSPECT. An earlier command
         // completing must never stop the Service while a newer one is waiting.
         commandTracker.begin(startId)
+        if (action == DISARM_HUD) {
+            // No recorder command. If recording is active, only the HUD hides.
+            hudPreferences.setEnabled(false)
+            if (::composeHud.isInitialized)
+                composeHud.render(engine.status.value, AppVisibilityHub.visible.value)
+            scope.launch {
+                commandTracker.finish()
+                stopIfNoCommandsAndTerminal()
+            }
+            return START_NOT_STICKY
+        }
         if (action == INSPECT) {
             // Visible Activity may inspect an interrupted session without FGS.
             scope.launch {
@@ -135,7 +164,7 @@ class HeimdallRecorderService : Service() {
             }
             return START_NOT_STICKY
         }
-        if (action != START && action != STOP) {
+        if (action != START && action != STOP && action != ARM_HUD) {
             // Unknown/OS intent must not stop an ongoing recorder.
             scope.launch {
                 commandTracker.finish()
@@ -146,7 +175,11 @@ class HeimdallRecorderService : Service() {
 
         try {
             // Foreground BEFORE any potentially slow SQLite or sensor work.
-            startForeground(NOTIFICATION_ID, notification("Preparing recorder"))
+            startForeground(NOTIFICATION_ID, notification(
+                if (action == ARM_HUD) "HUD ready · no recording"
+                else "Preparing recorder",
+                actionName = if (action == ARM_HUD) "HIDE HUD" else "STOP"
+            ))
             foregroundLive = true
             notificationGate.reset()
         } catch (failure: Exception) {
@@ -171,6 +204,13 @@ class HeimdallRecorderService : Service() {
                     when (action) {
                         START -> engine.start()
                         STOP -> engine.stop()
+                        ARM_HUD -> {
+                            // Even while idle, recover an abandoned session
+                            // before allowing START from the overlay.
+                            engine.inspectExisting()
+                            composeHud.render(engine.status.value,
+                                AppVisibilityHub.visible.value)
+                        }
                         else -> Unit
                     }
                 } catch (failure: Exception) {
@@ -181,7 +221,7 @@ class HeimdallRecorderService : Service() {
                     is RecorderStatus.Recording, is RecorderStatus.Stopping,
                     is RecorderStatus.Saving, RecorderStatus.Preparing ->
                         postProgressNotification(state)
-                    else -> Unit
+                    else -> if (hudArmed()) hudReadyNotification()
                 }
             } finally {
                 commandTracker.finish()
@@ -227,6 +267,26 @@ class HeimdallRecorderService : Service() {
             state is RecorderStatus.Preparing ||
             state is RecorderStatus.Stopping ||
             state is RecorderStatus.Saving) return
+        // An explicitly enabled READY HUD holds this Service foreground,
+        // but never starts a second sampler or creates an empty session.
+        if (hudArmed()) {
+            if (!foregroundLive) {
+                try {
+                    startForeground(NOTIFICATION_ID, notification(
+                        if (state is RecorderStatus.NeedsAttention)
+                            "Recording needs review"
+                        else "HUD ready · no recording",
+                        actionName = "HIDE HUD"
+                    ))
+                    foregroundLive = true
+                } catch (failure: Exception) {
+                    RecorderForensics.note("HUD_FOREGROUND_REJECTED_" +
+                        failure.javaClass.simpleName)
+                }
+            } else if (state !is RecorderStatus.NeedsAttention)
+                hudReadyNotification()
+            if (foregroundLive) return
+        }
         // stopSelfResult rejects a stale startId if Android has delivered a
         // newer command. A process remains alive for an ongoing sampler.
         if (stopSelfResult(startId) && foregroundLive) {
@@ -253,8 +313,11 @@ class HeimdallRecorderService : Service() {
         actionName: String? = "STOP",
         ongoing: Boolean = true
     ): Notification {
-        val stop = Intent(this, HeimdallRecorderService::class.java).setAction(STOP)
-        val stopIntent = PendingIntent.getService(this, 2, stop,
+        val stop = Intent(this, HeimdallRecorderService::class.java).setAction(
+            if (actionName == "HIDE HUD") DISARM_HUD else STOP
+        )
+        val stopIntent = PendingIntent.getService(this,
+            if (actionName == "HIDE HUD") 3 else 2, stop,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val dashboard = PendingIntent.getActivity(
             this, 1,
