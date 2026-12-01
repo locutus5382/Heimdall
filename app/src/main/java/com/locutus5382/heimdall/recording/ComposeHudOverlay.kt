@@ -17,6 +17,8 @@ import android.widget.TextView
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.locutus5382.heimdall.engine.HudLayout
+import com.locutus5382.heimdall.engine.HudVisibilityGate
+import com.locutus5382.heimdall.ui.hud2.Hud2Phase
 import com.locutus5382.heimdall.engine.HudProfile
 import com.locutus5382.heimdall.engine.HudSafetyAlertEngine
 import com.locutus5382.heimdall.engine.HudTelemetryHistory
@@ -56,6 +58,8 @@ internal class ComposeHudOverlay(context: Context) :
     private var detachmentPending = false
     private var lastAttachFailureAt = 0L
     private var stopRequested = false
+    private var startRequested = false
+    private var lastAlertSampleElapsedMs = Long.MIN_VALUE
     private val density = app.resources.displayMetrics.density
     private fun dp(value: Int): Int = (value * density + .5f).toInt()
     private fun toDp(value: Int): Int = (value / density + .5f).toInt()
@@ -71,42 +75,67 @@ internal class ComposeHudOverlay(context: Context) :
         lastStatus = status
         appForeground = visibleActivity
         val recording = status as? RecorderStatus.Recording
+        val now = SystemClock.elapsedRealtime()
         if (recording == null) {
             activeSession = -1L
             history.clear()
             safety.reset()
-            detach()
-            return
-        }
-        if (activeSession != recording.sessionId) {
-            activeSession = recording.sessionId
-            history.clear()
-            safety.reset()
+            lastAlertSampleElapsedMs = Long.MIN_VALUE
             stopRequested = false
+            if (status is RecorderStatus.Idle || status is RecorderStatus.Finished)
+                startRequested = false
+        } else {
+            if (activeSession != recording.sessionId) {
+                activeSession = recording.sessionId
+                history.clear()
+                safety.reset()
+                lastAlertSampleElapsedMs = Long.MIN_VALUE
+                startRequested = false
+                stopRequested = false
+            }
+            history.add(recording.sessionId, recording.last)
+            val timestamp = recording.last?.observedElapsedMs
+            if (timestamp != null && timestamp > lastAlertSampleElapsedMs) {
+                lastAlertSampleElapsedMs = timestamp
+                safety.observe(recording.sessionId, recording.last)
+            }
         }
-        history.add(recording.sessionId, recording.last)
-        safety.observe(recording.sessionId, recording.last)
-        val now = SystemClock.elapsedRealtime()
-        val fresh = recording.last?.takeIf { sample ->
+        val fresh = recording?.last?.takeIf { sample ->
             sample.observedElapsedMs?.let { it <= now && now - it <= 5_000L }
                 ?: false
         }
         stats.value = Hud2Snapshot(
-            sessionId = recording.sessionId,
-            elapsedMs = (now - (recording.startedElapsedMs ?: now)).coerceAtLeast(0L),
-            persistedSamples = recording.persistedSamples,
+            sessionId = recording?.sessionId ?: 0L,
+            elapsedMs = recording?.let {
+                (now - (it.startedElapsedMs ?: now)).coerceAtLeast(0L)
+            } ?: 0L,
+            persistedSamples = recording?.persistedSamples ?: 0L,
             sample = fresh,
-            history = history.snapshot(),
-            alert = safety.visibleStateAt(now).primary
+            history = if (recording != null) history.snapshot() else emptyList(),
+            alert = if (recording != null) safety.visibleStateAt(now).primary else null,
+            phase = when (status) {
+                RecorderStatus.Idle -> Hud2Phase.READY
+                RecorderStatus.Preparing -> Hud2Phase.PREPARING
+                is RecorderStatus.Recording -> Hud2Phase.RECORDING
+                is RecorderStatus.Stopping, is RecorderStatus.Saving -> Hud2Phase.SAVING
+                is RecorderStatus.Finished -> Hud2Phase.FINISHED
+                is RecorderStatus.NeedsAttention -> Hud2Phase.NEEDS_ATTENTION
+            }
         )
         profile.value = store.read()
-        if (appForeground || !store.enabled() || !Settings.canDrawOverlays(app)) {
-            detach()
-            return
-        }
         if (detachmentPending) {
             detach()
             if (detachmentPending) return
+        }
+        val decision = HudVisibilityGate.resolve(
+            requested = store.enabled(),
+            overlayPermission = Settings.canDrawOverlays(app),
+            appForeground = appForeground,
+            detachPending = detachmentPending
+        )
+        if (!decision.show) {
+            detach()
+            return
         }
         if (host == null && now - lastAttachFailureAt >= 3_000L) attach()
         syncProfile()
@@ -129,7 +158,10 @@ internal class ComposeHudOverlay(context: Context) :
                 onSettle = ::snap,
                 onCycle = ::cycle,
                 onLock = { store.saveLock(true) },
-                onStop = ::stop
+                onPositionLock = { store.savePositionLock(!store.positionLocked()) },
+                onStart = ::start,
+                onStop = ::stop,
+                positionLocked = store.positionLocked()
             )
         }
         val layout = WindowManager.LayoutParams(
@@ -283,7 +315,7 @@ internal class ComposeHudOverlay(context: Context) :
 
     private fun move(dx: Float, dy: Float) {
         val p = params ?: return
-        if (store.read().locked || detachmentPending) return
+        if (store.read().locked || store.positionLocked() || detachmentPending) return
         p.x += dx.toInt()
         p.y += dy.toInt()
         clampAndUpdate()
@@ -346,8 +378,21 @@ internal class ComposeHudOverlay(context: Context) :
         }
         store.saveLayout(next)
     }
+    private fun start() {
+        if (startRequested || lastStatus !is RecorderStatus.Idle &&
+            lastStatus !is RecorderStatus.Finished) return
+        startRequested = true
+        runCatching {
+            app.startForegroundService(Intent(app, HeimdallRecorderService::class.java)
+                .setAction(HeimdallRecorderService.START))
+        }.onFailure {
+            startRequested = false
+            RecorderForensics.note("HUD_START_DISPATCH_FAILED")
+        }
+    }
+
     private fun stop() {
-        if (stopRequested) return
+        if (stopRequested || lastStatus !is RecorderStatus.Recording) return
         stopRequested = true
         runCatching {
             app.startForegroundService(Intent(app, HeimdallRecorderService::class.java)
