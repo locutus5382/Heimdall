@@ -2,9 +2,9 @@ name: Heimdall recorder quality gates
 
 on:
   push:
-    branches: [main, 'feature/**', 'fix/**', 'integration/**', 'redesign/**']
+    branches: [main, 'feature/**', 'fix/**', 'integration/**', 'redesign/**', 'design/**']
   pull_request:
-    branches: [main, 'feature/**', 'fix/**', 'integration/**', 'redesign/**']
+    branches: [main, 'feature/**', 'fix/**', 'integration/**', 'redesign/**', 'design/**']
   workflow_dispatch:
 
 # A new hardening commit supersedes obsolete test runs for the same branch.
