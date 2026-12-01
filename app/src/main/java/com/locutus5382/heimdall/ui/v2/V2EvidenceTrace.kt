@@ -2,6 +2,8 @@ package com.locutus5382.heimdall.ui.v2
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,16 +40,22 @@ internal fun V2RecordedTrace(
             Text("Recorded trace unavailable. Missing does not mean zero.",
                 color = V2Palette.muted, fontSize = 12.sp)
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(15.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(15.dp)) {
                 traces.forEach { trace ->
                     Text("● " + trace.signal.label + " (" + trace.signal.unit + ")",
                         color = trace.color, fontSize = 10.sp)
                 }
             }
-            val minValue = fixedRange?.start ?: traces
-                .flatMap { it.signal.trace }.minOfOrNull { it.value } ?: 0.0
-            val maxValue = fixedRange?.endInclusive ?: traces
-                .flatMap { it.signal.trace }.maxOfOrNull { it.value } ?: 1.0
+            // Include the source extrema, not just downsampled chart-bucket
+            // values, so marked peak/minimum observations fit on the axis.
+            val supportedValues = traces.flatMap { candidate ->
+                candidate.signal.trace.map { it.value } + listOfNotNull(
+                    candidate.signal.minimum, candidate.signal.maximum
+                )
+            }.filter { it.isFinite() }
+            val minValue = fixedRange?.start ?: supportedValues.minOrNull() ?: 0.0
+            val maxValue = fixedRange?.endInclusive ?: supportedValues.maxOrNull() ?: 1.0
             val low = minValue.takeIf { it.isFinite() } ?: 0.0
             val high = maxValue.takeIf { it.isFinite() } ?: 1.0
             val span = max(0.01, high - low)
@@ -82,10 +91,41 @@ internal fun V2RecordedTrace(
                             }
                         }
                     }
+                    // Extrema are actual recorded observations; they may not
+                    // coincide with chart bucket averages. Rings never join
+                    // disconnected spans or interpolate missing samples.
+                    val rawExtrema = listOfNotNull(
+                        trace.signal.minAtMs?.let { time ->
+                            trace.signal.minimum?.takeIf { it.isFinite() }
+                                ?.let { time to it }
+                        },
+                        trace.signal.maxAtMs?.let { time ->
+                            trace.signal.maximum?.takeIf { it.isFinite() }
+                                ?.let { time to it }
+                        }
+                    ).distinct()
+                    rawExtrema.forEach { (time, value) ->
+                        if (time in window.startMs..window.endMs) {
+                            drawCircle(
+                                color = trace.color,
+                                radius = 4.8.dp.toPx(),
+                                center = position(time, value),
+                                style = Stroke(width = 1.8.dp.toPx())
+                            )
+                        }
+                    }
                 }
             }
-            Text("Measured trace  •  " + formatV2Number(low) +
-                "–" + formatV2Number(high) + "  •  gaps are not joined",
+            val shownWindow = traces.first().signal.window
+            Row(Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("+00:00", color = V2Palette.subtle, fontSize = 10.sp)
+                Text("+" + formatV2Time(shownWindow.durationMs),
+                    color = V2Palette.subtle, fontSize = 10.sp)
+            }
+            Text("Recorded range " + formatV2Number(low) +
+                "–" + formatV2Number(high) + "  •  gaps are not joined" +
+                "  •  outlined rings mark actual minimum/maximum observations",
                 color = V2Palette.muted, fontSize = 10.sp)
             traces.forEach { trace ->
                 val s = trace.signal
