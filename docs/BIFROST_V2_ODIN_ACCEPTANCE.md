@@ -8,14 +8,14 @@ cannot validate Odin-specific overlays, sensors, power use or game touch input.
 ## 0. Build identity and preservation — mandatory
 
 Use only a **fully green Android Actions run for the exact merged commit** of
-\`design/product-reset-v1\`; do not test a different PR head as if it were the
-integrated APK. Prefer artifact \`HEIMDALL-v0.9.2-product-reset-alpha-lean-debug\`.
+`design/product-reset-v1`; do not test a different PR head as if it were the
+integrated APK. Prefer artifact `HEIMDALL-v0.9.2-product-reset-alpha-lean-debug`.
 The artifact ZIP must contain BOTH the APK and its
-\`heimdall-apk-sha256.txt\` manifest.
+`heimdall-apk-sha256.txt` manifest.
 
 Record:
 
-- Full 40-digit \`source_commit\` and 64-digit \`apk_sha256\` from the manifest
+- Full 40-digit `source_commit` and 64-digit `apk_sha256` from the manifest
 - The **Tools → BUILD ID** revision displayed by that installed APK
 - Android firmware, Odin 2 Portal hardware, orientation and display scale
 - Game, driver/emulator, performance mode, fan and ClusterTune state
@@ -24,12 +24,12 @@ Record:
 
 Verify checksum offline using:
 
-\`\`\`bash
+```bash
 python3 scripts/verify_rc1_apk.py \
   path/to/app-leanDebug.apk \
   path/to/heimdall-apk-sha256.txt \
   --commit FULL_40_CHARACTER_GIT_SHA
-\`\`\`
+```
 
 The version name alone is not proof of source identity. The APK's Tools BUILD
 ID must match the first 12 characters of the manifest source commit.
@@ -38,7 +38,7 @@ certificate/signature mismatch **STOP**; do not uninstall, clear storage or
 reset the database to force the installation. Keep a safe export of any
 valuable recordings before deliberate failure-injection tests.
 
-The independent package is \`com.locutus5382.heimdall\`, not the original
+The independent package is `com.locutus5382.heimdall`, not the original
 CoreMetrics application ID. Installing it does not migrate another package's
 private SQLite records. Never uninstall CoreMetrics as part of this test.
 
