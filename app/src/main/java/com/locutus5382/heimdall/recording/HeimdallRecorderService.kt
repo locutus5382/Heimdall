@@ -50,12 +50,28 @@ class HeimdallRecorderService : Service() {
     private fun hudArmed(): Boolean =
         hudPreferences.enabled() && Settings.canDrawOverlays(this)
 
+    /**
+     * NotificationManager and Notification.Builder are untrusted Android
+     * boundary calls. Their failure cannot terminate the recorder's status
+     * collector, suppress later Quick Settings updates, or erase SQLite state.
+     */
+    private fun notifySafely(label: String, build: () -> Notification): Boolean =
+        deliverNotificationSafely(
+            deliver = {
+                (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
+                    .notify(NOTIFICATION_ID, build())
+            },
+            report = {
+                RecorderForensics.note(label + "_FAILED_" + it.javaClass.simpleName)
+            }
+        )
+
     private fun hudReadyNotification() {
         if (!foregroundLive) return
-        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(
-            NOTIFICATION_ID, notification("HUD ready · tap HUD to start recording",
+        notifySafely("HUD_READY_NOTIFY") {
+            notification("HUD ready · tap HUD to start recording",
                 actionName = "HIDE HUD")
-        )
+        }
     }
 
     override fun onCreate() {
@@ -273,8 +289,13 @@ class HeimdallRecorderService : Service() {
         val action = if (state is RecorderStatus.Recording) "STOP" else "STOP / Retry"
         val message = statusMessage(state)
         if (notificationGate.shouldPost(message, action)) {
-            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
-                .notify(NOTIFICATION_ID, notification(message, action))
+            if (!notifySafely("RECORDER_STATUS_NOTIFY") {
+                    notification(message, action)
+                }) {
+                // A failed attempt must not be remembered as delivered.
+                // The next actual recorder-status emission can retry.
+                notificationGate.reset()
+            }
         }
     }
 
@@ -285,12 +306,13 @@ class HeimdallRecorderService : Service() {
         foregroundLive = false
         stopForeground(STOP_FOREGROUND_DETACH)
         notificationGate.reset()
-        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
-            .notify(NOTIFICATION_ID, notification(
+        notifySafely("RECORDER_ATTENTION_NOTIFY") {
+            notification(
                 "Recording interrupted: ${state.code}",
                 actionName = if (state.sessionId == null) null else "RETRY STOP",
                 ongoing = false
-            ))
+            )
+        }
     }
 
     private fun stopIfNoCommandsAndTerminal() {
