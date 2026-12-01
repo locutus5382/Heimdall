@@ -10,6 +10,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalConfiguration
+import kotlin.math.roundToInt
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -94,12 +96,8 @@ private fun reading(item: HudMetric, sample: DeviceSample?): Pair<String, String
         sample?.thermalHeadroom?.takeIf { it.isFinite() && it in 0.0..10.0 }, 2)
 }
 
-private fun slots(profile: HudProfile): List<HudMetric> {
-    val requested = if (profile.metrics == HudMetric.defaults) listOf(
-        HudMetric.CPU_LOAD, HudMetric.GPU_LOAD, HudMetric.BATTERY_TEMP, HudMetric.GPU_CLOCK
-    ) else profile.metrics.sortedBy { it.ordinal }
-    return requested.take(profile.layout.metricLimit())
-}
+private fun slots(profile: HudProfile): List<HudMetric> =
+    profile.selectedMetrics()
 
 @Composable
 fun HeimdallHud2(
@@ -117,11 +115,16 @@ fun HeimdallHud2(
 ) {
     val p = profile.sanitized()
     val values = slots(p)
-    val width = when (p.layout) {
+    // Overlay windows do not inherit an Activity's width constraints.
+    // Always fit the available screen in portrait as well as landscape.
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val desiredWidth = when (p.layout) {
         HudLayout.PILL -> 270
         HudLayout.RIBBON -> 426
         HudLayout.CARD, HudLayout.SPINE -> 284
     }
+    val width = (desiredWidth * p.scale).roundToInt()
+        .coerceAtMost((screenWidthDp - 16).coerceAtLeast(180))
     Column(
         Modifier.width(width.dp)
             .clip(RoundedCornerShape(16.dp))

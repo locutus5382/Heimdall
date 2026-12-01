@@ -34,6 +34,20 @@ class HudModelsTest {
         assertEquals(setOf(HudMetric.CPU_LOAD), HudMetric.parse("cpu,unknown"))
     }
 
+    @Test fun bothHudRenderersShareIdenticalMetricSelection() {
+        val defaultPill = HudProfile().selectedMetrics()
+        assertEquals(listOf(HudMetric.CPU_LOAD, HudMetric.GPU_CLOCK), defaultPill)
+        val card = HudProfile(layout = HudLayout.CARD).selectedMetrics()
+        assertEquals(listOf(HudMetric.CPU_LOAD, HudMetric.GPU_CLOCK,
+            HudMetric.BATTERY, HudMetric.BATTERY_TEMP), card)
+        val all = HudMetric.entries.toSet()
+        assertEquals(4, HudProfile(layout = HudLayout.RIBBON, metrics = all)
+            .selectedMetrics().size)
+        assertEquals(3, HudProfile(layout = HudLayout.SPINE, metrics = all)
+            .selectedMetrics().size)
+        assertEquals(defaultPill, HudProfile(metrics = emptySet()).selectedMetrics())
+    }
+
     @Test fun ringIsBoundedAndDeduplicatesSameTimestamp() {
         val h = HudTelemetryHistory(3)
         h.add(7, sample(100))

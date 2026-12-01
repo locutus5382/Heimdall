@@ -53,10 +53,7 @@ data class HudRenderState(
                 it.isFinite() && it in -30.0..100.0
             }?.let { String.format(Locale.US, "%.1f°C", it) } ?: "—"
 
-            val p = profile.sanitized()
-            val fields = HudMetric.entries.filter {
-                it in p.metrics && it in p.layout.supportedMetrics()
-            }.take(p.layout.metricLimit()).map { key ->
+            val fields = profile.selectedMetrics().map { key ->
                 when (key) {
                     HudMetric.CPU_LOAD -> HudReadout(key, "LOAD",
                         pct(sample?.cpuLoadPercent),

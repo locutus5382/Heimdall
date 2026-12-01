@@ -72,6 +72,17 @@ data class HudProfile(
         // Always leave a meaningful minimum presentation; no fake readings.
         metrics = metrics.ifEmpty { HudMetric.defaults }
     )
+
+    /**
+     * Shared policy for both overlay and engine-side HUD readouts.
+     * Layouts must never claim metrics that are clipped or not rendered.
+     */
+    fun selectedMetrics(): List<HudMetric> {
+        val safe = sanitized()
+        return HudMetric.entries.filter {
+            it in safe.metrics && it in safe.layout.supportedMetrics()
+        }.take(safe.layout.metricLimit())
+    }
 }
 
 /** Monotonic bounded ring, reset at session boundaries. No separate sampler. */
