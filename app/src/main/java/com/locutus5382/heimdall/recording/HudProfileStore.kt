@@ -39,11 +39,22 @@ class HudProfileStore(context: Context) {
         prefs.edit().putString("hud_layout_v2", layout.token).apply()
     }
 
+    /** Touch-through and movement lock are distinct, as in CoreMetrics. */
     fun saveLock(locked: Boolean) {
         prefs.edit().putBoolean("hud_locked_v2", locked).apply()
     }
 
+    fun positionLocked() = prefs.getBoolean("hud_position_locked_v1", false)
+
+    fun savePositionLock(locked: Boolean) {
+        prefs.edit().putBoolean("hud_position_locked_v1", locked).apply()
+    }
+
     fun enabled() = prefs.getBoolean("hud_enabled", false)
+
+    fun setEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("hud_enabled", enabled).apply()
+    }
 
     /**
      * v0.3 stored positions in raw pixels. v0.4 stores them in dp so a
