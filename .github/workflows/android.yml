@@ -7,9 +7,12 @@ on:
     branches: [main, 'feature/**', 'fix/**', 'integration/**', 'redesign/**', 'design/**']
   workflow_dispatch:
 
-# A new hardening commit supersedes obsolete test runs for the same branch.
+# Push and pull_request for the same commit previously launched separate
+# full builds because github.ref differs (refs/heads vs refs/pull).
+# Share one branch-keyed concurrency lane; obsolete/duplicate tests cancel.
+# This reduces simultaneous cold Gradle downloads and Maven HTTP 429s.
 concurrency:
-  group: heimdall-${{ github.workflow }}-${{ github.ref }}
+  group: heimdall-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -105,7 +108,7 @@ jobs:
       - name: Upload standalone debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: HEIMDALL-v0.9.0-bifrost-v2-alpha-debug
+          name: HEIMDALL-v0.9.2-product-reset-alpha-debug
           if-no-files-found: error
           path: |
             app/build/outputs/apk/debug/app-debug.apk
@@ -141,7 +144,7 @@ jobs:
       - name: Upload optimized installable QA APK
         uses: actions/upload-artifact@v4
         with:
-          name: HEIMDALL-v0.9.0-bifrost-v2-alpha-lean-debug
+          name: HEIMDALL-v0.9.2-product-reset-alpha-lean-debug
           if-no-files-found: error
           path: |
             app/build/outputs/apk/leanDebug/app-leanDebug.apk
