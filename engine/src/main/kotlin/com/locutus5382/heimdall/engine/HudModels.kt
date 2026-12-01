@@ -83,6 +83,21 @@ data class HudProfile(
             it in safe.metrics && it in safe.layout.supportedMetrics()
         }.take(safe.layout.metricLimit())
     }
+
+    /**
+     * UI-only toggle policy. Never silently accept a fifth hidden metric in a
+     * four-slot layout or erase the final live readout. Null means no change.
+     */
+    fun withMetricToggled(metric: HudMetric): HudProfile? {
+        val visible = selectedMetrics()
+        val updated = when {
+            metric in visible && visible.size > 1 -> visible - metric
+            metric in visible -> return null
+            visible.size < layout.metricLimit() -> visible + metric
+            else -> return null
+        }
+        return copy(metrics = updated.toSet()).sanitized()
+    }
 }
 
 /** Monotonic bounded ring, reset at session boundaries. No separate sampler. */

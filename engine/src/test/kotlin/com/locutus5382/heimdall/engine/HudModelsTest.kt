@@ -48,6 +48,32 @@ class HudModelsTest {
         assertEquals(defaultPill, HudProfile(metrics = emptySet()).selectedMetrics())
     }
 
+    @Test fun metricControlsCannotExceedVisibleSlotsOrEraseLastMetric() {
+        val initial = HudProfile()
+        assertEquals(2, initial.selectedMetrics().size)
+        assertNull(initial.withMetricToggled(HudMetric.BATTERY))
+        val one = requireNotNull(initial.withMetricToggled(HudMetric.GPU_CLOCK))
+        assertEquals(listOf(HudMetric.CPU_LOAD), one.selectedMetrics())
+        assertNull(one.withMetricToggled(HudMetric.CPU_LOAD))
+        val changed = requireNotNull(one.withMetricToggled(HudMetric.GPU_LOAD))
+        assertEquals(listOf(HudMetric.CPU_LOAD, HudMetric.GPU_LOAD),
+            changed.selectedMetrics())
+        assertEquals(2, changed.selectedMetrics().size)
+    }
+
+    @Test fun cardCanDisplayFourUserSelectedMetrics() {
+        var card = HudProfile(
+            layout = HudLayout.CARD,
+            metrics = setOf(HudMetric.CPU_LOAD)
+        )
+        for (metric in listOf(
+            HudMetric.GPU_CLOCK, HudMetric.BATTERY_TEMP, HudMetric.THERMAL_HEADROOM
+        )) card = requireNotNull(card.withMetricToggled(metric))
+        assertEquals(4, card.selectedMetrics().size)
+        assertNull(card.withMetricToggled(HudMetric.GPU_LOAD))
+        assertTrue(HudMetric.THERMAL_HEADROOM in card.selectedMetrics())
+    }
+
     @Test fun ringIsBoundedAndDeduplicatesSameTimestamp() {
         val h = HudTelemetryHistory(3)
         h.add(7, sample(100))
