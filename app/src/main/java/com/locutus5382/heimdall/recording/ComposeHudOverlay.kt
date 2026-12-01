@@ -24,6 +24,7 @@ import com.locutus5382.heimdall.engine.HudWindowTruth
 import com.locutus5382.heimdall.ui.hud2.Hud2Phase
 import com.locutus5382.heimdall.engine.HudProfile
 import com.locutus5382.heimdall.engine.HudSafetyAlertEngine
+import com.locutus5382.heimdall.engine.HudStartRetryGate
 import com.locutus5382.heimdall.engine.HudTelemetryHistory
 import com.locutus5382.heimdall.engine.RecorderStatus
 import com.locutus5382.heimdall.ui.hud2.HeimdallHud2
@@ -67,7 +68,10 @@ internal class ComposeHudOverlay(context: Context) :
     private var updatingWindow = false
     private var dragRemainderX = 0f
     private var dragRemainderY = 0f
-    private var startRequested = false
+    // Prevent duplicate START dispatch while the Service is acknowledging a
+    // READY HUD tap. A bounded retry window avoids permanent lockout if a
+    // vendor accepts startForegroundService() but never delivers its intent.
+    private val startTapGate = HudStartRetryGate()
     private var lastAlertSampleElapsedMs = Long.MIN_VALUE
     private val density = app.resources.displayMetrics.density
     private fun dp(value: Int): Int = (value * density + .5f).toInt()
@@ -91,15 +95,16 @@ internal class ComposeHudOverlay(context: Context) :
             safety.reset()
             lastAlertSampleElapsedMs = Long.MIN_VALUE
             stopRequested = false
-            if (status is RecorderStatus.Idle || status is RecorderStatus.Finished)
-                startRequested = false
+            // Do not reset the START gate on an unchanged READY snapshot.
+            // Preference changes, onResume and app visibility can all render
+            // READY again before the Service acknowledges START.
         } else {
             if (activeSession != recording.sessionId) {
                 activeSession = recording.sessionId
                 history.clear()
                 safety.reset()
                 lastAlertSampleElapsedMs = Long.MIN_VALUE
-                startRequested = false
+                startTapGate.reset()
                 stopRequested = false
             }
             history.add(recording.sessionId, recording.last)
@@ -483,14 +488,15 @@ internal class ComposeHudOverlay(context: Context) :
         store.saveLayout(next)
     }
     private fun start() {
-        if (startRequested || lastStatus !is RecorderStatus.Idle &&
+        if (lastStatus !is RecorderStatus.Idle &&
             lastStatus !is RecorderStatus.Finished) return
-        startRequested = true
+        if (!startTapGate.acquire(SystemClock.elapsedRealtime())) return
         runCatching {
             app.startForegroundService(Intent(app, HeimdallRecorderService::class.java)
                 .setAction(HeimdallRecorderService.START))
         }.onFailure {
-            startRequested = false
+            // A synchronous Android/FGS denial is safe to retry immediately.
+            startTapGate.reset()
             RecorderForensics.note("HUD_START_DISPATCH_FAILED")
         }
     }
