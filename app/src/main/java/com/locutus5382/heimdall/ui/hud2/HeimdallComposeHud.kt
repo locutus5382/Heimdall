@@ -64,23 +64,42 @@ private fun time(ms: Long): String {
     return String.format(Locale.US, "%02d:%02d", seconds / 60L, seconds % 60L)
 }
 
+
+private fun percent(value: Double?): String =
+    value?.takeIf { it.isFinite() && it in 0.0..100.0 }
+        ?.let { number(it) + "%" } ?: "—"
+
+private fun temperature(value: Double?, battery: Boolean): String =
+    value?.takeIf { it.isFinite() && it in (if (battery) -30.0..100.0 else -30.0..150.0) }
+        ?.let { number(it, 1) + "°C" } ?: "—"
+
+private fun clock(value: Long?): String =
+    value?.takeIf { it > 0L }?.let { it.toString() + "MHz" } ?: "—"
+
 private fun reading(item: HudMetric, sample: DeviceSample?): Pair<String, String> = when (item) {
-    HudMetric.CPU_LOAD -> "CPU LOAD" to (sample?.cpuLoadPercent?.let { number(it) + "%" } ?: "—")
-    HudMetric.GPU_LOAD -> "GPU LOAD" to (sample?.gpuLoadPercent?.let { number(it) + "%" } ?: "—")
-    HudMetric.CPU_CLOCK -> "CPU CLOCK" to (sample?.cpuClockMHz?.let { it.toString() + "MHz" } ?: "—")
-    HudMetric.GPU_CLOCK -> "GPU CLOCK" to (sample?.gpuClockMHz?.let { it.toString() + "MHz" } ?: "—")
-    HudMetric.CPU_TEMP -> "CPU TEMP" to (sample?.cpuTemperatureC?.let { number(it, 1) + "°C" } ?: "—")
-    HudMetric.GPU_TEMP -> "GPU TEMP" to (sample?.gpuTemperatureC?.let { number(it, 1) + "°C" } ?: "—")
-    HudMetric.BATTERY -> "BATTERY" to (sample?.batteryLevelPercent?.let { it.toString() + "%" } ?: "—")
-    HudMetric.BATTERY_TEMP -> "BAT TEMP" to (sample?.batteryTemperatureC?.let { number(it, 1) + "°C" } ?: "—")
-    HudMetric.BATTERY_CURRENT -> "BAT CURRENT" to (sample?.batteryCurrentUa?.let { (it / 1000L).toString() + "mA" } ?: "—")
-    HudMetric.FREE_MEMORY -> "FREE RAM" to (sample?.availableMemoryMiB?.let { it.toString() + "MiB" } ?: "—")
-    HudMetric.THERMAL_HEADROOM -> "THERMAL HEADROOM" to number(sample?.thermalHeadroom, 2)
+    HudMetric.CPU_LOAD -> "CPU LOAD" to percent(sample?.cpuLoadPercent)
+    HudMetric.GPU_LOAD -> "GPU LOAD" to percent(sample?.gpuLoadPercent)
+    HudMetric.CPU_CLOCK -> "CPU CLOCK" to clock(sample?.cpuClockMHz)
+    HudMetric.GPU_CLOCK -> "GPU CLOCK" to clock(sample?.gpuClockMHz)
+    HudMetric.CPU_TEMP -> "CPU TEMP" to temperature(sample?.cpuTemperatureC, false)
+    HudMetric.GPU_TEMP -> "GPU TEMP" to temperature(sample?.gpuTemperatureC, false)
+    HudMetric.BATTERY -> "BATTERY" to (sample?.batteryLevelPercent
+        ?.takeIf { it in 0..100 }?.let { it.toString() + "%" } ?: "—")
+    HudMetric.BATTERY_TEMP -> "BAT TEMP" to temperature(sample?.batteryTemperatureC, true)
+    HudMetric.BATTERY_CURRENT -> "BAT CURRENT" to (sample?.batteryCurrentUa
+        ?.let { (it / 1000L).toString() + "mA" } ?: "—")
+    HudMetric.FREE_MEMORY -> "FREE RAM" to (sample?.availableMemoryMiB
+        ?.takeIf { it >= 0L }?.let { it.toString() + "MiB" } ?: "—")
+    HudMetric.THERMAL_HEADROOM -> "THERMAL HEADROOM" to number(
+        sample?.thermalHeadroom?.takeIf { it.isFinite() && it in 0.0..10.0 }, 2)
 }
-private fun slots(profile: HudProfile): List<HudMetric> =
-    if (profile.metrics == HudMetric.defaults) listOf(
+
+private fun slots(profile: HudProfile): List<HudMetric> {
+    val requested = if (profile.metrics == HudMetric.defaults) listOf(
         HudMetric.CPU_LOAD, HudMetric.GPU_LOAD, HudMetric.BATTERY_TEMP, HudMetric.GPU_CLOCK
-    ) else profile.metrics.sortedBy { it.ordinal }.take(profile.layout.metricLimit())
+    ) else profile.metrics.sortedBy { it.ordinal }
+    return requested.take(profile.layout.metricLimit())
+}
 
 @Composable
 fun HeimdallHud2(
@@ -99,8 +118,8 @@ fun HeimdallHud2(
     val p = profile.sanitized()
     val values = slots(p)
     val width = when (p.layout) {
-        HudLayout.PILL -> 285
-        HudLayout.RIBBON -> 436
+        HudLayout.PILL -> 270
+        HudLayout.RIBBON -> 426
         HudLayout.CARD, HudLayout.SPINE -> 284
     }
     Column(
@@ -114,8 +133,8 @@ fun HeimdallHud2(
                 Ink.cyan.copy(alpha = .58f), Ink.line, Ink.line
             )), RoundedCornerShape(16.dp))
             .testTag("hud2-" + p.layout.token)
-            .padding(11.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
+            .padding(9.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
             Modifier.fillMaxWidth().then(if (p.locked || positionLocked) Modifier
@@ -183,35 +202,63 @@ fun HeimdallHud2(
                 HudHistory(state.history)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically) {
-            Text(state.alert?.shortLabel ?: "LOCAL  ·  READ ONLY",
-                color = if (state.alert != null) Ink.coral else Ink.muted,
-                fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!p.locked) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+        state.alert?.let { alert ->
+            Text(alert.shortLabel, color = Ink.coral, fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
+        }
+        if (p.locked) {
+            Text("TOUCH-THROUGH  ·  USE 48DP UNLOCK CHIP", color = Ink.muted,
+                fontSize = 9.sp, maxLines = 1)
+        } else {
+            // Dedicated touch row: larger tap targets and no competing footer label.
+            Row(Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically) {
                 when (state.phase) {
                     Hud2Phase.READY, Hud2Phase.FINISHED ->
-                        Action("START", Ink.cyan, "Start recording", onStart)
+                        Action("START", Ink.cyan, "Start recording", onStart, Modifier.weight(1.05f))
                     Hud2Phase.RECORDING ->
-                        Action("STOP", Ink.coral, "Stop and save recording", onStop)
-                    else -> Text("BUSY", color = Ink.amber, fontSize = 9.sp)
+                        Action("STOP", Ink.coral, "Stop and save recording", onStop,
+                            Modifier.weight(1.05f))
+                    else -> Box(Modifier.weight(1.05f).heightIn(min = 36.dp),
+                        contentAlignment = Alignment.Center) {
+                        Text("BUSY", color = Ink.amber, fontSize = 9.sp)
+                    }
                 }
-                Action("MODE", Ink.cyan, "Change HUD style", onCycle)
+                Action("STYLE", Ink.cyan, "Change HUD style", onCycle, Modifier.weight(1f))
                 Action(if (positionLocked) "UNPIN" else "PIN", Ink.amber,
                     if (positionLocked) "Unlock HUD position" else "Lock HUD position",
-                    onPositionLock)
-                Action("PASS", Ink.muted, "Lock touches; use separate unlock chip", onLock)
+                    onPositionLock, Modifier.weight(.9f))
+                Action("PASS", Ink.muted, "Lock touches; use separate unlock chip",
+                    onLock, Modifier.weight(.9f))
             }
         }
     }
 }
+
 @Composable
-private fun Action(label: String, color: Color, meaning: String, callback: () -> Unit) {
-    Text(label, fontSize = 9.sp, color = color,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.clickable(onClick = callback)
-            .semantics { contentDescription = meaning })
+private fun Action(
+    label: String, color: Color, meaning: String, callback: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier
+            .heightIn(min = 36.dp)
+            .clip(shape)
+            .background(color.copy(alpha = .12f))
+            .border(1.dp, color.copy(alpha = .34f), shape)
+            .clickable(onClick = callback)
+            .semantics { contentDescription = meaning },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = 9.sp, color = color, fontWeight = FontWeight.Bold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
+
 @Composable
 private fun HudValue(item: HudMetric, sample: DeviceSample?, tint: Color, large: Boolean) {
     val (name, result) = reading(item, sample)

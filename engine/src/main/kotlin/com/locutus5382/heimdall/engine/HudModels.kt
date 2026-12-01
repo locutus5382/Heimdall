@@ -11,9 +11,9 @@ enum class HudLayout(val token: String, val title: String) {
 
     /** One shared layout policy for the renderer and HUD Studio. */
     fun metricLimit() = when (this) {
-        PILL -> 4
+        PILL -> 2
         CARD -> 4
-        RIBBON -> 5
+        RIBBON -> 4
         SPINE -> 3
     }
 

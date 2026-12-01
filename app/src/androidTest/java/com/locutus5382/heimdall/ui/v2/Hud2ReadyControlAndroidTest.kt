@@ -8,6 +8,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.locutus5382.heimdall.engine.HudProfile
+import com.locutus5382.heimdall.engine.HudLayout
+import com.locutus5382.heimdall.engine.HudMetric
+import com.locutus5382.heimdall.engine.DeviceSample
 import com.locutus5382.heimdall.ui.hud2.HeimdallHud2
 import com.locutus5382.heimdall.ui.hud2.Hud2Phase
 import com.locutus5382.heimdall.ui.hud2.Hud2Snapshot
@@ -71,5 +74,44 @@ class Hud2ReadyControlAndroidTest {
         compose.onNodeWithText("READY").assertExists()
         compose.onAllNodesWithText("—").assertCountEquals(2)
         compose.onNodeWithContentDescription("Start recording").assertDoesNotExist()
+    }
+    @Test fun compactPillRendersOnlyItsTwoChosenMetrics() {
+        val sample = DeviceSample(0L, 36.0, 70, 38.0, 2000, 2100, 600,
+            gpuLoadPercent = 54.0)
+        compose.setContent {
+            HeimdallHud2(
+                state = Hud2Snapshot(1, 2000, 1, sample),
+                profile = HudProfile(
+                    layout = HudLayout.PILL, metrics = HudMetric.entries.toSet()),
+            )
+        }
+        compose.onNodeWithText("CPU LOAD").assertExists()
+        compose.onNodeWithText("BATTERY").assertDoesNotExist()
+    }
+
+    @Test fun invalidPercentageReadingsAreUnknown() {
+        val invalid = DeviceSample(0L, -14.0, null, null, null, -2, -1,
+            gpuLoadPercent = 130.0)
+        compose.setContent {
+            HeimdallHud2(
+                state = Hud2Snapshot(2, 2000, 1, invalid),
+                profile = HudProfile(),
+            )
+        }
+        compose.onAllNodesWithText("—").assertCountEquals(2)
+        compose.onNodeWithText("-14%").assertDoesNotExist()
+        compose.onNodeWithText("130%").assertDoesNotExist()
+    }
+
+    @Test fun savingPhaseOffersNoRecorderControl() {
+        compose.setContent {
+            HeimdallHud2(
+                state = Hud2Snapshot(3, 4000, 2, null, phase = Hud2Phase.SAVING),
+                profile = HudProfile(),
+            )
+        }
+        compose.onNodeWithText("BUSY").assertExists()
+        compose.onNodeWithContentDescription("Start recording").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Stop and save recording").assertDoesNotExist()
     }
 }

@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -107,17 +109,18 @@ internal fun V2ComposeHudStudio() {
         Text("HUD STUDIO  /  REAL COMPOSE COMPONENTS",
             color = V2Palette.cyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
         Text("The same layout renders in HUD Studio and over the game. " +
-            "Preview uses DEMO data, not live measured values.",
+            "Preview uses DEMO data; wide RIBBON can be scrolled horizontally.",
             color = V2Palette.muted, fontSize = 11.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(HudLayout.PILL, HudLayout.RIBBON, HudLayout.CARD).forEach { layout ->
                 OutlinedButton(onClick = { store.saveLayout(layout) }) {
-                    Text(layout.title, color = if (config.layout == layout)
+                    Text(layout.token.uppercase(), color = if (config.layout == layout)
                         V2Palette.cyan else V2Palette.muted, fontSize = 10.sp)
                 }
             }
         }
         Box(Modifier.fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
             .background(V2Palette.background, RoundedCornerShape(13.dp))
             .padding(13.dp)) {
             HeimdallHud2(preview, config,
