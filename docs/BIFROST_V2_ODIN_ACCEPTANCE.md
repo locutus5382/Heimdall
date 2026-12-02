@@ -7,8 +7,10 @@ cannot validate Odin-specific overlays, sensors, power use or game touch input.
 
 ## 0. Build identity and preservation — mandatory
 
-Use only a **fully green Android Actions run for the exact merged commit** of
-`design/product-reset-v1`; do not test a different PR head as if it were the
+Use only a **fully green PUSH-event Android Actions run for the exact merged
+commit** of `design/product-reset-v1`; do not use a pull-request workflow
+artifact (its `GITHUB_SHA` can be a synthetic merge SHA, even if its own
+checksum verifies). Do not test a different PR head as if it were the
 integrated APK. Prefer artifact `HEIMDALL-v0.9.2-product-reset-alpha-lean-debug`.
 The artifact ZIP must contain BOTH the APK and its
 `heimdall-apk-sha256.txt` manifest.

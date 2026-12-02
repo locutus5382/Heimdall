@@ -7,16 +7,20 @@ on:
     branches: [main, 'feature/**', 'fix/**', 'integration/**', 'redesign/**', 'design/**']
   workflow_dispatch:
 
-# Push and pull_request for the same commit previously launched separate
-# full builds because github.ref differs (refs/heads vs refs/pull).
-# Share one branch-keyed concurrency lane; obsolete/duplicate tests cancel.
-# This reduces simultaneous cold Gradle downloads and Maven HTTP 429s.
+# Push and pull_request from ordinary feature branches share one lane to
+# avoid duplicate cold builds. An obsolete PR also uses the integration
+# branch as its HEAD; its synthetic pull-request merge must NOT cancel the
+# real integration push or be presented as the exact-source Odin APK.
 concurrency:
-  group: heimdall-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  group: heimdall-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}-${{ github.event_name == 'pull_request' && github.head_ref == 'design/product-reset-v1' && 'legacy-pr' || 'build' }}
   cancel-in-progress: true
 
 jobs:
   android:
+    # Old PR from the live integration branch targets an earlier feature
+    # branch and builds a synthetic merge SHA, not the integration source.
+    # Do not consume capacity or publish those as Odin source artifacts.
+    if: ${{ github.event_name != 'pull_request' || github.head_ref != 'design/product-reset-v1' }}
     name: Android build and engine tests
     runs-on: ubuntu-latest
     timeout-minutes: 30

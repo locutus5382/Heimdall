@@ -84,8 +84,12 @@ gradle :app:connectedDebugAndroidTest --no-daemon
 
 [GitHub Actions — Heimdall recorder quality gates](https://github.com/locutus5382/Heimdall/actions/workflows/android.yml)
 uploads installable debug/optimized QA APKs with exact source SHA-256 manifests
-for qualifying successful runs. **Verify the APK's source commit and SHA-256
-before any test install.** The CI's debug signing key can change between
+for qualifying successful runs. **For Odin testing use a successful PUSH run
+on the integrated branch, not a pull-request run**: GitHub's pull_request
+GITHUB_SHA can describe a synthetic merge commit rather than the PR's head.
+Verify the APK manifest `source_commit` equals the exact integrated branch
+commit, the SHA-256 bytes, and the 12-character Tools BUILD ID before
+installing. The CI's debug signing key can change between
 workflow runs. If Android refuses an update because of a certificate mismatch,
 **do not uninstall or clear app data** just to force the upgrade: doing so can
 erase local sessions. Keep release builds and temporary QA-signed APKs distinct.
