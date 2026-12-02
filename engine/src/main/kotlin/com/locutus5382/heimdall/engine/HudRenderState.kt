@@ -94,6 +94,19 @@ data class HudRenderState(
                         sample?.batteryCurrentUa?.let {
                             String.format(Locale.US, "%.0f mA", it / 1000.0)
                         } ?: "—", null)
+                    HudMetric.BATTERY_POWER -> {
+                        // Only measured battery discharge; charging/unknown
+                        // current is not zero device/game power.
+                        val current = sample?.batteryRawCurrentUa ?: sample?.batteryCurrentUa
+                        val voltage = sample?.batteryRawVoltageMv ?: sample?.batteryVoltageMv
+                        val draw = if (sample?.batteryPlugged != true &&
+                            current != null && voltage != null && current < 0L && voltage > 0) {
+                            (-current.toDouble() * voltage.toDouble() / 1_000_000_000.0)
+                                .takeIf { it.isFinite() && it in 0.0..80.0 }
+                        } else null
+                        HudReadout(key, "BAT DRAW",
+                            draw?.let { String.format(Locale.US, "%.1f W", it) } ?: "—", null)
+                    }
                 }
             }
             return HudRenderState(sessionId, time,

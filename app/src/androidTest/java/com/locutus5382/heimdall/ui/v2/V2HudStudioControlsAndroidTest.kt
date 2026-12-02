@@ -72,6 +72,10 @@ class V2HudStudioControlsAndroidTest {
                 }
             }
             compose.onNodeWithText("DEMO").assertExists()
+            compose.onNodeWithText("TEXT SIZE / 100%").performScrollTo().assertExists()
+            compose.onNodeWithText("METRIC ORDER / FIRST EIGHT SHOWN")
+                .performScrollTo().assertIsDisplayed()
+            assertEquals(8, store.read().selectedMetrics().size)
             compose.onNodeWithText("55%").performScrollTo().performClick()
             compose.waitForIdle()
             assertEquals(.55f, store.read().opacity, .001f)
@@ -83,8 +87,8 @@ class V2HudStudioControlsAndroidTest {
             assertFalse(HudMetric.GPU_CLOCK in store.read().selectedMetrics())
             compose.onNodeWithText("Battery").performScrollTo().performClick()
             compose.waitForIdle()
-            assertTrue(HudMetric.BATTERY in store.read().selectedMetrics())
-            assertEquals(2, store.read().selectedMetrics().size)
+            assertFalse(HudMetric.BATTERY in store.read().selectedMetrics())
+            assertEquals(6, store.read().selectedMetrics().size)
         } finally {
             store.save(original)
         }

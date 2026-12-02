@@ -26,6 +26,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
@@ -116,6 +119,18 @@ internal fun V2LiveScreen(
     onRuns: () -> Unit,
     onTools: () -> Unit,
 ) {
+    var hudSettingsOpen by rememberSaveable { mutableStateOf(false) }
+    if (hudSettingsOpen) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick = { hudSettingsOpen = false }) {
+                Text("← BACK TO LIVE")
+            }
+            V2ComposeHudStudio()
+        }
+        return
+    }
     val recording = state.status as? RecorderStatus.Recording
     val latest = recording?.last
     BoxWithConstraints(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -140,6 +155,7 @@ internal fun V2LiveScreen(
                     Column(Modifier.width(315.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         V2RecorderCard(state, recording, onStart, onStop)
+                        V2LiveHudEntry { hudSettingsOpen = true }
                         V2TestContextCard(state, onAnalyze, onRuns, onTools)
                     }
                     Column(Modifier.weight(1f),
@@ -150,6 +166,7 @@ internal fun V2LiveScreen(
                 }
             } else {
                 V2RecorderCard(state, recording, onStart, onStop)
+                V2LiveHudEntry { hudSettingsOpen = true }
                 V2LiveMetrics(latest)
                 V2TestContextCard(state, onAnalyze, onRuns, onTools)
                 V2LoadSignals(latest)

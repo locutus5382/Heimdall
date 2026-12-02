@@ -18,7 +18,9 @@ class HudProfileStore(context: Context) {
         opacity = prefs.getFloat("hud_opacity_v2", .76f),
         locked = prefs.getBoolean("hud_locked_v2", false),
         metrics = HudMetric.parse(prefs.getString("hud_metrics_v2", null)),
-        dock = HudDock.from(prefs.getString("hud_dock_v3", null))
+        dock = HudDock.from(prefs.getString("hud_dock_v3", null)),
+        textScale = prefs.getFloat("hud_text_scale_v1", 1f),
+        metricOrder = HudMetric.parseOrder(prefs.getString("hud_metric_order_v1", null))
     ).sanitized()
 
     fun save(profile: HudProfile) {
@@ -27,6 +29,9 @@ class HudProfileStore(context: Context) {
             .putString("hud_layout_v2", valid.layout.token)
             .putFloat("hud_scale_v2", valid.scale)
             .putFloat("hud_opacity_v2", valid.opacity)
+            .putFloat("hud_text_scale_v1", valid.textScale)
+            .putString("hud_metric_order_v1",
+                valid.metricOrder.joinToString(",") { it.token })
             .putBoolean("hud_locked_v2", valid.locked)
             .putString("hud_dock_v3", valid.dock.token)
             .putString("hud_metrics_v2",

@@ -76,10 +76,10 @@ class Hud2ReadyControlAndroidTest {
             )
         }
         compose.onNodeWithText("READY").assertExists()
-        compose.onAllNodesWithText("—").assertCountEquals(2)
+        compose.onAllNodesWithText("—").assertCountEquals(8)
         compose.onNodeWithContentDescription("Start recording").assertDoesNotExist()
     }
-    @Test fun compactPillRendersOnlyItsTwoChosenMetrics() {
+    @Test fun compactGridShowsEightReadingsAndNeverExceedsSelectedSlots() {
         val sample = DeviceSample(0L, 36.0, 70, 38.0, 2000, 2100, 600,
             gpuLoadPercent = 54.0)
         compose.setContent {
@@ -90,7 +90,10 @@ class Hud2ReadyControlAndroidTest {
             )
         }
         compose.onNodeWithText("CPU LOAD").assertExists()
-        compose.onNodeWithText("BATTERY").assertDoesNotExist()
+        compose.onNodeWithText("BATTERY").assertExists()
+        compose.onNodeWithText("BAT DRAW").assertExists()
+        // Twelve metrics are available, but this dense layout must show only eight.
+        compose.onNodeWithText("HEADROOM").assertDoesNotExist()
     }
 
     @Test fun invalidPercentageReadingsAreUnknown() {
@@ -102,7 +105,7 @@ class Hud2ReadyControlAndroidTest {
                 profile = HudProfile(),
             )
         }
-        compose.onAllNodesWithText("—").assertCountEquals(2)
+        compose.onAllNodesWithText("—").assertCountEquals(8)
         compose.onNodeWithText("-14%").assertDoesNotExist()
         compose.onNodeWithText("130%").assertDoesNotExist()
     }

@@ -63,13 +63,13 @@ class HudRenderStateTest {
         })
     }
 
-    @Test fun defaultCompactHudNeverPretendsToShowAnOffscreenThermalReadout() {
+    @Test fun defaultEightMetricHudShowsBatteryTemperatureWhenSelected() {
         val state = HudRenderState.recording(
             7L, 5500L, sample, HudProfile(), emptyList(),
             ThermalIndicatorState.SUSTAINED_HIGH_BATTERY_TEMP
         )
         assertEquals(HudProfile().selectedMetrics(), state.readouts.map { it.metric })
-        assertFalse(state.readouts.any { it.metric == HudMetric.BATTERY_TEMP })
+        assertTrue(state.readouts.any { it.metric == HudMetric.BATTERY_TEMP && it.alert })
         assertEquals(ThermalIndicatorState.SUSTAINED_HIGH_BATTERY_TEMP, state.thermal)
     }
 
