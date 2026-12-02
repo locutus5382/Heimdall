@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.IBinder
 import android.provider.Settings
 import com.locutus5382.heimdall.R
@@ -46,6 +47,29 @@ class HeimdallRecorderService : Service() {
     private lateinit var engine: NativeRecorderEngine
     private var composeHud: ComposeHudOverlay? = null
     private val hudPreferences by lazy { HudProfileStore(applicationContext) }
+    private var hudDisarmListenerRegistered = false
+
+    /**
+     * A HUD DISARM from LIVE or Quick Settings can be committed locally even
+     * when Android rejects a background startService() dispatch. The HUD
+     * observer detaches through SharedPreferences; also retire an idle READY
+     * foreground Service so it cannot remain resident after the HUD is gone.
+     * An actual recording and its STOP/save lifecycle are never interrupted.
+     */
+    private val hudDisarmListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "hud_enabled" && !hudPreferences.enabled()) {
+                scope.launch {
+                    if (!::engine.isInitialized || hudPreferences.enabled()) return@launch
+                    try {
+                        stopIfNoCommandsAndTerminal()
+                    } catch (failure: RuntimeException) {
+                        RecorderForensics.note("HUD_PREF_CLEANUP_FAILED_" +
+                            failure.javaClass.simpleName)
+                    }
+                }
+            }
+        }
 
     private fun hudArmed(): Boolean =
         composeHud != null && hudPreferences.enabled() &&
@@ -118,6 +142,10 @@ class HeimdallRecorderService : Service() {
         // No WindowManager work on cold recorder START unless HUD was
         // already enabled; explicit ARM_HUD can request it independently.
         if (hudPreferences.enabled()) ensureHud()
+        // Observe disarm independently of the DISARM_HUD command path: a
+        // rejected Android dispatch must not leave the idle FGS running.
+        hudPreferences.prefs.registerOnSharedPreferenceChangeListener(hudDisarmListener)
+        hudDisarmListenerRegistered = true
         scope.launch {
             AppVisibilityHub.visible.collect { visible ->
                 runCatching { composeHud?.render(engine.status.value, visible) }
@@ -459,6 +487,10 @@ class HeimdallRecorderService : Service() {
         // Preserve the original startup error rather than masking it here.
         val state = if (::engine.isInitialized) engine.status.value
             else RecorderStatus.Idle
+        if (hudDisarmListenerRegistered) {
+            hudPreferences.prefs.unregisterOnSharedPreferenceChangeListener(hudDisarmListener)
+            hudDisarmListenerRegistered = false
+        }
         composeHud?.let { hud -> runCatching { hud.close() } }
         scope.cancel()
         engineScope.cancel()
