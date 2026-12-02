@@ -77,13 +77,21 @@ class HeimdallRecorderService : Service() {
     override fun onCreate() {
         super.onCreate()
         RecorderForensics.note("RECORDER_SERVICE_CREATED")
-        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
-            .createNotificationChannel(NotificationChannel(
-                CHANNEL_ID, getString(R.string.recorder_channel),
-                NotificationManager.IMPORTANCE_LOW).apply {
-                    description = getString(R.string.recorder_channel_description)
-                    setShowBadge(false)
-                })
+        // A vendor NotificationManager failure must not throw from Service.onCreate
+        // and kill the application process. START still fails closed later if
+        // Android cannot promote this Service to foreground.
+        try {
+            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
+                .createNotificationChannel(NotificationChannel(
+                    CHANNEL_ID, getString(R.string.recorder_channel),
+                    NotificationManager.IMPORTANCE_LOW).apply {
+                        description = getString(R.string.recorder_channel_description)
+                        setShowBadge(false)
+                    })
+        } catch (failure: RuntimeException) {
+            RecorderForensics.note("NOTIFICATION_CHANNEL_FAILED_" +
+                failure.javaClass.simpleName)
+        }
         engine = NativeRecorderEngine(
             AndroidTelemetrySource(applicationContext),
             LocalRecordingStore(applicationContext), engineScope,
@@ -160,8 +168,16 @@ class HeimdallRecorderService : Service() {
         if (action == DISARM_HUD) {
             // No recorder command. If recording is active, only the HUD hides.
             hudPreferences.setEnabled(false)
-            if (::composeHud.isInitialized)
-                composeHud.render(engine.status.value, AppVisibilityHub.visible.value)
+            if (::composeHud.isInitialized) {
+                // A window already removed by Android or Eden must not make
+                // DISARM_HUD crash the only Service that owns the recorder.
+                try {
+                    composeHud.render(engine.status.value, AppVisibilityHub.visible.value)
+                } catch (failure: RuntimeException) {
+                    RecorderForensics.note("HUD_DISARM_RENDER_FAILED_" +
+                        failure.javaClass.simpleName)
+                }
+            }
             scope.launch {
                 commandTracker.finish()
                 stopIfNoCommandsAndTerminal()
@@ -172,7 +188,17 @@ class HeimdallRecorderService : Service() {
             // Visible Activity may inspect an interrupted session without FGS.
             scope.launch {
                 try {
-                    engine.inspectExisting()
+                    try {
+                        engine.inspectExisting()
+                    } catch (cancel: kotlinx.coroutines.CancellationException) {
+                        throw cancel
+                    } catch (failure: Exception) {
+                        // Cold Quick Settings / Activity inspection is best-effort.
+                        // Leave the original SQLite session untouched and expose
+                        // failure diagnostics; never crash the process on inspection.
+                        RecorderForensics.note("RECORDER_INSPECT_FAILED_" +
+                            failure.javaClass.simpleName)
+                    }
                 } finally {
                     commandTracker.finish()
                     stopIfNoCommandsAndTerminal()
