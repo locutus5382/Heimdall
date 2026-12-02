@@ -1,6 +1,7 @@
 package com.locutus5382.heimdall.ui.v2
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -26,6 +27,7 @@ import org.junit.runner.RunWith
 class V2AnalysisRangeActionsAndroidTest {
     @get:Rule val compose = createAndroidComposeRule<BifrostTestActivity>()
 
+    @OptIn(ExperimentalLayoutApi::class)
     @Test fun presetsAndExportStayReachableInNarrowAnalyzePane() {
         var selected = ""
         compose.setContent {
