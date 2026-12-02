@@ -58,6 +58,7 @@ internal class HudLayoutEngine(private val fontFactor: Float = 1f) {
         HudMetric.FREE_MEMORY -> "99999 MiB"
         HudMetric.THERMAL_HEADROOM -> "1.99"
         HudMetric.BATTERY_CURRENT -> "-15000 mA"
+        HudMetric.BATTERY_POWER -> "99.9 W"
     }
 
     private fun slotWidth(readout: HudReadout, valueSp: Float): Float =
