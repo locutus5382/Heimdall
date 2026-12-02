@@ -44,7 +44,7 @@ class HeimdallRecorderService : Service() {
     private val commandTracker = ServiceCommandTracker()
     private val notificationGate = RecorderNotificationGate()
     private lateinit var engine: NativeRecorderEngine
-    private lateinit var composeHud: ComposeHudOverlay
+    private var composeHud: ComposeHudOverlay? = null
     private val hudPreferences by lazy { HudProfileStore(applicationContext) }
 
     private fun hudArmed(): Boolean =
@@ -98,11 +98,21 @@ class HeimdallRecorderService : Service() {
             overhead = RecorderOverheadHub.monitor,
             processCpuNowMs = { android.os.Process.getElapsedCpuTime() },
         )
-        // Opt-in Compose HUD is a disposable Service observer, not a sampler.
-        composeHud = ComposeHudOverlay(applicationContext)
+        // Optional HUD construction must never prevent START from creating
+        // the sole recorder. Some vendor WindowManager implementations reject
+        // overlays while a fullscreen game is already in the foreground.
+        composeHud = try {
+            ComposeHudOverlay(applicationContext)
+        } catch (failure: RuntimeException) {
+            RecorderForensics.note("HUD_CREATE_FAILED_" +
+                failure.javaClass.simpleName)
+            // Do not leave an armed preference claiming a window is available.
+            runCatching { hudPreferences.setEnabled(false) }
+            null
+        }
         scope.launch {
             AppVisibilityHub.visible.collect { visible ->
-                runCatching { composeHud.render(engine.status.value, visible) }
+                runCatching { composeHud?.render(engine.status.value, visible) }
                     .onFailure {
                         RecorderForensics.note("HUD_VISIBILITY_RENDER_FAILED_" +
                             it.javaClass.simpleName)
@@ -116,7 +126,7 @@ class HeimdallRecorderService : Service() {
                 // HUD 2.0 receives only the recorder's committed state.
                 // Any overlay failure is isolated from SQLite and engine state.
                 runCatching {
-                    composeHud.render(state, AppVisibilityHub.visible.value)
+                    composeHud?.render(state, AppVisibilityHub.visible.value)
                 }.onFailure {
                     RecorderForensics.note("HUD_STATUS_RENDER_FAILED_" +
                         it.javaClass.simpleName)
@@ -168,11 +178,11 @@ class HeimdallRecorderService : Service() {
         if (action == DISARM_HUD) {
             // No recorder command. If recording is active, only the HUD hides.
             hudPreferences.setEnabled(false)
-            if (::composeHud.isInitialized) {
+            if (composeHud != null) {
                 // A window already removed by Android or Eden must not make
                 // DISARM_HUD crash the only Service that owns the recorder.
                 try {
-                    composeHud.render(engine.status.value, AppVisibilityHub.visible.value)
+                    composeHud?.render(engine.status.value, AppVisibilityHub.visible.value)
                 } catch (failure: RuntimeException) {
                     RecorderForensics.note("HUD_DISARM_RENDER_FAILED_" +
                         failure.javaClass.simpleName)
@@ -244,7 +254,7 @@ class HeimdallRecorderService : Service() {
                             if (action == ARM_HUD) {
                                 hudPreferences.setEnabled(false)
                                 runCatching {
-                                    composeHud.render(
+                                    composeHud?.render(
                                         engine.status.value, AppVisibilityHub.visible.value)
                                 }
                             } else {
@@ -271,8 +281,13 @@ class HeimdallRecorderService : Service() {
                             // Even while idle, recover an abandoned session
                             // before allowing START from the overlay.
                             engine.inspectExisting()
-                            composeHud.render(engine.status.value,
-                                AppVisibilityHub.visible.value)
+                            if (composeHud == null) {
+                                hudPreferences.setEnabled(false)
+                                RecorderForensics.note("HUD_ARM_UNAVAILABLE")
+                            } else {
+                                composeHud?.render(engine.status.value,
+                                    AppVisibilityHub.visible.value)
+                            }
                         }
                         else -> Unit
                     }
@@ -281,7 +296,7 @@ class HeimdallRecorderService : Service() {
                     if (action == ARM_HUD) {
                         hudPreferences.setEnabled(false)
                         runCatching {
-                            composeHud.render(engine.status.value, AppVisibilityHub.visible.value)
+                            composeHud?.render(engine.status.value, AppVisibilityHub.visible.value)
                         }
                     } else if (action == START) {
                         engine.reportStartFailure("COMMAND_FAILED")
@@ -435,7 +450,7 @@ class HeimdallRecorderService : Service() {
         // Preserve the original startup error rather than masking it here.
         val state = if (::engine.isInitialized) engine.status.value
             else RecorderStatus.Idle
-        if (::composeHud.isInitialized) runCatching { composeHud.close() }
+        composeHud?.let { hud -> runCatching { hud.close() } }
         scope.cancel()
         engineScope.cancel()
         val interrupted = when (state) {
