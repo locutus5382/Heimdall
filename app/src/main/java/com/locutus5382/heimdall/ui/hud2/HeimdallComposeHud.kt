@@ -92,8 +92,20 @@ private fun reading(item: HudMetric, sample: DeviceSample?): Pair<String, String
         ?.let { (it / 1000L).toString() + "mA" } ?: "—")
     HudMetric.FREE_MEMORY -> "FREE RAM" to (sample?.availableMemoryMiB
         ?.takeIf { it >= 0L }?.let { it.toString() + "MiB" } ?: "—")
-    HudMetric.THERMAL_HEADROOM -> "THERMAL HEADROOM" to number(
+    HudMetric.THERMAL_HEADROOM -> "HEADROOM" to number(
         sample?.thermalHeadroom?.takeIf { it.isFinite() && it in 0.0..10.0 }, 2)
+    HudMetric.BATTERY_POWER -> "BAT DRAW" to batteryDischargeW(sample)
+        ?.let { number(it, 1) + " W" }.orEmpty().ifEmpty { "—" }
+}
+
+/** Battery discharge only, never total system/game power. */
+internal fun batteryDischargeW(s: DeviceSample?): Double? {
+    if (s?.batteryPlugged == true) return null
+    val current = s?.batteryRawCurrentUa ?: s?.batteryCurrentUa
+    val voltage = s?.batteryRawVoltageMv ?: s?.batteryVoltageMv
+    if (current == null || voltage == null || current >= 0L || voltage <= 0) return null
+    val watts = -current.toDouble() * voltage.toDouble() / 1_000_000_000.0
+    return watts.takeIf { it.isFinite() && it in 0.0..80.0 }
 }
 
 private fun slots(profile: HudProfile): List<HudMetric> =
