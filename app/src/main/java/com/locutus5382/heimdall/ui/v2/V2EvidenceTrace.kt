@@ -12,6 +12,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.Slider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -22,11 +27,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.locutus5382.heimdall.engine.duko.TimedSignalSummary
+import com.locutus5382.heimdall.engine.duko.TimelinePoint
 import kotlin.math.max
 import kotlin.math.min
 
 /** A drawn segment is permitted ONLY by the engine's original continuity flag. */
 internal data class V2Trace(val signal: TimedSignalSummary, val color: Color)
+
+/** The cursor selects an actually observed chart-bucket centre, never an
+ * interpolated or fabricated reading between missing observations.
+ */
+internal fun nearestRecordedPoint(points: List<TimelinePoint>, requestedMs: Long): TimelinePoint? =
+    points.asSequence().filter { it.value.isFinite() }
+        .minWithOrNull(compareBy<TimelinePoint> {
+            kotlin.math.abs(it.elapsedMs - requestedMs)
+        }.thenBy { it.elapsedMs })
 
 @Composable
 internal fun V2RecordedTrace(
@@ -60,6 +75,12 @@ internal fun V2RecordedTrace(
             val low = minValue.takeIf { it.isFinite() } ?: 0.0
             val high = maxValue.takeIf { it.isFinite() } ?: 1.0
             val span = max(0.01, high - low)
+            val shownWindow = traces.first().signal.window
+            var cursorFraction by rememberSaveable(
+                title, shownWindow.startMs, shownWindow.endMs
+            ) { mutableFloatStateOf(0f) }
+            val cursorTime = shownWindow.startMs +
+                (shownWindow.durationMs * cursorFraction.toDouble()).toLong()
             Canvas(Modifier.fillMaxWidth().height(160.dp)
                 .background(V2Palette.background, RoundedCornerShape(8.dp))
                 .padding(horizontal = 12.dp, vertical = 10.dp)) {
@@ -95,19 +116,25 @@ internal fun V2RecordedTrace(
                             ))
                         )
                     }
+                    // Continuous, thin traces are primary. Do not scatter
+                    // dots over the signal or join any source-qualified gap.
                     points.forEachIndexed { index, point ->
                         if (!point.value.isFinite()) return@forEachIndexed
-                        val current = position(point.elapsedMs, point.value)
-                        drawCircle(trace.color, radius = 1.9.dp.toPx(),
-                            center = current)
                         if (index > 0 && point.continuousFromPrevious) {
                             val previous = points[index - 1]
-                            if (previous.value.isFinite()) {
+                            if (previous.value.isFinite() &&
+                                point.elapsedMs > previous.elapsedMs) {
                                 drawLine(trace.color,
                                     position(previous.elapsedMs, previous.value),
-                                    current, strokeWidth = 1.7.dp.toPx())
+                                    position(point.elapsedMs, point.value),
+                                    strokeWidth = 1.9.dp.toPx())
                             }
                         }
+                    }
+                    val nearest = nearestRecordedPoint(points, cursorTime)
+                    if (nearest != null) {
+                        drawCircle(trace.color, radius = 3.5.dp.toPx(),
+                            center = position(nearest.elapsedMs, nearest.value))
                     }
                     // Extrema are actual recorded observations; they may not
                     // coincide with chart bucket averages. Rings never join
@@ -133,8 +160,25 @@ internal fun V2RecordedTrace(
                         }
                     }
                 }
+                val x = cursorFraction.coerceIn(0f, 1f) * size.width
+                drawLine(V2Palette.text.copy(alpha = 0.75f),
+                    Offset(x, 0f), Offset(x, size.height),
+                    strokeWidth = 1.dp.toPx())
             }
-            val shownWindow = traces.first().signal.window
+            Text("INSPECT RECORDED READINGS  /  +" +
+                formatV2Time(cursorTime - shownWindow.startMs),
+                color = V2Palette.cyan, fontSize = 11.sp)
+            Slider(value = cursorFraction, onValueChange = { cursorFraction = it },
+                valueRange = 0f..1f, modifier = Modifier.fillMaxWidth())
+            traces.forEach { trace ->
+                val nearest = nearestRecordedPoint(trace.signal.trace, cursorTime)
+                val label = if (nearest == null) "unavailable" else
+                    formatV2Number(nearest.value) + " " + trace.signal.unit +
+                    "  (observed bucket +" +
+                    formatV2Time(nearest.elapsedMs - trace.signal.window.startMs) + ")"
+                Text(trace.signal.label + "  " + label,
+                    color = trace.color, fontSize = 11.sp)
+            }
             Row(Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("+00:00", color = V2Palette.subtle, fontSize = 10.sp)
