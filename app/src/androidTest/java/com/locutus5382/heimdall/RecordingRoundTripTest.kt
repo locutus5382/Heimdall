@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.locutus5382.heimdall.engine.RecorderStatus
 import com.locutus5382.heimdall.recording.HeimdallRecorderService
+import com.locutus5382.heimdall.recording.HudProfileStore
 import com.locutus5382.heimdall.recording.RecorderStatusHub
 import com.locutus5382.heimdall.recording.SessionArchive
 import kotlinx.coroutines.runBlocking
@@ -81,6 +82,20 @@ class RecordingRoundTripTest {
             (RecorderStatusHub.state.value as? RecorderStatus.Recording)
                 ?.takeIf { it.sessionId == originalId &&
                     it.persistedSamples > beforeHudToggle }
+        }
+
+        // If Android refuses the DISARM_HUD background command, the UI/tile
+        // still saves the local preference. The Service's preference observer
+        // must never retire an active recording or reset its persisted ID.
+        val beforePrefDisarm = (RecorderStatusHub.state.value as
+            RecorderStatus.Recording).persistedSamples
+        val hudStore = HudProfileStore(app)
+        hudStore.setEnabled(true)
+        hudStore.setEnabled(false)
+        await("recording survives local-only HUD disarm", 15_000L) {
+            (RecorderStatusHub.state.value as? RecorderStatus.Recording)
+                ?.takeIf { it.sessionId == originalId &&
+                    it.persistedSamples > beforePrefDisarm }
         }
 
         // Even a second command from another control must not open another writer.
