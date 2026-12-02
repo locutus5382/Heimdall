@@ -55,6 +55,9 @@ private SQLite records. Never uninstall CoreMetrics as part of this test.
 | R-05 | Rotate and change UI scale while recording | Controls reachable, recording continues and saved state is unchanged |
 | R-06 | Reopen the app after saving | RUNS shows the same IDs and counts; ANALYZE opens selected finished run |
 | R-07 | Test recording without overlay permission | LIVE/Quick Settings/notification and DUKO still work |
+| R-08 | Launch Eden first, then START from Quick Settings; play for 5 minutes; STOP & SAVE from QS | One persistent session; recording continues with Eden foreground; no duplicate sampler or crash |
+| R-09 | While Eden is recording, use HUD Quick Settings tile to disable the HUD | Sampling continues under the original session ID; samples increase; STOP remains available |
+| R-10 | If a crash/interruption occurs, reopen Heimdall and export Tools → RUN DIAGNOSTICS → EXPORT TXT | Previous process exit reason and local crash trace available when recorded; unfinished SQLite evidence preserved, never overwritten |
 
 **Abort on any P0 failure:** lost/overwritten raw rows, inaccessible STOP,
 two active recorders, crashes that corrupt recording state, or an unexpected
@@ -65,16 +68,18 @@ failure; save diagnostics and the original session evidence.
 
 | Case | Action | Expected evidence |
 |---|---|---|
-| H-01 | Tools → HUD Studio; switch PILL, RIBBON, CARD | The preview and real overlay share layout, selected readings, and styling |
-| H-02 | Choose 55%, 76%, 90% opacity and 85–125% width | Each visible selection changes the real overlay; widths remain on-screen |
-| H-03 | Remove and add chosen metric slots | Only selected metrics appear; a full layout cannot silently hide an extra metric |
-| H-04 | Enable the HUD and leave Heimdall to open a game | One HUD appears; it hides over Heimdall itself; no second sampler |
+| H-01 | LIVE → HUD SETTINGS (HUD Studio); switch GRID 2×4, VERTICAL, RIBBON 2×4 | The preview and real overlay share eight-metric layout, selected readings, and styling |
+| H-02 | Adjust text from 75–155%, opacity from 18–95%, and width presets 85–125% | Controls affect the real overlay; all eight slots remain legible and onscreen |
+| H-03 | Select, remove, and reorder up to eight metric slots; attempt a ninth metric | Only chosen, ordered readings appear; the ninth is rejected explicitly instead of silently clipped |
+| H-04 | Enable from LIVE or the independent HUD Quick Settings tile, then switch to Eden | One HUD appears; it hides over Heimdall itself; no second sampler |
 | H-05 | START from READY HUD and try rapid repeated taps | One recording; no duplicate START; REC/elapsed status follows source data |
 | H-06 | STOP from HUD; also verify Quick Settings/notification STOP | Durable saved run; every control reflects the same recorder |
 | H-07 | Drag HUD with small/large movements; edge-snap, PIN and UNPIN | Smooth movement; final coordinates remain inside visible display |
 | H-08 | Set TOUCH-THROUGH; interact with the underlying game; use 48dp unlock chip | Game receives touches and unlock chip is always reachable |
 | H-09 | Rotate, background, disable HUD or revoke permission | No orphan unlock chip, duplicate overlay or stuck touches; recorder unaffected |
 | H-10 | Open Studio at portrait/narrow width; change metrics, styles and lock | Controls wrap and remain visible without hidden horizontal scrolling |
+| H-11 | Return from Android overlay-permission Settings to LIVE | Permission state updates immediately, with no second grant tap or stale warning |
+| H-12 | While the HUD is armed, revoke overlay permission then use LIVE and the HUD tile to DISARM | DISARM remains possible; tile never restores an incorrectly armed preference; recorder data unaffected |
 
 Optional CPU/GPU/temperature telemetry may be denied by the vendor kernel.
 A legitimate unavailable reading must display **—**, never invented 0 or an
@@ -94,12 +99,25 @@ stop the test and disable the HUD from Heimdall.
 | A-06 | Compare two comparable recordings; then 3+ runs | DUKO comparison, baseline, evidence quality and context warnings appear |
 | A-07 | Export comparison TXT/CSV/PDF/PNG | Readable reports, correct source sessions and no fabricated single-run DUKO report |
 | A-08 | Repeat one operation in airplane mode | No login, network dependency or extra collection service |
+| A-09 | Move the ANALYZE time slider across a run with known gaps and observed spikes | Thin connected lines reflect actual contiguous samples; scrub cursor shows nearest observed timestamp/value, not fabricated interpolation over missing evidence |
 
 Compare the visible min/max timestamps with the exported raw source rows.
 Do not interpret clock changes or battery current as game-specific FPS or
 game-only power consumption. Unsupported values must remain unknown.
 
 ## 4. Device performance and stability — P1
+
+**Eden-first priority scenario:** start Eden with Heimdall initially stopped, enable
+recording via the recorder Quick Settings tile, optionally arm or disarm the
+separate HUD tile, run a repeatable scene, then STOP & SAVE. Preserve the
+recording ID, Diagnostics TXT, test condition labels and relevant screenshots.
+A successful API 35 emulator run does not demonstrate that the Odin vendor
+allows the necessary background foreground-Service promotion or overlay
+WindowManager transitions under Eden. If an Android permission/FGS denial
+appears, record its precise exception and the exit reason; never infer that
+a missing sample means a sensor read zero.
+
+
 
 Perform the same short scene with **recorder OFF + HUD OFF**, **recorder ON +
 HUD OFF**, and **recorder ON + HUD ON** under as-similar-as-possible conditions.
