@@ -53,6 +53,10 @@ internal fun setHudArmed(
     )
 }
 
+/** Permission only gates ARM, never the ability to turn an armed HUD off. */
+internal fun mayToggleHud(armed: Boolean, hasOverlayPermission: Boolean): Boolean =
+    armed || hasOverlayPermission
+
 /** Primary HUD entry point, now on LIVE rather than under diagnostics. */
 @Composable
 internal fun V2LiveHudEntry(onSettings: () -> Unit) {
@@ -100,7 +104,7 @@ internal fun V2LiveHudEntry(onSettings: () -> Unit) {
                 permission = Settings.canDrawOverlays(context)
                 // Disarm must remain reachable even after Android revokes
                 // overlay permission; only new ARM requires permission.
-                if (permission || store.enabled()) {
+                if (mayToggleHud(store.enabled(), permission)) {
                     issue = setHudArmed(context, store, !store.enabled())
                     armed = store.enabled()
                 } else {
