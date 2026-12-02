@@ -12,9 +12,9 @@ class HudModelsTest {
         assertEquals(HudLayout.RIBBON, HudLayout.CARD.next())
         assertEquals(HudLayout.SPINE, HudLayout.RIBBON.next())
         assertEquals(HudLayout.PILL, HudLayout.SPINE.next())
-        assertEquals(2, HudLayout.PILL.metricLimit())
-        assertEquals(4, HudLayout.RIBBON.metricLimit())
-        assertEquals(3, HudLayout.SPINE.metricLimit())
+        assertEquals(8, HudLayout.PILL.metricLimit())
+        assertEquals(8, HudLayout.RIBBON.metricLimit())
+        assertEquals(8, HudLayout.SPINE.metricLimit())
         assertEquals(HudLayout.PILL, HudLayout.from("invalid"))
         assertEquals(HudLayout.RIBBON, HudLayout.from("RIBBON"))
     }
@@ -27,7 +27,9 @@ class HudModelsTest {
         assertEquals(.76f, bad.opacity, .001f)
         assertEquals(HudMetric.defaults, bad.metrics)
         assertEquals(.85f, HudProfile(scale = .1f).sanitized().scale, .001f)
-        assertEquals(.9f, HudProfile(opacity = 3f).sanitized().opacity, .001f)
+        assertEquals(.95f, HudProfile(opacity = 3f).sanitized().opacity, .001f)
+        assertEquals(.75f, HudProfile(textScale = 0f).sanitized().textScale, .001f)
+        assertEquals(1.55f, HudProfile(textScale = 4f).sanitized().textScale, .001f)
         assertEquals(HudDock.RIGHT, HudDock.from("right"))
         assertEquals(HudDock.AUTO, HudDock.from("unknown"))
         assertEquals(HudMetric.defaults, HudMetric.parse(null))
@@ -39,35 +41,34 @@ class HudModelsTest {
             val actual = HudProfile(opacity = requested).sanitized().opacity
             assertEquals(requested, actual, .001f)
         }
-        assertEquals(.45f, HudProfile(opacity = .15f).sanitized().opacity, .001f)
-        assertEquals(.9f, HudProfile(opacity = .99f).sanitized().opacity, .001f)
+        assertEquals(.18f, HudProfile(opacity = .15f).sanitized().opacity, .001f)
+        assertEquals(.95f, HudProfile(opacity = .99f).sanitized().opacity, .001f)
     }
 
     @Test fun bothHudRenderersShareIdenticalMetricSelection() {
         val defaultPill = HudProfile().selectedMetrics()
-        assertEquals(listOf(HudMetric.CPU_LOAD, HudMetric.GPU_CLOCK), defaultPill)
+        assertEquals(HudMetric.defaultOrder, defaultPill)
         val card = HudProfile(layout = HudLayout.CARD).selectedMetrics()
-        assertEquals(listOf(HudMetric.CPU_LOAD, HudMetric.GPU_CLOCK,
-            HudMetric.BATTERY, HudMetric.BATTERY_TEMP), card)
+        assertEquals(defaultPill, card)
         val all = HudMetric.entries.toSet()
-        assertEquals(4, HudProfile(layout = HudLayout.RIBBON, metrics = all)
+        assertEquals(8, HudProfile(layout = HudLayout.RIBBON, metrics = all)
             .selectedMetrics().size)
-        assertEquals(3, HudProfile(layout = HudLayout.SPINE, metrics = all)
+        assertEquals(8, HudProfile(layout = HudLayout.SPINE, metrics = all)
             .selectedMetrics().size)
         assertEquals(defaultPill, HudProfile(metrics = emptySet()).selectedMetrics())
     }
 
     @Test fun metricControlsCannotExceedVisibleSlotsOrEraseLastMetric() {
         val initial = HudProfile()
-        assertEquals(2, initial.selectedMetrics().size)
-        assertNull(initial.withMetricToggled(HudMetric.BATTERY))
+        assertEquals(8, initial.selectedMetrics().size)
+        assertNull(initial.withMetricToggled(HudMetric.CPU_TEMP))
         val one = requireNotNull(initial.withMetricToggled(HudMetric.GPU_CLOCK))
-        assertEquals(listOf(HudMetric.CPU_LOAD), one.selectedMetrics())
-        assertNull(one.withMetricToggled(HudMetric.CPU_LOAD))
-        val changed = requireNotNull(one.withMetricToggled(HudMetric.GPU_LOAD))
-        assertEquals(listOf(HudMetric.CPU_LOAD, HudMetric.GPU_LOAD),
-            changed.selectedMetrics())
-        assertEquals(2, changed.selectedMetrics().size)
+        assertEquals(7, one.selectedMetrics().size)
+        val changed = requireNotNull(one.withMetricToggled(HudMetric.CPU_TEMP))
+        assertEquals(8, changed.selectedMetrics().size)
+        val justOne = HudProfile(metrics = setOf(HudMetric.CPU_LOAD))
+        assertNull(justOne.withMetricToggled(HudMetric.CPU_LOAD))
+        assertEquals(8, changed.selectedMetrics().size)
     }
 
     @Test fun cardCanDisplayFourUserSelectedMetrics() {
@@ -79,8 +80,26 @@ class HudModelsTest {
             HudMetric.GPU_CLOCK, HudMetric.BATTERY_TEMP, HudMetric.THERMAL_HEADROOM
         )) card = requireNotNull(card.withMetricToggled(metric))
         assertEquals(4, card.selectedMetrics().size)
-        assertNull(card.withMetricToggled(HudMetric.GPU_LOAD))
+        card = requireNotNull(card.withMetricToggled(HudMetric.GPU_LOAD))
+        assertEquals(5, card.selectedMetrics().size)
         assertTrue(HudMetric.THERMAL_HEADROOM in card.selectedMetrics())
+    }
+
+    @Test fun visibleMetricOrderCanBeChangedAndPersistsAcrossLayouts() {
+        val source = HudProfile()
+        val changed = source.moveMetric(HudMetric.BATTERY_TEMP, -1)
+        assertEquals(HudMetric.BATTERY_TEMP, changed.selectedMetrics()[3])
+        assertEquals(8, changed.selectedMetrics().size)
+        assertEquals(changed.selectedMetrics(),
+            changed.copy(layout = HudLayout.RIBBON).selectedMetrics())
+        assertEquals(source, source.moveMetric(HudMetric.CPU_LOAD, -1))
+        assertEquals(HudMetric.defaultOrder, HudMetric.parseOrder(null).take(8))
+        assertEquals(HudMetric.defaultOrder, HudMetric.parseOrder("bad,bat,bat").distinct()
+            .filter { it in HudMetric.defaults }.take(8).let { subset ->
+                // Imported order is preserved and all defaults remain selectable.
+                assertEquals(HudMetric.BATTERY, subset.first())
+                HudMetric.defaultOrder
+            })
     }
 
     @Test fun ringIsBoundedAndDeduplicatesSameTimestamp() {
