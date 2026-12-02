@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -39,6 +42,7 @@ import com.locutus5382.heimdall.R
  * New layouts; old DUKO comparisons and device probes remain the sole
  * calculation/data source. Visual-report editing is an R2 presentation task.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun V2CompareScreen(
     model: CompareScreenViewModel,
@@ -48,6 +52,11 @@ internal fun V2CompareScreen(
     val state by model.ui.collectAsStateWithLifecycle()
     val many by multi.ui.collectAsStateWithLifecycle()
     var multiMode by rememberSaveable { mutableStateOf(false) }
+    var abVisible by rememberSaveable { mutableIntStateOf(8) }
+    var multiVisible by rememberSaveable { mutableIntStateOf(12) }
+    // Paging is presentation-only; the current selected IDs and DUKO
+    // comparison state continue to live in their existing ViewModels.
+    val abIds = state.sessions.map { it.id }
     LaunchedEffect(refreshKey) {
         model.refresh(refreshKey)
         multi.refresh(refreshKey)
@@ -68,23 +77,23 @@ internal fun V2CompareScreen(
         if (!multiMode) {
             V2Surface {
                 Text("BASELINE A", color = V2Palette.cyan, fontWeight = FontWeight.Bold)
-                Row(Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    state.sessions.take(7).forEach { run ->
-                        V2RunSelectButton("#" + run.id, selected = state.a == run.id) {
-                            model.selectA(run.id)
-                        }
-                    }
-                }
+                V2RunChoiceGroup(abIds, state.a, abVisible, model::selectA)
                 Text("CANDIDATE B", color = V2Palette.cyan, fontWeight = FontWeight.Bold)
-                Row(Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    state.sessions.take(7).forEach { run ->
-                        V2RunSelectButton("#" + run.id, selected = state.b == run.id) {
-                            model.selectB(run.id)
+                V2RunChoiceGroup(abIds, state.b, abVisible, model::selectB)
+                V2RunPageControl(
+                    visibleCount = abVisible,
+                    loadedCount = state.sessions.size,
+                    hasMore = state.hasMoreSessions,
+                    loading = state.loading,
+                    onMore = {
+                        if (abVisible < state.sessions.size) {
+                            abVisible = (abVisible + 8).coerceAtMost(state.sessions.size)
+                        } else if (state.hasMoreSessions) {
+                            abVisible += 8
+                            model.loadOlder()
                         }
-                    }
-                }
+                    },
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     OutlinedButton(onClick = model::cycleA) {
                         Text("A: " + state.presetA.name, color = V2Palette.muted)
@@ -128,7 +137,7 @@ internal fun V2CompareScreen(
                     fontWeight = FontWeight.Bold)
                 Text("First selected run is baseline. Use SET BASELINE to promote another.",
                     color = V2Palette.muted, fontSize = 12.sp)
-                many.sessions.take(12).forEach { run ->
+                many.sessions.take(multiVisible).forEach { run ->
                     Row(Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { multi.toggle(run.id) }) {
@@ -141,6 +150,18 @@ internal fun V2CompareScreen(
                             "BASELINE A" else "SET BASELINE") }
                     }
                 }
+                V2RunPageControl(
+                    visibleCount = multiVisible,
+                    loadedCount = many.sessions.size,
+                    hasMore = false,
+                    loading = many.loading,
+                    onMore = {
+                        multiVisible = (multiVisible + 12).coerceAtMost(many.sessions.size)
+                    },
+                )
+                Text("Selected " + many.selected.size + " / 6 runs · " +
+                    "up to 100 most recent saved runs.",
+                    color = V2Palette.muted, fontSize = 11.sp)
                 OutlinedButton(onClick = multi::cyclePreset) {
                     Text("WINDOW " + many.preset.name)
                 }
@@ -168,6 +189,67 @@ internal fun V2CompareScreen(
                 }
             }
         }
+    }
+}
+
+/**
+ * A/B comparison no longer hides older sessions behind a hardcoded seven-chip
+ * Row. This wraps naturally on narrow displays and keeps an externally chosen
+ * baseline visible as a label even before its older page is expanded.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun V2RunChoiceGroup(
+    ids: List<Long>,
+    selectedId: Long?,
+    visibleCount: Int,
+    onSelect: (Long) -> Unit,
+) {
+    val shown = ids.take(visibleCount)
+    if (ids.isEmpty()) {
+        Text("No saved runs available", color = V2Palette.muted, fontSize = 11.sp)
+    } else {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            maxItemsInEachRow = 6,
+        ) {
+            shown.forEach { id ->
+                V2RunSelectButton("#" + id, selected = selectedId == id) {
+                    onSelect(id)
+                }
+            }
+        }
+        if (selectedId != null && selectedId !in shown) {
+            Text("Selected #" + selectedId + " (expand saved runs to locate)",
+                color = V2Palette.amber, fontSize = 11.sp)
+        }
+    }
+}
+
+/** Paging controls are backed by the existing ViewModels, not another query
+ * or a replacement for the immutable comparison selection.
+ */
+@Composable
+internal fun V2RunPageControl(
+    visibleCount: Int,
+    loadedCount: Int,
+    hasMore: Boolean,
+    loading: Boolean,
+    onMore: () -> Unit,
+) {
+    Text(
+        "Showing " + minOf(visibleCount, loadedCount) +
+            " of " + loadedCount + " loaded runs",
+        color = V2Palette.muted, fontSize = 11.sp,
+    )
+    if (visibleCount < loadedCount || hasMore) {
+        OutlinedButton(onClick = onMore, enabled = !loading) {
+            Text(if (visibleCount < loadedCount) "SHOW MORE RUNS" else "LOAD OLDER RUNS")
+        }
+    } else if (loading) {
+        Text("Loading saved runs…", color = V2Palette.muted, fontSize = 11.sp)
     }
 }
 
