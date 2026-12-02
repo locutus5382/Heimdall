@@ -2,12 +2,12 @@ package com.locutus5382.heimdall.ui.v2
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Text
@@ -36,11 +36,29 @@ private fun within(full: DukoWindow, sub: DukoWindow): Boolean =
 private fun offset(full: DukoWindow, ms: Long): String =
     formatV2Time((ms - full.startMs).coerceAtLeast(0L))
 
+/** Wrap analysis presets and export controls without hiding them off-screen.
+ * Layout only: source windows and ViewModel methods remain authoritative.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun V2RangeActionGroup(
+    content: @Composable FlowRowScope.() -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+        maxItemsInEachRow = 3,
+        content = content,
+    )
+}
+
 /**
  * The selected time window is a view-model/domain input, not a visual crop.
  * Selecting a preset starts one new indexed SQLite analysis; old statistics
  * are not silently presented under a new window label.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun V2AnalysisRange(
     sessionId: Long,
@@ -74,8 +92,7 @@ internal fun V2AnalysisRange(
             if (state.analysisWindow == null) "   ·   FULL RUN"
             else "   ·   SELECTED RANGE",
             color = V2Palette.text, fontSize = 12.sp)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        V2RangeActionGroup {
             OutlinedButton(enabled = !analyzing, onClick = {
                 from = 0f
                 to = 1f
@@ -127,7 +144,7 @@ internal fun V2AnalysisRange(
         Text("Proposed: +" + (proposed?.let { offset(full, it.startMs) } ?: "—") +
             " to +" + (proposed?.let { offset(full, it.endMs) } ?: "—"),
             color = V2Palette.muted, fontSize = 11.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        V2RangeActionGroup {
             OutlinedButton(enabled = !analyzing && proposed != null &&
                 proposed != active, onClick = {
                 proposed?.let { model.selectAnalysisWindow(sessionId, it) }
