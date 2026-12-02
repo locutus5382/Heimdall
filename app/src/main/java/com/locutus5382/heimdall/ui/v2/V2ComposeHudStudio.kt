@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -25,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -111,16 +113,21 @@ internal fun V2ComposeHudStudio() {
     V2Surface {
         Text("HUD STUDIO  /  REAL COMPOSE COMPONENTS",
             color = V2Palette.cyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        Text("The same layout renders in HUD Studio and over the game. " +
-            "Preview uses DEMO data; wide RIBBON can be scrolled horizontally.",
+        Text("Eight measured slots, no decorative graphs. Preview uses DEMO " +
+            "data; wide ribbons scroll only in this preview.",
             color = V2Palette.muted, fontSize = 11.sp)
         FlowRow(Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             maxItemsInEachRow = 3) {
-            listOf(HudLayout.PILL, HudLayout.RIBBON, HudLayout.CARD).forEach { layout ->
+            listOf(HudLayout.PILL, HudLayout.CARD, HudLayout.RIBBON).forEach { layout ->
                 OutlinedButton(onClick = { store.saveLayout(layout) }) {
-                    Text(layout.token.uppercase(), color = if (config.layout == layout)
+                    Text(when (layout) {
+                        HudLayout.PILL -> "GRID 2×4"
+                        HudLayout.CARD -> "VERTICAL"
+                        HudLayout.RIBBON -> "RIBBON 2×4"
+                        HudLayout.SPINE -> "VERTICAL"
+                    }, color = if (config.layout == layout)
                         V2Palette.cyan else V2Palette.muted, fontSize = 10.sp)
                 }
             }
@@ -168,6 +175,34 @@ internal fun V2ComposeHudStudio() {
             config = store.read()
             issue = null
         }) { Text("RESTORE DEFAULT METRICS", fontSize = 10.sp) }
+        Text("METRIC ORDER / FIRST EIGHT SHOWN", color = V2Palette.cyan,
+            fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+        config.selectedMetrics().forEachIndexed { index, metric ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text((index + 1).toString() + ". " + metric.title,
+                    modifier = Modifier.weight(1f), color = V2Palette.muted, fontSize = 11.sp)
+                OutlinedButton(enabled = index > 0, onClick = {
+                    store.save(config.moveMetric(metric, -1))
+                    config = store.read()
+                }) { Text("↑") }
+                OutlinedButton(enabled = index < config.selectedMetrics().lastIndex,
+                    onClick = {
+                        store.save(config.moveMetric(metric, 1))
+                        config = store.read()
+                    }) { Text("↓") }
+            }
+        }
+        Text("TEXT SIZE / " + (config.textScale * 100).toInt() + "%",
+            color = V2Palette.cyan, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+        Slider(
+            value = config.textScale,
+            onValueChange = { config = config.copy(textScale = it) },
+            onValueChangeFinished = { store.save(config) },
+            valueRange = .75f..1.55f,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
         Text("HUD WIDTH", color = V2Palette.cyan,
             fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
         FlowRow(Modifier.fillMaxWidth(),
@@ -185,7 +220,8 @@ internal fun V2ComposeHudStudio() {
                 }
             }
         }
-        Text("PANEL OPACITY", color = V2Palette.cyan,
+        Text("PANEL OPACITY / " + (config.opacity * 100).toInt() + "%",
+            color = V2Palette.cyan,
             fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
         FlowRow(Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -202,8 +238,15 @@ internal fun V2ComposeHudStudio() {
                 }
             }
         }
-        Text("The preview uses exactly the chosen metrics. Unsupported live " +
-            "sensors display —, never zero. Width is limited by the display.",
+        Slider(
+            value = config.opacity,
+            onValueChange = { config = config.copy(opacity = it) },
+            onValueChangeFinished = { store.save(config) },
+            valueRange = .18f.. .95f,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text("Battery draw is battery discharge, not system/game power. " +
+            "Unavailable readings remain —. Width is limited by the display.",
             color = V2Palette.subtle, fontSize = 10.sp)
         // Critical HUD enable/disable and overlay-permission actions must
         // never disappear off-screen behind a horizontal-scroll gesture.
