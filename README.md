@@ -95,6 +95,7 @@ erase local sessions. Keep release builds and temporary QA-signed APKs distinct.
 - [Bifrost V2 product and architecture decisions](docs/BIFROST_V2_CLEAN_SLATE_ARCHITECTURE.md)
 - [DUKO M1.8 analysis specification](docs/M1_8_DUKO_BCD.md)
 - [Source provenance / open licensing gate](docs/SOURCE_PROVENANCE.md)
+- [Bifrost V2 Odin 2 Portal hardware acceptance](docs/BIFROST_V2_ODIN_ACCEPTANCE.md)
 - [Historical Odin 27-case acceptance matrix](docs/PHASE1_V086_ODIN_PRETEST.md)
 - [Heimdall system architecture](docs/ARCHITECTURE.md)
 
