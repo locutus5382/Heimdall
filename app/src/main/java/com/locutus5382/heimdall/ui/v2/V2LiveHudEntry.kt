@@ -1,0 +1,107 @@
+package com.locutus5382.heimdall.ui.v2
+
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.locutus5382.heimdall.recording.HeimdallRecorderService
+import com.locutus5382.heimdall.recording.HudProfileStore
+
+/**
+ * HUD arm/disarm is separate from START recording: enable it before opening
+ * Eden, then use the existing Quick Settings recording tile after Eden opens.
+ * Rollback a rejected dispatch instead of lying that the HUD is armed.
+ */
+internal fun setHudArmed(
+    context: Context, store: HudProfileStore, requested: Boolean,
+): String? {
+    val old = store.enabled()
+    store.setEnabled(requested)
+    return runCatching {
+        val intent = Intent(context, HeimdallRecorderService::class.java)
+            .setAction(if (requested) HeimdallRecorderService.ARM_HUD
+                else HeimdallRecorderService.DISARM_HUD)
+        if (requested) context.startForegroundService(intent)
+        else context.startService(intent)
+    }.fold(
+        onSuccess = { null },
+        onFailure = {
+            store.setEnabled(old)
+            "Android refused the HUD command: " + it.javaClass.simpleName
+        }
+    )
+}
+
+/** Primary HUD entry point, now on LIVE rather than under diagnostics. */
+@Composable
+internal fun V2LiveHudEntry(onSettings: () -> Unit) {
+    val context = LocalContext.current
+    val store = remember(context) { HudProfileStore(context.applicationContext) }
+    var armed by remember(store) { mutableStateOf(store.enabled()) }
+    var permission by remember(context) {
+        mutableStateOf(Settings.canDrawOverlays(context))
+    }
+    var issue by remember { mutableStateOf<String?>(null) }
+    DisposableEffect(store) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "hud_enabled") armed = store.enabled()
+        }
+        store.prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { store.prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    V2Surface {
+        Text("IN-GAME HUD", color = V2Palette.cyan,
+            fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+        Text(if (armed) "Armed · HUD appears over Eden, not over Heimdall."
+            else "Arm the HUD here, then open Eden and start recording from Quick Settings.",
+            color = V2Palette.muted, fontSize = 11.sp)
+        Row(Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                permission = Settings.canDrawOverlays(context)
+                if (permission) {
+                    issue = setHudArmed(context, store, !store.enabled())
+                    armed = store.enabled()
+                } else {
+                    issue = "Overlay permission is required for HUD display."
+                }
+            }, modifier = Modifier.weight(1f)) {
+                Text(if (armed) "HIDE HUD" else "LAUNCH HUD", fontSize = 12.sp)
+            }
+            OutlinedButton(onClick = onSettings, modifier = Modifier.weight(1f)) {
+                Text("HUD SETTINGS", fontSize = 12.sp)
+            }
+        }
+        if (!permission) {
+            OutlinedButton(onClick = {
+                runCatching {
+                    context.startActivity(Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + context.packageName)
+                    ))
+                }.onFailure { issue = "Overlay permission settings unavailable." }
+            }) { Text("GRANT OVERLAY PERMISSION", fontSize = 11.sp) }
+        }
+        issue?.let { Text(it, color = V2Palette.coral, fontSize = 11.sp) }
+        Text("The HUD is independent of the recorder. It does not collect " +
+            "data while recording is off.", color = V2Palette.subtle, fontSize = 10.sp)
+    }
+}

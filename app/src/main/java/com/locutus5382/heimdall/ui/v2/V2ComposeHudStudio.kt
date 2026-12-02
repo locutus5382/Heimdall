@@ -271,30 +271,7 @@ internal fun V2ComposeHudStudio() {
             Button(
                 enabled = permission,
                 onClick = {
-                    val wantEnabled = !store.enabled()
-                    store.setEnabled(wantEnabled)
-                    if (wantEnabled) {
-                        runCatching {
-                            context.startForegroundService(
-                                Intent(context, HeimdallRecorderService::class.java)
-                                    .setAction(HeimdallRecorderService.ARM_HUD)
-                            )
-                        }.onFailure {
-                            store.setEnabled(false)
-                            issue = "Android refused to arm the HUD: " +
-                                it.javaClass.simpleName
-                        }
-                    } else {
-                        runCatching {
-                            context.startService(
-                                Intent(context, HeimdallRecorderService::class.java)
-                                    .setAction(HeimdallRecorderService.DISARM_HUD)
-                            )
-                        }.onFailure {
-                            issue = "Could not disarm HUD service: " +
-                                it.javaClass.simpleName
-                        }
-                    }
+                    issue = setHudArmed(context, store, !store.enabled())
                     enabled = store.enabled()
                 }
             ) { Text(if (enabled) "DISABLE HUD" else "ENABLE HUD") }
