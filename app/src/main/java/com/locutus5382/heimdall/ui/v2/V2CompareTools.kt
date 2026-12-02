@@ -33,8 +33,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.locutus5382.heimdall.ui.CompareScreenViewModel
+import com.locutus5382.heimdall.ui.ComparisonExport
 import com.locutus5382.heimdall.ui.DukoMultiRunViewModel
 import com.locutus5382.heimdall.ui.DiagnosticsViewModel
+import com.locutus5382.heimdall.recording.DukoVisualRenderer
 import com.locutus5382.heimdall.BuildConfig
 import com.locutus5382.heimdall.R
 
@@ -130,6 +132,32 @@ internal fun V2CompareScreen(
                             color = V2Palette.muted, fontSize = 11.sp)
                     }
                 }
+                V2Surface {
+                    Text("DUKO COMPARISON REPORT / OFFLINE EXPORT",
+                        color = V2Palette.cyan, fontWeight = FontWeight.Bold)
+                    val allowed = !state.busy && !state.writing &&
+                        !state.visualWriting && state.pendingExport == null &&
+                        state.pendingVisual == null
+                    V2AbTextExportActions(
+                        allowed = allowed,
+                        onPrepare = model::prepareExport,
+                        onResult = model::onExportResult,
+                    )
+                    V2VisualReportExportActions(
+                        allowed = allowed,
+                        onPrepare = model::prepareVisual,
+                        onResult = model::onVisualResult,
+                    )
+                    state.exportStatus?.let {
+                        Text(it, color = V2Palette.muted, fontSize = 11.sp)
+                    }
+                    state.visualStatus?.let {
+                        Text(it, color = V2Palette.muted, fontSize = 11.sp)
+                    }
+                    Text("Exports use the analyzed, frozen A/B evidence. " +
+                        "No game FPS, inferred winner or throttling cause.",
+                        color = V2Palette.subtle, fontSize = 10.sp)
+                }
             }
         } else {
             V2Surface {
@@ -186,6 +214,22 @@ internal fun V2CompareScreen(
                             "    " + item.comparableCount + " usable candidates",
                             color = V2Palette.text)
                     }
+                }
+                V2Surface {
+                    Text("DUKO MULTI-RUN REPORT / OFFLINE EXPORT",
+                        color = V2Palette.cyan, fontWeight = FontWeight.Bold)
+                    V2VisualReportExportActions(
+                        allowed = !many.busy && !many.writing &&
+                            many.pending == null,
+                        onPrepare = multi::prepareVisual,
+                        onResult = multi::onVisualResult,
+                    )
+                    many.exportStatus?.let {
+                        Text(it, color = V2Palette.muted, fontSize = 11.sp)
+                    }
+                    Text("Saved PDF/PNG reflect the selected baseline and " +
+                        "qualified comparison evidence, not game FPS.",
+                        color = V2Palette.subtle, fontSize = 10.sp)
                 }
             }
         }
