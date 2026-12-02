@@ -16,8 +16,8 @@ internal fun hudTileDecision(
     armed: Boolean,
     overlayPermission: Boolean,
 ): HudTileDecision = when {
-    !overlayPermission -> HudTileDecision.OPEN_APP
     armed -> HudTileDecision.DISARM
+    !overlayPermission -> HudTileDecision.OPEN_APP
     else -> HudTileDecision.ARM
 }
 
@@ -61,9 +61,16 @@ class HeimdallHudTileService : TileService() {
                         if (enable) startForegroundService(intent)
                         else startService(intent)
                     } catch (_: Exception) {
-                        // Do not announce ON if Android refuses the service.
-                        store.setEnabled(prior)
-                        openDashboard()
+                        if (enable) {
+                            // ARM needs foreground ownership. Do not announce
+                            // ON if Android refused to start the service.
+                            store.setEnabled(prior)
+                            openDashboard()
+                        }
+                        // DISARM is an authoritative local preference. A
+                        // rejected background start must not restore an armed
+                        // HUD or trap the user after permission revocation.
+                        // A running overlay observes this preference itself.
                     }
                 }
             }
@@ -81,6 +88,7 @@ class HeimdallHudTileService : TileService() {
         tile.state = if (armed) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         if (Build.VERSION.SDK_INT >= 29) {
             tile.subtitle = when {
+                !granted && store.enabled() -> "Permission revoked · tap to disarm"
                 !granted -> "Grant overlay in Heimdall"
                 armed -> "HUD armed · tap to hide"
                 else -> "Tap to show over game"
