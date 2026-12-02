@@ -48,7 +48,24 @@ class HeimdallRecorderService : Service() {
     private val hudPreferences by lazy { HudProfileStore(applicationContext) }
 
     private fun hudArmed(): Boolean =
-        hudPreferences.enabled() && Settings.canDrawOverlays(this)
+        composeHud != null && hudPreferences.enabled() &&
+            Settings.canDrawOverlays(this)
+
+    /** Build the optional WindowManager observer only when it is requested.
+     * Starting a recording while Eden is open must not pay HUD setup costs.
+     * A later explicit HUD request may retry after a transient vendor failure.
+     */
+    private fun ensureHud(): ComposeHudOverlay? {
+        composeHud?.let { return it }
+        return try {
+            ComposeHudOverlay(applicationContext).also { composeHud = it }
+        } catch (failure: RuntimeException) {
+            RecorderForensics.note("HUD_CREATE_FAILED_" +
+                failure.javaClass.simpleName)
+            runCatching { hudPreferences.setEnabled(false) }
+            null
+        }
+    }
 
     /**
      * NotificationManager and Notification.Builder are untrusted Android
@@ -98,18 +115,9 @@ class HeimdallRecorderService : Service() {
             overhead = RecorderOverheadHub.monitor,
             processCpuNowMs = { android.os.Process.getElapsedCpuTime() },
         )
-        // Optional HUD construction must never prevent START from creating
-        // the sole recorder. Some vendor WindowManager implementations reject
-        // overlays while a fullscreen game is already in the foreground.
-        composeHud = try {
-            ComposeHudOverlay(applicationContext)
-        } catch (failure: RuntimeException) {
-            RecorderForensics.note("HUD_CREATE_FAILED_" +
-                failure.javaClass.simpleName)
-            // Do not leave an armed preference claiming a window is available.
-            runCatching { hudPreferences.setEnabled(false) }
-            null
-        }
+        // No WindowManager work on cold recorder START unless HUD was
+        // already enabled; explicit ARM_HUD can request it independently.
+        if (hudPreferences.enabled()) ensureHud()
         scope.launch {
             AppVisibilityHub.visible.collect { visible ->
                 runCatching { composeHud?.render(engine.status.value, visible) }
@@ -281,11 +289,12 @@ class HeimdallRecorderService : Service() {
                             // Even while idle, recover an abandoned session
                             // before allowing START from the overlay.
                             engine.inspectExisting()
-                            if (composeHud == null) {
+                            val hud = ensureHud()
+                            if (hud == null) {
                                 hudPreferences.setEnabled(false)
                                 RecorderForensics.note("HUD_ARM_UNAVAILABLE")
                             } else {
-                                composeHud?.render(engine.status.value,
+                                hud.render(engine.status.value,
                                     AppVisibilityHub.visible.value)
                             }
                         }
