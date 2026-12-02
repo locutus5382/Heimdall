@@ -22,6 +22,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.locutus5382.heimdall.recording.HeimdallRecorderService
 import com.locutus5382.heimdall.recording.HudProfileStore
 
@@ -54,30 +57,50 @@ internal fun setHudArmed(
 @Composable
 internal fun V2LiveHudEntry(onSettings: () -> Unit) {
     val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
     val store = remember(context) { HudProfileStore(context.applicationContext) }
     var armed by remember(store) { mutableStateOf(store.enabled()) }
     var permission by remember(context) {
         mutableStateOf(Settings.canDrawOverlays(context))
     }
     var issue by remember { mutableStateOf<String?>(null) }
-    DisposableEffect(store) {
+    DisposableEffect(store, owner) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key == "hud_enabled") armed = store.enabled()
         }
         store.prefs.registerOnSharedPreferenceChangeListener(listener)
-        onDispose { store.prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        val resumeObserver = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                // Users return here after granting the overlay permission.
+                // Do not require a second tap before LIVE reflects reality.
+                permission = Settings.canDrawOverlays(context)
+                if (permission && issue == "Overlay permission is required for HUD display.") {
+                    issue = null
+                }
+            }
+        }
+        owner.lifecycle.addObserver(resumeObserver)
+        onDispose {
+            store.prefs.unregisterOnSharedPreferenceChangeListener(listener)
+            owner.lifecycle.removeObserver(resumeObserver)
+        }
     }
     V2Surface {
         Text("IN-GAME HUD", color = V2Palette.cyan,
             fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-        Text(if (armed) "Armed · HUD appears over Eden, not over Heimdall."
-            else "Arm the HUD here, then open Eden and start recording from Quick Settings.",
+        Text(when {
+            !permission -> "Overlay permission is off. Recording still works without the HUD."
+            armed -> "Armed · HUD appears over Eden, not over Heimdall."
+            else -> "Arm the HUD here, then open Eden and start recording from Quick Settings."
+        },
             color = V2Palette.muted, fontSize = 11.sp)
         Row(Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {
                 permission = Settings.canDrawOverlays(context)
-                if (permission) {
+                // Disarm must remain reachable even after Android revokes
+                // overlay permission; only new ARM requires permission.
+                if (permission || store.enabled()) {
                     issue = setHudArmed(context, store, !store.enabled())
                     armed = store.enabled()
                 } else {
