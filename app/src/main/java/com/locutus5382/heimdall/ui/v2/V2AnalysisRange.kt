@@ -58,6 +58,7 @@ internal fun V2RangeActionGroup(
  * Selecting a preset starts one new indexed SQLite analysis; old statistics
  * are not silently presented under a new window label.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun V2AnalysisRange(
     sessionId: Long,
