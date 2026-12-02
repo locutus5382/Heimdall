@@ -47,8 +47,17 @@ internal fun setHudArmed(
     }.fold(
         onSuccess = { null },
         onFailure = {
-            store.setEnabled(old)
-            "Android refused the HUD command: " + it.javaClass.simpleName
+            if (requested) {
+                // Starting HUD requires a foreground Service. A rejected
+                // launch must not leave the interface claiming HUD is armed.
+                store.setEnabled(old)
+                "Android refused the HUD command: " + it.javaClass.simpleName
+            } else {
+                // Disabling is a local, authoritative preference. Even if
+                // the OS refuses background Service dispatch, the attached
+                // HUD receives the preference change and can detach.
+                null
+            }
         }
     )
 }
