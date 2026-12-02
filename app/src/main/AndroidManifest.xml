@@ -29,6 +29,18 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User explicitly starts local-only handheld telemetry recording; notification enables STOP"/>
         </service>
+        <!-- HUD arm/disarm is independent of the recorder START/STOP tile. -->
+        <service android:name=".ui.HeimdallHudTileService"
+            android:label="Heimdall HUD"
+            android:icon="@drawable/ic_heimdall_tile"
+            android:exported="true"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE"/>
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true"/>
+        </service>
         <service android:name=".ui.HeimdallTileService"
             android:label="Heimdall Record"
             android:icon="@drawable/ic_heimdall_tile"
