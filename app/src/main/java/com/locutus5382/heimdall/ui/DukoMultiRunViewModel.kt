@@ -13,6 +13,7 @@ import com.locutus5382.heimdall.engine.duko.DukoWindow
 import com.locutus5382.heimdall.recording.DukoVisualRenderer
 import com.locutus5382.heimdall.recording.SavedSession
 import com.locutus5382.heimdall.recording.SessionArchive
+import com.locutus5382.heimdall.ui.v2.V2RunTracePreview
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -31,6 +32,9 @@ internal interface MultiRunDataSource {
     suspend fun recent(): List<SavedSession>
     suspend fun bounds(id: Long): DukoWindow?
     suspend fun analyze(runs: List<Pair<Long, DukoWindow>>): DukoMultiRunReport?
+    /** Optional on-demand read-only UI extract; test fakes can omit it. */
+    suspend fun traces(runs: List<Pair<Long, DukoWindow>>):
+        List<V2RunTracePreview> = emptyList()
     suspend fun writeVisual(
         destination: Uri, document: DukoVisualDocument,
         format: DukoVisualRenderer.Format,
@@ -45,6 +49,16 @@ internal class MultiRunRepository(context: Context) : MultiRunDataSource {
     override suspend fun bounds(id: Long): DukoWindow? = archive.dukoMonotonicBounds(id)
     override suspend fun analyze(runs: List<Pair<Long, DukoWindow>>): DukoMultiRunReport? =
         archive.dukoMultiRun(runs)
+    override suspend fun traces(runs: List<Pair<Long, DukoWindow>>):
+        List<V2RunTracePreview> = withContext(Dispatchers.IO) {
+        runs.take(DukoMultiRun.MAX_RUNS).mapNotNull { (id, window) ->
+            archive.dukoFoundation(id, window)?.let { report ->
+                V2RunTracePreview(id, window,
+                    report.timelines["CPU LOAD"]?.trace.orEmpty(),
+                    report.timelines["GPU LOAD"]?.trace.orEmpty())
+            }
+        }
+    }
     override suspend fun writeVisual(
         destination: Uri, document: DukoVisualDocument,
         format: DukoVisualRenderer.Format,
@@ -61,6 +75,10 @@ internal data class MultiRunUiState(
     val selected: List<Long> = emptyList(),
     val preset: AbWindowPreset = AbWindowPreset.FULL,
     val analyzed: DukoMultiRunReport? = null,
+    val selectedWindows: List<Pair<Long, DukoWindow>>? = null,
+    val traceOverlays: List<V2RunTracePreview>? = null,
+    val tracesBusy: Boolean = false,
+    val tracesIssue: String? = null,
     val busy: Boolean = false,
     val issue: String? = null,
     val pending: PendingDukoVisualExport? = null,
@@ -83,6 +101,7 @@ internal class DukoMultiRunViewModel(private val repo: MultiRunDataSource) : Vie
     private var refreshKey: Long? = null
     private var loadJob: Job? = null
     private var analysisJob: Job? = null
+    private var traceJob: Job? = null
     private var generation = 0L
 
     fun refresh(key: Long, force: Boolean = false) {
@@ -96,11 +115,22 @@ internal class DukoMultiRunViewModel(private val repo: MultiRunDataSource) : Vie
             try {
                 val rows = repo.recent().take(100)
                 val ids = rows.map { it.id }.toSet()
+                if (mutable.value.selected.any { it !in ids }) {
+                    generation++
+                    traceJob?.cancel()
+                }
                 mutable.update { state ->
                     val selection = state.selected.filter { it in ids }
                     state.copy(sessions = rows, loading = false,
                         selected = selection,
                         analyzed = if (selection == state.selected) state.analyzed else null,
+                        selectedWindows = if (selection == state.selected)
+                            state.selectedWindows else null,
+                        traceOverlays = if (selection == state.selected)
+                            state.traceOverlays else null,
+                        tracesBusy = if (selection == state.selected)
+                            state.tracesBusy else false,
+                        tracesIssue = null,
                         issue = null)
                 }
             } catch (cancel: CancellationException) { throw cancel }
@@ -120,8 +150,10 @@ internal class DukoMultiRunViewModel(private val repo: MultiRunDataSource) : Vie
     private fun invalidate() {
         generation++
         analysisJob?.cancel()
-        mutable.update { it.copy(analyzed = null, busy = false,
-            issue = null, exportStatus = null) }
+        traceJob?.cancel()
+        mutable.update { it.copy(analyzed = null, selectedWindows = null,
+            traceOverlays = null, tracesBusy = false, tracesIssue = null,
+            busy = false, issue = null, exportStatus = null) }
     }
 
     fun toggle(id: Long) {
@@ -182,6 +214,7 @@ internal class DukoMultiRunViewModel(private val repo: MultiRunDataSource) : Vie
                 val report = repo.analyze(windows)
                 if (generation == ticket) mutable.update { it.copy(
                     analyzed = report,
+                    selectedWindows = if (report == null) null else windows,
                     issue = if (report == null)
                         "At least one selected interval lacks usable evidence."
                     else null)
@@ -192,6 +225,44 @@ internal class DukoMultiRunViewModel(private val repo: MultiRunDataSource) : Vie
                     issue = "Multi-run analysis failed: " + error.javaClass.simpleName) }
             } finally {
                 if (generation == ticket) mutable.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    /**
+     * A separate explicit tap triggers up to six bounded DUKO trace reads.
+     * The normal comparison and report export do not incur these extra scans.
+     */
+    fun loadTraces() {
+        val state = mutable.value
+        val windows = state.selectedWindows ?: return
+        if (state.analyzed == null || state.busy || state.tracesBusy ||
+            state.pending != null || state.writing || state.traceOverlays != null) return
+        val ticket = generation
+        traceJob?.cancel()
+        mutable.update { it.copy(tracesBusy = true, tracesIssue = null) }
+        traceJob = viewModelScope.launch {
+            try {
+                val data = repo.traces(windows)
+                if (generation == ticket &&
+                    mutable.value.selectedWindows == windows &&
+                    mutable.value.analyzed != null) {
+                    if (data.map { it.sessionId } == windows.map { it.first }) {
+                        mutable.update { it.copy(traceOverlays = data, tracesIssue = null) }
+                    } else {
+                        mutable.update { it.copy(traceOverlays = null,
+                            tracesIssue = "One or more selected traces are unavailable.") }
+                    }
+                }
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (error: Exception) {
+                if (generation == ticket) mutable.update { it.copy(
+                    tracesIssue = "Recorded traces unavailable: " +
+                        error.javaClass.simpleName) }
+            } finally {
+                if (generation == ticket) mutable.update {
+                    it.copy(tracesBusy = false)
+                }
             }
         }
     }
