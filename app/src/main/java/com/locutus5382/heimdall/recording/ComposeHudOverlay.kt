@@ -50,6 +50,7 @@ internal class ComposeHudOverlay(context: Context) :
     )
     private val profile = MutableStateFlow(store.read())
     private val positionLocked = MutableStateFlow(store.positionLocked())
+    private val minimized = MutableStateFlow(store.minimized())
     private val safety = HudSafetyAlertEngine()
     private val history = HudTelemetryHistory(60)
     private var host: ComposeHudHost? = null
@@ -138,6 +139,7 @@ internal class ComposeHudOverlay(context: Context) :
         )
         profile.value = store.read()
         positionLocked.value = store.positionLocked()
+        minimized.value = store.minimized()
         if (detachmentPending) {
             detach()
             if (detachmentPending) {
@@ -190,15 +192,19 @@ internal class ComposeHudOverlay(context: Context) :
             val snapshot by stats.collectAsState()
             val layout by profile.collectAsState()
             val pinned by positionLocked.collectAsState()
+            val isMinimized by minimized.collectAsState()
             HeimdallHud2(
                 state = snapshot, profile = layout,
                 onDrag = { dx, dy -> move(dx, dy) },
-                onSettle = ::snap,
+                onSettle = ::settle,
                 onCycle = ::cycle,
                 onLock = { store.saveLock(true) },
                 onPositionLock = { store.savePositionLock(!store.positionLocked()) },
                 onStart = ::start,
                 onStop = ::stop,
+                onMinimize = ::minimize,
+                onRestore = ::restore,
+                minimized = isMinimized,
                 positionLocked = pinned
             )
         }
@@ -249,11 +255,15 @@ internal class ComposeHudOverlay(context: Context) :
             }
         })
         newHost.view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            if (host === newHost && !detachmentPending) clampAndUpdate()
+            if (host === newHost && !detachmentPending) {
+                clampAndUpdate()
+                if (store.minimized()) snapDockToSide()
+            }
         }
         newHost.view.post {
             if (host === newHost && !detachmentPending) {
                 clampAndUpdate()
+                if (store.minimized()) snapDockToSide()
                 syncProfile()
                 publishWindowState()
             }
