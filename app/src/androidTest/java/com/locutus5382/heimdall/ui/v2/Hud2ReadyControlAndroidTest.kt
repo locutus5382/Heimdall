@@ -50,6 +50,23 @@ class Hud2ReadyControlAndroidTest {
         assertEquals(1, positionChanges)
     }
 
+    @Test fun touchLockUsesAccessibleIconNotAmbiguousPassText() {
+        var lockTaps = 0
+        compose.setContent {
+            HeimdallHud2(
+                state = Hud2Snapshot(sessionId = 0L,
+                    elapsedMs = 0L, persistedSamples = 0L, sample = null,
+                    phase = Hud2Phase.READY),
+                profile = HudProfile(),
+                onLock = { lockTaps++ },
+            )
+        }
+        compose.onNodeWithText("PASS").assertDoesNotExist()
+        compose.onNodeWithContentDescription(
+            "Lock touches; use separate unlock chip").performClick()
+        assertEquals(1, lockTaps)
+    }
+
     @Test fun recordingHudOffersStopButNotStart() {
         var stops = 0
         compose.setContent {
