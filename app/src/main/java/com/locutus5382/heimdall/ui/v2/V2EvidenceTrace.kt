@@ -76,11 +76,16 @@ internal fun V2RecordedTrace(
             var showExtrema by rememberSaveable(title) { mutableStateOf(false) }
             val shown = traces.filter { it.signal.label in shownLabels }
             val shownWindow = traces.first().signal.window
-            var cursorFraction by rememberSaveable(
+            val sharedCursor = LocalV2SharedTimeCursor.current
+            var localFraction by rememberSaveable(
                 title, shownWindow.startMs, shownWindow.endMs
             ) { mutableFloatStateOf(0f) }
-            val cursorTime = shownWindow.startMs +
-                (shownWindow.durationMs * cursorFraction.toDouble()).toLong()
+            val cursorFraction = sharedCursor?.fraction ?: localFraction
+            val moveCursor: (Float) -> Unit = { fraction ->
+                if (sharedCursor != null) sharedCursor.onChange(fraction)
+                else localFraction = fraction
+            }
+            val cursorTime = windowTimeForFraction(shownWindow, cursorFraction)
             val cursorToleranceMs = max(4_000L,
                 shownWindow.durationMs / 150L + 2_000L)
 
@@ -150,8 +155,8 @@ internal fun V2RecordedTrace(
                     .background(V2Palette.background, RoundedCornerShape(8.dp))
                     .pointerInput(shownWindow.startMs, shownWindow.endMs) {
                         detectTapGestures { location ->
-                            cursorFraction = (location.x / size.width.toFloat())
-                                .coerceIn(0f, 1f)
+                            moveCursor((location.x / size.width.toFloat())
+                                .coerceIn(0f, 1f))
                         }
                     }) {
                     for (tick in 0..4) {
@@ -233,7 +238,7 @@ internal fun V2RecordedTrace(
             Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Spacer(Modifier.width(55.dp))
                 Slider(value = cursorFraction,
-                    onValueChange = { cursorFraction = it },
+                    onValueChange = { moveCursor(it) },
                     valueRange = 0f..1f, modifier = Modifier.weight(1f))
             }
             Row(Modifier.fillMaxWidth(),
