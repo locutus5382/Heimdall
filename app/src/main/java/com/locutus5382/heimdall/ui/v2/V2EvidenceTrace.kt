@@ -2,46 +2,56 @@ package com.locutus5382.heimdall.ui.v2
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.locutus5382.heimdall.engine.duko.TimedSignalSummary
 import com.locutus5382.heimdall.engine.duko.TimelinePoint
+import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.min
 
-/** A drawn segment is permitted ONLY by the engine's original continuity flag. */
+/** A segment may be drawn only when the engine verifies source continuity.
+ * All values remain observed bucket aggregates, never interpolated readings.
+ */
 internal data class V2Trace(val signal: TimedSignalSummary, val color: Color)
 
-/** The cursor selects an actually observed chart-bucket centre, never an
- * interpolated or fabricated reading between missing observations.
- */
 internal fun nearestRecordedPoint(points: List<TimelinePoint>, requestedMs: Long): TimelinePoint? =
     points.asSequence().filter { it.value.isFinite() }
         .minWithOrNull(compareBy<TimelinePoint> {
-            kotlin.math.abs(it.elapsedMs - requestedMs)
+            abs(it.elapsedMs - requestedMs)
         }.thenBy { it.elapsedMs })
+
+/** A cursor over a genuine data gap must NOT show a stale, distant point as
+ * though it were sampled at the cursor. Return null if no bin is nearby.
+ */
+internal fun nearbyRecordedPoint(
+    points: List<TimelinePoint>, requestedMs: Long, toleranceMs: Long,
+): TimelinePoint? = nearestRecordedPoint(points, requestedMs)?.takeIf {
+    abs(it.elapsedMs - requestedMs) <= toleranceMs
+}
 
 @Composable
 internal fun V2RecordedTrace(
@@ -53,148 +63,192 @@ internal fun V2RecordedTrace(
         Text(title, color = V2Palette.cyan, fontWeight = FontWeight.Bold,
             fontSize = 12.sp)
         if (traces.isEmpty() || traces.none { it.signal.trace.isNotEmpty() }) {
-            Text("Recorded trace unavailable. Missing does not mean zero.",
+            Text("No recorded trace. A missing sensor is not zero.",
                 color = V2Palette.muted, fontSize = 12.sp)
         } else {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(15.dp)) {
-                traces.forEach { trace ->
-                    Text("● " + trace.signal.label + " (" + trace.signal.unit + ")",
-                        color = trace.color, fontSize = 10.sp)
-                }
+            // Trace selection is a rendering preference only. The underlying
+            // DUKO source, extrema and coverage remain unchanged.
+            val labels = traces.map { it.signal.label }
+            var shownLabels by remember(title, labels) {
+                mutableStateOf(labels.toSet())
             }
-            // Include the source extrema, not just downsampled chart-bucket
-            // values, so marked peak/minimum observations fit on the axis.
-            val supportedValues = traces.flatMap { candidate ->
-                candidate.signal.trace.map { it.value } + listOfNotNull(
-                    candidate.signal.minimum, candidate.signal.maximum
-                )
-            }.filter { it.isFinite() }
-            val minValue = fixedRange?.start ?: supportedValues.minOrNull() ?: 0.0
-            val maxValue = fixedRange?.endInclusive ?: supportedValues.maxOrNull() ?: 1.0
-            val low = minValue.takeIf { it.isFinite() } ?: 0.0
-            val high = maxValue.takeIf { it.isFinite() } ?: 1.0
-            val span = max(0.01, high - low)
+            var showMeans by rememberSaveable(title) { mutableStateOf(false) }
+            var showExtrema by rememberSaveable(title) { mutableStateOf(false) }
+            val shown = traces.filter { it.signal.label in shownLabels }
             val shownWindow = traces.first().signal.window
             var cursorFraction by rememberSaveable(
                 title, shownWindow.startMs, shownWindow.endMs
             ) { mutableFloatStateOf(0f) }
             val cursorTime = shownWindow.startMs +
                 (shownWindow.durationMs * cursorFraction.toDouble()).toLong()
-            Canvas(Modifier.fillMaxWidth().height(160.dp)
-                .background(V2Palette.background, RoundedCornerShape(8.dp))
-                .padding(horizontal = 12.dp, vertical = 10.dp)) {
-                for (tick in 0..4) {
-                    val yy = size.height * tick / 4f
-                    drawLine(V2Palette.border, Offset(0f, yy),
-                        Offset(size.width, yy), strokeWidth = 1.dp.toPx())
-                }
+            val cursorToleranceMs = max(4_000L,
+                shownWindow.durationMs / 150L + 2_000L)
+
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 traces.forEach { trace ->
-                    val points = trace.signal.trace
-                    val window = trace.signal.window
-                    val duration = window.durationMs.coerceAtLeast(1L)
-                    fun position(t: Long, reading: Double): Offset {
-                        val x = ((t - window.startMs).toDouble() /
-                            duration.toDouble()).coerceIn(0.0, 1.0).toFloat() * size.width
-                        val normalized = ((reading - low) / span).coerceIn(0.0, 1.0)
-                        return Offset(x, size.height * (1f - normalized.toFloat()))
+                    val selected = trace.signal.label in shownLabels
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            if (selected && shownLabels.size > 1)
+                                shownLabels = shownLabels - trace.signal.label
+                            else if (!selected)
+                                shownLabels = shownLabels + trace.signal.label
+                        },
+                        label = {
+                            Text(trace.signal.label, color = if (selected)
+                                trace.color else V2Palette.muted, fontSize = 10.sp)
+                        },
+                    )
+                }
+            }
+
+            val supportedValues = shown.flatMap { candidate ->
+                candidate.signal.trace.map { it.value } + listOfNotNull(
+                    candidate.signal.minimum, candidate.signal.maximum
+                )
+            }.filter { it.isFinite() }
+            val low = (fixedRange?.start ?: supportedValues.minOrNull() ?: 0.0)
+                .takeIf { it.isFinite() } ?: 0.0
+            val high = (fixedRange?.endInclusive ?: supportedValues.maxOrNull() ?: 1.0)
+                .takeIf { it.isFinite() } ?: 1.0
+            val span = max(0.01, high - low)
+
+            // Values are above the plot, where the cursor is inspected.
+            // If readings are absent at that point, display — rather than
+            // transporting an old value across an unrecorded interval.
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("AT +" + formatV2Time(cursorTime - shownWindow.startMs),
+                    color = V2Palette.text, fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold)
+                shown.forEach { trace ->
+                    val near = nearbyRecordedPoint(
+                        trace.signal.trace, cursorTime, cursorToleranceMs)
+                    val value = near?.let {
+                        formatV2Number(it.value) + trace.signal.unit
+                    } ?: "—"
+                    Text(trace.signal.label + " " + value,
+                        color = trace.color, fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            Row(Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.width(55.dp).height(180.dp),
+                    verticalArrangement = Arrangement.SpaceBetween) {
+                    Text(formatV2Number(high), color = V2Palette.muted,
+                        fontSize = 10.sp)
+                    Text(formatV2Number((high + low) / 2.0),
+                        color = V2Palette.subtle, fontSize = 10.sp)
+                    Text(formatV2Number(low), color = V2Palette.muted,
+                        fontSize = 10.sp)
+                }
+                Canvas(Modifier.weight(1f).height(180.dp)
+                    .background(V2Palette.background, RoundedCornerShape(8.dp))
+                    .pointerInput(shownWindow.startMs, shownWindow.endMs) {
+                        detectTapGestures { location ->
+                            cursorFraction = (location.x / size.width.toFloat())
+                                .coerceIn(0f, 1f)
+                        }
+                    }) {
+                    for (tick in 0..4) {
+                        val y = size.height * tick / 4f
+                        drawLine(V2Palette.border.copy(alpha = .7f),
+                            Offset(0f, y), Offset(size.width, y),
+                            strokeWidth = .7.dp.toPx())
                     }
-                    // Thin dashed reference from the actual session accumulator,
-                    // not a re-averaged or fabricated chart-bucket estimate.
-                    val mean = trace.signal.arithmeticMean
-                        ?.takeIf { it.isFinite() && it in low..high }
-                    if (mean != null) {
-                        val meanY = size.height *
-                            (1f - ((mean - low) / span).toFloat().coerceIn(0f, 1f))
-                        drawLine(
-                            color = trace.color.copy(alpha = 0.62f),
-                            start = Offset(0f, meanY),
-                            end = Offset(size.width, meanY),
-                            strokeWidth = 1.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(
-                                6.dp.toPx(), 5.dp.toPx()
-                            ))
-                        )
+                    val endMs = shownWindow.endMs
+                    val duration = shownWindow.durationMs.coerceAtLeast(1L)
+                    fun position(t: Long, value: Double): Offset {
+                        val x = ((t - shownWindow.startMs).toDouble() /
+                            duration).coerceIn(0.0, 1.0).toFloat() * size.width
+                        val y = ((value - low) / span).coerceIn(0.0, 1.0)
+                        return Offset(x, size.height * (1f - y.toFloat()))
                     }
-                    // Continuous, thin traces are primary. Do not scatter
-                    // dots over the signal or join any source-qualified gap.
-                    points.forEachIndexed { index, point ->
-                        if (!point.value.isFinite()) return@forEachIndexed
-                        if (index > 0 && point.continuousFromPrevious) {
-                            val previous = points[index - 1]
-                            if (previous.value.isFinite() &&
-                                point.elapsedMs > previous.elapsedMs) {
-                                drawLine(trace.color,
-                                    position(previous.elapsedMs, previous.value),
+                    shown.forEach { trace ->
+                        val points = trace.signal.trace
+                        val mean = trace.signal.arithmeticMean
+                            ?.takeIf { it.isFinite() && it in low..high }
+                        if (showMeans && mean != null) {
+                            val y = position(shownWindow.startMs, mean).y
+                            drawLine(trace.color.copy(alpha = .45f),
+                                Offset(0f, y), Offset(size.width, y),
+                                strokeWidth = .8.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(
+                                    6.dp.toPx(), 5.dp.toPx())))
+                        }
+                        points.forEachIndexed { index, point ->
+                            if (index == 0 || !point.value.isFinite() ||
+                                !point.continuousFromPrevious) return@forEachIndexed
+                            val prior = points[index - 1]
+                            if (prior.value.isFinite() &&
+                                point.elapsedMs > prior.elapsedMs) {
+                                drawLine(trace.color, position(prior.elapsedMs, prior.value),
                                     position(point.elapsedMs, point.value),
-                                    strokeWidth = 1.9.dp.toPx())
+                                    strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
                             }
                         }
-                    }
-                    val nearest = nearestRecordedPoint(points, cursorTime)
-                    if (nearest != null) {
-                        drawCircle(trace.color, radius = 3.5.dp.toPx(),
-                            center = position(nearest.elapsedMs, nearest.value))
-                    }
-                    // Extrema are actual recorded observations; they may not
-                    // coincide with chart bucket averages. Rings never join
-                    // disconnected spans or interpolate missing samples.
-                    val rawExtrema = listOfNotNull(
-                        trace.signal.minAtMs?.let { time ->
-                            trace.signal.minimum?.takeIf { it.isFinite() }
-                                ?.let { time to it }
-                        },
-                        trace.signal.maxAtMs?.let { time ->
-                            trace.signal.maximum?.takeIf { it.isFinite() }
-                                ?.let { time to it }
+                        if (showExtrema) {
+                            listOfNotNull(
+                                trace.signal.minAtMs?.let { t ->
+                                    trace.signal.minimum?.let { t to it }
+                                },
+                                trace.signal.maxAtMs?.let { t ->
+                                    trace.signal.maximum?.let { t to it }
+                                }
+                            ).distinct().forEach { (t, value) ->
+                                if (t in shownWindow.startMs..endMs && value.isFinite()) {
+                                    drawCircle(trace.color, 4.dp.toPx(),
+                                        position(t, value),
+                                        style = Stroke(width = 1.6.dp.toPx()))
+                                }
+                            }
                         }
-                    ).distinct()
-                    rawExtrema.forEach { (time, value) ->
-                        if (time in window.startMs..window.endMs) {
-                            drawCircle(
-                                color = trace.color,
-                                radius = 4.8.dp.toPx(),
-                                center = position(time, value),
-                                style = Stroke(width = 1.8.dp.toPx())
-                            )
+                        val near = nearbyRecordedPoint(points,
+                            cursorTime, cursorToleranceMs)
+                        if (near != null) {
+                            drawCircle(trace.color, 3.2.dp.toPx(),
+                                position(near.elapsedMs, near.value))
                         }
                     }
+                    val cursorX = cursorFraction.coerceIn(0f, 1f) * size.width
+                    drawLine(V2Palette.text.copy(alpha = .65f),
+                        Offset(cursorX, 0f), Offset(cursorX, size.height),
+                        strokeWidth = 1.dp.toPx())
                 }
-                val x = cursorFraction.coerceIn(0f, 1f) * size.width
-                drawLine(V2Palette.text.copy(alpha = 0.75f),
-                    Offset(x, 0f), Offset(x, size.height),
-                    strokeWidth = 1.dp.toPx())
             }
-            Text("INSPECT RECORDED READINGS  /  +" +
-                formatV2Time(cursorTime - shownWindow.startMs),
-                color = V2Palette.cyan, fontSize = 11.sp)
-            Slider(value = cursorFraction, onValueChange = { cursorFraction = it },
-                valueRange = 0f..1f, modifier = Modifier.fillMaxWidth())
-            traces.forEach { trace ->
-                val nearest = nearestRecordedPoint(trace.signal.trace, cursorTime)
-                val label = if (nearest == null) "unavailable" else
-                    formatV2Number(nearest.value) + " " + trace.signal.unit +
-                    "  (observed bucket +" +
-                    formatV2Time(nearest.elapsedMs - trace.signal.window.startMs) + ")"
-                Text(trace.signal.label + "  " + label,
-                    color = trace.color, fontSize = 11.sp)
-            }
-            Row(Modifier.fillMaxWidth(),
+            Row(Modifier.fillMaxWidth().padding(start = 63.dp),
                 horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("+00:00", color = V2Palette.subtle, fontSize = 10.sp)
+                Text("+" + formatV2Time(shownWindow.durationMs / 2L),
+                    color = V2Palette.subtle, fontSize = 10.sp)
                 Text("+" + formatV2Time(shownWindow.durationMs),
                     color = V2Palette.subtle, fontSize = 10.sp)
             }
-            Text("Recorded range " + formatV2Number(low) +
-                "–" + formatV2Number(high) + "  •  gaps are not joined" +
-                "  •  outlined rings mark actual minimum/maximum observations",
-                color = V2Palette.muted, fontSize = 10.sp)
-            if (traces.any { it.signal.arithmeticMean?.isFinite() == true }) {
-                Text("Dashed horizontal lines show original arithmetic means; " +
-                    "no line bridges missing samples.",
-                    color = V2Palette.subtle, fontSize = 10.sp)
+            // Slider is aligned with the actual graph bounds and drives the
+            // same cursor as direct chart tapping.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Spacer(Modifier.width(55.dp))
+                Slider(value = cursorFraction,
+                    onValueChange = { cursorFraction = it },
+                    valueRange = 0f..1f, modifier = Modifier.weight(1f))
             }
-            traces.forEach { trace ->
+            Row(Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { showMeans = !showMeans }) {
+                    Text(if (showMeans) "HIDE MEAN" else "SHOW MEAN", fontSize = 10.sp)
+                }
+                OutlinedButton(onClick = { showExtrema = !showExtrema }) {
+                    Text(if (showExtrema) "HIDE PEAKS" else "SHOW PEAKS", fontSize = 10.sp)
+                }
+            }
+            Text("Values are observed chart-bucket averages; cursor snaps only " +
+                "to nearby evidence. True missing intervals remain open.",
+                color = V2Palette.muted, fontSize = 10.sp)
+            shown.forEach { trace ->
                 val s = trace.signal
                 Text(s.label + "    min " + formatV2Number(s.minimum) +
                     " at +" + (s.minAtMs?.let {
@@ -205,7 +259,7 @@ internal fun V2RecordedTrace(
                         formatV2Time(it - s.window.startMs)
                     } ?: "—") +
                     "    mean " + formatV2Number(s.arithmeticMean),
-                    color = V2Palette.text, fontSize = 11.sp)
+                    color = V2Palette.subtle, fontSize = 10.sp)
             }
         }
     }

@@ -15,6 +15,9 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -247,8 +250,11 @@ fun HeimdallHud2(
                 Action(if (positionLocked) "UNPIN" else "PIN", Ink.amber,
                     if (positionLocked) "Unlock HUD position" else "Lock HUD position",
                     onPositionLock, Modifier.weight(.9f))
-                Action("PASS", Ink.muted, "Lock touches; use separate unlock chip",
-                    onLock, Modifier.weight(.9f))
+                // An icon-only touch-lock action is less ambiguous than
+                // "PASS": it passes gameplay taps through the main HUD.
+                // The independent 48dp unlock chip remains touchable.
+                Action("", Ink.muted, "Lock touches; use separate unlock chip",
+                    onLock, Modifier.weight(.65f), touchLockIcon = true)
             }
         }
     }
@@ -257,7 +263,7 @@ fun HeimdallHud2(
 @Composable
 private fun Action(
     label: String, color: Color, meaning: String, callback: () -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier, touchLockIcon: Boolean = false,
 ) {
     val shape = RoundedCornerShape(8.dp)
     Box(
@@ -270,8 +276,38 @@ private fun Action(
             .semantics { contentDescription = meaning },
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontSize = 9.sp, color = color, fontWeight = FontWeight.Bold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (touchLockIcon) TouchLockIcon(color)
+        else Text(label, fontSize = 9.sp, color = color,
+            fontWeight = FontWeight.Bold, maxLines = 1,
+            overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Drawn locally to avoid extra icon-pack assets or renderer dependencies.
+ * Descriptive accessibility semantics remain on the parent clickable action.
+ */
+@Composable
+private fun TouchLockIcon(tint: Color) {
+    Canvas(Modifier.size(20.dp)) {
+        val thickness = 1.7.dp.toPx()
+        drawArc(
+            color = tint, startAngle = 180f, sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(size.width * .31f, size.height * .08f),
+            size = Size(size.width * .38f, size.height * .59f),
+            style = Stroke(width = thickness, cap = StrokeCap.Round),
+        )
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(size.width * .22f, size.height * .43f),
+            size = Size(size.width * .56f, size.height * .49f),
+            cornerRadius = CornerRadius(2.dp.toPx()),
+            style = Stroke(width = thickness),
+        )
+        drawCircle(
+            color = tint, radius = 1.4.dp.toPx(),
+            center = Offset(size.width * .5f, size.height * .66f),
+        )
     }
 }
 

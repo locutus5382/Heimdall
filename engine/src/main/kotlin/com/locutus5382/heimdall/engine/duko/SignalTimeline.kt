@@ -46,9 +46,15 @@ class TimedSignalAccumulator(
     private val counts = IntArray(bucketCount)
     private val firstTimes = LongArray(bucketCount) { -1L }
     private val lastTimes = LongArray(bucketCount) { -1L }
-    private val discontinuous = BooleanArray(bucketCount)
+    // Chart buckets are display-resolution bins, NOT real sampling intervals.
+    // Two consecutive 2-second samples can occupy non-adjacent bins in a
+    // short recording. Store the actual observed continuity at the first
+    // sample of each bin instead of requiring adjacent occupied bin indexes.
+    private val continuousArrival = BooleanArray(bucketCount)
+    private val internalGap = BooleanArray(bucketCount)
     private var priorTime: Long? = null
     private var priorBucket: Int? = null
+    private var explicitlyInterrupted = false
 
     private var count = 0
     private var mean = 0.0
@@ -59,32 +65,38 @@ class TimedSignalAccumulator(
     private var maxAt: Long? = null
 
     fun accept(elapsedMs: Long, value: Double?) {
-        if (elapsedMs !in window.startMs..window.endMs ||
-            value == null || !value.isFinite()) {
-            // A missing/null reading is NOT an observed 0; if a later reading
-            // returns after a long gap the next accept checks actual dt.
-            return
-        }
+        if (elapsedMs !in window.startMs..window.endMs) return
         val bucket = (((elapsedMs - window.startMs).toDouble() /
             window.durationMs) * counts.size).toInt().coerceIn(0, counts.lastIndex)
+        if (value == null || !value.isFinite()) {
+            // Explicit null/nonfinite readings break the trace even when the
+            // next valid timestamp is within the normal sampling tolerance.
+            // Missing evidence never becomes 0 or an interpolated point.
+            explicitlyInterrupted = true
+            if (counts[bucket] > 0) internalGap[bucket] = true
+            return
+        }
         val before = priorTime
-        if (before != null) {
-            if (elapsedMs <= before) {
-                priorBucket?.let { discontinuous[it] = true }
-                discontinuous[bucket] = true
-                priorTime = null
-                priorBucket = null
-                return // Never draw time-reversed sensor evidence.
-            }
-            if (elapsedMs - before > maxGapMs) {
-                priorBucket?.let { discontinuous[it] = true }
-                discontinuous[bucket] = true
-            }
+        if (before != null && elapsedMs <= before) {
+            priorBucket?.let { internalGap[it] = true }
+            internalGap[bucket] = true
+            explicitlyInterrupted = true
+            return // Never draw time-reversed sensor evidence.
+        }
+        val continuous = before != null && !explicitlyInterrupted &&
+            elapsedMs - before <= maxGapMs
+        if (counts[bucket] == 0) {
+            continuousArrival[bucket] = continuous
+        } else if (!continuous) {
+            // If one bucket contains a genuine discontinuity, its average
+            // cannot be used to connect neighbouring chart segments safely.
+            internalGap[bucket] = true
         }
         if (firstTimes[bucket] == -1L) firstTimes[bucket] = elapsedMs
         lastTimes[bucket] = elapsedMs
         priorTime = elapsedMs
         priorBucket = bucket
+        explicitlyInterrupted = false
         count++
         val delta = value - mean
         mean += delta / count
@@ -106,8 +118,10 @@ class TimedSignalAccumulator(
         val trace = counts.indices.mapNotNull { i ->
             if (counts[i] == 0) return@mapNotNull null
             val previous = previousIndex
-            val connect = previous != null && previous + 1 == i &&
-                !discontinuous[previous] && !discontinuous[i] &&
+            // The actual source timestamps, not the occupancy of intermediate
+            // display buckets, determine whether two chart points may connect.
+            val connect = previous != null && continuousArrival[i] &&
+                !internalGap[previous] && !internalGap[i] &&
                 firstTimes[i] > lastTimes[previous] &&
                 firstTimes[i] - lastTimes[previous] <= maxGapMs
             previousIndex = i
