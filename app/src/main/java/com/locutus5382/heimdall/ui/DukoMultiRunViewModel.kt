@@ -115,6 +115,10 @@ internal class DukoMultiRunViewModel(private val repo: MultiRunDataSource) : Vie
             try {
                 val rows = repo.recent().take(100)
                 val ids = rows.map { it.id }.toSet()
+                if (mutable.value.selected.any { it !in ids }) {
+                    generation++
+                    traceJob?.cancel()
+                }
                 mutable.update { state ->
                     val selection = state.selected.filter { it in ids }
                     state.copy(sessions = rows, loading = false,
@@ -124,6 +128,9 @@ internal class DukoMultiRunViewModel(private val repo: MultiRunDataSource) : Vie
                             state.selectedWindows else null,
                         traceOverlays = if (selection == state.selected)
                             state.traceOverlays else null,
+                        tracesBusy = if (selection == state.selected)
+                            state.tracesBusy else false,
+                        tracesIssue = null,
                         issue = null)
                 }
             } catch (cancel: CancellationException) { throw cancel }
@@ -237,7 +244,9 @@ internal class DukoMultiRunViewModel(private val repo: MultiRunDataSource) : Vie
         traceJob = viewModelScope.launch {
             try {
                 val data = repo.traces(windows)
-                if (generation == ticket) {
+                if (generation == ticket &&
+                    mutable.value.selectedWindows == windows &&
+                    mutable.value.analyzed != null) {
                     if (data.map { it.sessionId } == windows.map { it.first }) {
                         mutable.update { it.copy(traceOverlays = data, tracesIssue = null) }
                     } else {
