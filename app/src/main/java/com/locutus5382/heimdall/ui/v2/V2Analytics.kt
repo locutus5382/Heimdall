@@ -22,6 +22,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -38,11 +40,14 @@ import com.locutus5382.heimdall.engine.duko.DukoMetricAnalysis
 import com.locutus5382.heimdall.recording.DukoFoundationReport
 import com.locutus5382.heimdall.ui.SessionScreenViewModel
 
-/** Direct, evidence-first navigation. No old SessionHistoryPanel or inner accordion. */
+/** Results-first navigation: one primary chart, categorized deep inspection. */
 private enum class V2AnalysisSection(val label: String) {
-    OVERVIEW("Overview"), MINUTES("Minutes"), CORES("Cores"),
-    CLOCKS("Clocks & caps"), THERMALS("Thermals"), PRESSURE("PSI / RAM"),
-    EVENTS("Events"), INSIGHTS("Insights")
+    RESULTS("Results"), EXPLORE("Explore"), HARDWARE("Hardware"),
+    EVENTS("Events"), INSIGHTS("Insights"),
+}
+private enum class V2ExploreLane(val label: String) {
+    LOAD("CPU / GPU"), THERMALS("Thermals"), CLOCKS("Clocks"),
+    MEMORY("PSI / RAM"), CORES("Cores"),
 }
 
 @Composable
@@ -52,29 +57,30 @@ internal fun V2AnalyticsScreen(
     onCompare: (Long) -> Unit,
 ) {
     val state by model.ui.collectAsStateWithLifecycle()
-    var section by rememberSaveable { mutableStateOf(V2AnalysisSection.OVERVIEW.name) }
+    var section by rememberSaveable { mutableStateOf(V2AnalysisSection.RESULTS.name) }
+    var exploreLane by rememberSaveable { mutableStateOf(V2ExploreLane.LOAD.name) }
+    var eventPage by rememberSaveable { mutableStateOf("EVENTS") }
     LaunchedEffect(refreshKey) { model.refresh(refreshKey) }
     val newest = state.history.firstOrNull()?.id
     LaunchedEffect(newest, state.loadingHistory, state.expandedId) {
-        // Do not override an explicit RUNS selection while its archive refresh
-        // is still underway. The ViewModel checks pending focus ownership.
         if (newest != null) model.focusNewestIfNone()
     }
     val selectedId = state.expandedId
     val selected = state.history.firstOrNull { it.id == selectedId }
     val report = if (state.analysisWindow == null) state.detail?.duko
         else state.selectedAnalysis?.takeIf { it.window == state.analysisWindow }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
         .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 V2PageTitle("DUKO / RECORDED EVIDENCE", "Analysis",
-                    "Measured signals, clear coverage, no invented readings")
+                    "Results first · inspect time, compare measured runs")
             }
             if (selectedId != null) OutlinedButton(
                 onClick = { onCompare(selectedId) }
-            ) { Text("COMPARE", color = V2Palette.cyan) }
+            ) { Text("COMPARE RUNS", color = V2Palette.cyan) }
         }
         if (state.history.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -87,87 +93,168 @@ internal fun V2AnalyticsScreen(
             }
         }
         if (state.loadingHistory || state.reading || state.readingSelection)
-            Text("Reading stored measurements…", color = V2Palette.muted)
+            Text("Reading saved evidence…", color = V2Palette.muted)
         if (selected == null && !state.loadingHistory)
-            V2Surface { Text("Select a completed recording from RUNS.",
+            V2Surface { Text("Select a saved recording from RUNS.",
                 color = V2Palette.muted) }
         state.notice?.let { Text(it, color = V2Palette.coral) }
-        if (selected != null) {
-            Text("SESSION #" + selected.id + "    " +
-                formatV2Time(selected.endedAtMs - selected.startedAtMs) +
-                "    " + selected.samples + " samples    " + selected.reason,
-                color = V2Palette.amber, fontSize = 12.sp)
-        }
-        if (selectedId != null && state.detail?.duko != null) {
-            V2AnalysisRange(selectedId, state.detail!!.duko!!, state, model)
-        }
-        val ov = state.detail?.overview
-        if (ov != null) {
-            val cpuEvidence = report?.integrity?.metrics?.get(DukoMetric.CPU_LOAD)
-            val gpuEvidence = report?.integrity?.metrics?.get(DukoMetric.GPU_LOAD)
-            val fullRunOnly = state.analysisWindow == null
-            val kpis = listOf(
-                Triple("CPU MEDIAN",
-                    (cpuEvidence?.median ?: ov.cpuLoad?.median?.takeIf { fullRunOnly })
-                        ?.let { formatV2Number(it) + "%" } ?: "—", V2Palette.cyan),
-                Triple("CPU P95",
-                    (cpuEvidence?.p95 ?: ov.cpuLoad?.p95?.takeIf { fullRunOnly })
-                        ?.let { formatV2Number(it) + "%" } ?: "—", V2Palette.cyan),
-                Triple("GPU MEDIAN",
-                    gpuEvidence?.median?.let { formatV2Number(it) + "%" } ?: "—",
-                    V2Palette.amber),
-                Triple("BATTERY / FULL RUN",
-                    (ov.batteryAtStart?.toString() ?: "—") + " → " +
-                        (ov.batteryAtEnd?.toString() ?: "—") + "%",
-                    V2Palette.teal)
-            )
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val perRow = if (maxWidth >= 630.dp) 4 else 2
-                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    kpis.chunked(perRow).forEach { group ->
-                        Row(Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                            group.forEach { (label, value, color) ->
-                                Box(Modifier.weight(1f)) {
-                                    V2Value(label, value, accent = color)
-                                }
-                            }
+
+        if (report != null && selectedId != null) {
+            // Primary results summary stays visible regardless of current
+            // detail tab. It uses DUKO statistics for the actual active window.
+            V2ResultsHero(report, selected,
+                fullRun = state.analysisWindow == null)
+            var showRange by rememberSaveable(selectedId) {
+                mutableStateOf(false)
+            }
+            Row(Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    if (state.analysisWindow == null) "FULL RECORDED RANGE"
+                    else "SELECTED +" +
+                        formatV2Time(report.window.startMs -
+                            (state.detail?.duko?.window?.startMs ?: 0L)) +
+                        " TO +" + formatV2Time(report.window.endMs -
+                            (state.detail?.duko?.window?.startMs ?: 0L)),
+                    color = V2Palette.muted, fontSize = 11.sp,
+                )
+                OutlinedButton(onClick = { showRange = !showRange }) {
+                    Text(if (showRange) "HIDE RANGE TOOLS" else "RANGE & CSV",
+                        fontSize = 11.sp, color = V2Palette.cyan)
+                }
+            }
+            if (showRange) {
+                state.detail?.duko?.let { whole ->
+                    V2AnalysisRange(selectedId, whole, state, model)
+                }
+            }
+
+            // One cursor across the Results and Explore panels. Changing
+            // source window or run resets inspection, never saved evidence.
+            var timeFraction by rememberSaveable(
+                selectedId, report.window.startMs, report.window.endMs
+            ) { mutableFloatStateOf(0f) }
+            CompositionLocalProvider(
+                LocalV2SharedTimeCursor provides V2SharedTimeCursor(
+                    fraction = timeFraction,
+                    onChange = { timeFraction = it },
+                )
+            ) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    V2AnalysisSection.entries.forEach { item ->
+                        V2AnalysisChip(item.label, section == item.name) {
+                            section = item.name
                         }
                     }
                 }
-            }
-        }
-        if (report != null) {
-            Row(Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                V2AnalysisSection.entries.forEach { item ->
-                    V2AnalysisChip(item.label, section == item.name) {
-                        section = item.name
+                when (V2AnalysisSection.entries.firstOrNull { it.name == section }
+                    ?: V2AnalysisSection.RESULTS) {
+                    V2AnalysisSection.RESULTS -> {
+                        V2TimeExplorerToolbar(report, timeFraction) {
+                            timeFraction = it
+                        }
+                        V2RecordedTrace(
+                            title = "PERFORMANCE OVER TIME  /  CPU & GPU LOAD",
+                            traces = listOfNotNull(
+                                report.timelines["CPU LOAD"]?.let {
+                                    V2Trace(it, V2Palette.cyan)
+                                },
+                                report.timelines["GPU LOAD"]?.let {
+                                    V2Trace(it, V2Palette.amber)
+                                }
+                            ),
+                            fixedRange = 0.0..100.0,
+                            chartHeight = 235.dp,
+                            eventTimesMs = report.events?.events.orEmpty()
+                                .filter { event ->
+                                    event.startMs in
+                                        report.window.startMs..report.window.endMs &&
+                                    event.type.name !in setOf(
+                                        "RECORDING_BEGIN", "RECORDING_COMPLETE",
+                                        "ANALYSIS_WINDOW_BEGIN", "ANALYSIS_WINDOW_END")
+                                }
+                                .map { it.startMs }.distinct().take(12),
+                        )
+                        V2ResultsEvidenceSummary(report)
+                    }
+                    V2AnalysisSection.EXPLORE -> {
+                        V2TimeExplorerToolbar(report, timeFraction) {
+                            timeFraction = it
+                        }
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            V2ExploreLane.entries.forEach { lane ->
+                                V2AnalysisChip(lane.label, exploreLane == lane.name) {
+                                    exploreLane = lane.name
+                                }
+                            }
+                        }
+                        when (V2ExploreLane.entries.firstOrNull {
+                            it.name == exploreLane
+                        } ?: V2ExploreLane.LOAD) {
+                            V2ExploreLane.LOAD -> V2RecordedTrace(
+                                title = "CPU / GPU UTILIZATION  /  RECORDED TIME",
+                                traces = listOfNotNull(
+                                    report.timelines["CPU LOAD"]?.let {
+                                        V2Trace(it, V2Palette.cyan)
+                                    },
+                                    report.timelines["GPU LOAD"]?.let {
+                                        V2Trace(it, V2Palette.amber)
+                                    }
+                                ),
+                                fixedRange = 0.0..100.0, chartHeight = 225.dp,
+                            )
+                            V2ExploreLane.THERMALS -> {
+                                V2Thermals(report)
+                                V2ThermalExtras(report)
+                            }
+                            V2ExploreLane.CLOCKS -> V2ClocksDashboard(report)
+                            V2ExploreLane.MEMORY -> V2PressureDashboard(report)
+                            V2ExploreLane.CORES -> V2CoreDashboard(report)
+                        }
+                    }
+                    V2AnalysisSection.HARDWARE -> {
+                        V2CoreDashboard(report)
+                        V2ClocksDashboard(report)
+                    }
+                    V2AnalysisSection.EVENTS -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            V2AnalysisChip("Event timeline", eventPage == "EVENTS") {
+                                eventPage = "EVENTS"
+                            }
+                            V2AnalysisChip("One-minute windows", eventPage == "MINUTES") {
+                                eventPage = "MINUTES"
+                            }
+                        }
+                        if (eventPage == "MINUTES") {
+                            V2MinuteExplorer(report) {
+                                model.selectAnalysisWindow(selectedId, it)
+                            }
+                        } else {
+                            V2EventExplorer(
+                                report, requireNotNull(state.detail?.duko?.window),
+                                onInspectAt = { timestamp ->
+                                    // The event and the chart refer to the
+                                    // same analyzed monotonic time window.
+                                    timeFraction = windowFractionForTime(
+                                        report.window, timestamp)
+                                    section = V2AnalysisSection.RESULTS.name
+                                }
+                            ) { model.selectAnalysisWindow(selectedId, it) }
+                        }
+                    }
+                    V2AnalysisSection.INSIGHTS -> {
+                        V2InsightsExplorer(report) {
+                            model.selectAnalysisWindow(selectedId, it)
+                        }
+                        V2ThermalExtras(report)
                     }
                 }
             }
-            when (V2AnalysisSection.entries.firstOrNull { it.name == section }
-                ?: V2AnalysisSection.OVERVIEW) {
-                V2AnalysisSection.OVERVIEW -> V2Overview(report)
-                V2AnalysisSection.MINUTES -> V2MinuteExplorer(report) {
-                    model.selectAnalysisWindow(requireNotNull(selectedId), it)
-                }
-                V2AnalysisSection.CORES -> V2CoreDashboard(report)
-                V2AnalysisSection.CLOCKS -> V2ClocksDashboard(report)
-                V2AnalysisSection.THERMALS -> {
-                    V2Thermals(report)
-                    V2ThermalExtras(report)
-                }
-                V2AnalysisSection.PRESSURE -> V2PressureDashboard(report)
-                V2AnalysisSection.EVENTS -> V2EventExplorer(
-                    report, requireNotNull(state.detail?.duko?.window)
-                ) { model.selectAnalysisWindow(requireNotNull(selectedId), it) }
-                V2AnalysisSection.INSIGHTS -> V2InsightsExplorer(report) {
-                    model.selectAnalysisWindow(requireNotNull(selectedId), it)
-                }
-            }
         } else if (!state.reading && selected != null) {
-            V2Surface { Text("No qualified monotonic DUKO analysis for this session.",
+            V2Surface { Text("No qualified monotonic DUKO analysis for this run.",
                 color = V2Palette.muted) }
         }
     }

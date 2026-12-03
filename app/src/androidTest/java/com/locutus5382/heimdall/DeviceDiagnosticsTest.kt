@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.locutus5382.heimdall.recording.RuntimeDiagnostics
+import com.locutus5382.heimdall.recording.DiagnosticSnapshot
 import com.locutus5382.heimdall.ui.MainActivity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -31,6 +32,13 @@ class DeviceDiagnosticsTest {
         assertTrue(report.contains("CPU policies discovered:"))
         assertTrue(report.contains("Overlay permission:"))
         assertTrue(report.contains("No FPS/root/network"))
+        val crashReport = DiagnosticSnapshot(123L, listOf("Android" to "test"),
+            previousCrashDetail = "java.lang.IllegalStateException: Eden repro\\n" +
+                "at HeimdallRecorderService.onStartCommand")
+        assertTrue(crashReport.asText().contains("PREVIOUS PROCESS CRASH"))
+        assertTrue(crashReport.asText().contains("HeimdallRecorderService.onStartCommand"))
+        assertFalse(DiagnosticSnapshot(123L, emptyList()).asText()
+            .contains("PREVIOUS PROCESS CRASH"))
 
         compose.onNodeWithContentDescription("Navigate to Tools").performClick()
         compose.onNodeWithText("RUN DIAGNOSTICS").performClick()

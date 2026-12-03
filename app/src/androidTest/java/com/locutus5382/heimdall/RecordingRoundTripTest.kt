@@ -72,6 +72,17 @@ class RecordingRoundTripTest {
         val afterRecreate = RecorderStatusHub.state.value as RecorderStatus.Recording
         assertEquals(originalId, afterRecreate.sessionId)
 
+        // A separate HUD toggle must NEVER stop or replace the foreground
+        // recorder, even when overlay permission is absent (Eden workflow).
+        val beforeHudToggle = afterRecreate.persistedSamples
+        app.startService(Intent(app, HeimdallRecorderService::class.java)
+            .setAction(HeimdallRecorderService.DISARM_HUD))
+        await("recording survives HUD disarm", 15_000L) {
+            (RecorderStatusHub.state.value as? RecorderStatus.Recording)
+                ?.takeIf { it.sessionId == originalId &&
+                    it.persistedSamples > beforeHudToggle }
+        }
+
         // Even a second command from another control must not open another writer.
         app.startForegroundService(
             Intent(app, HeimdallRecorderService::class.java)

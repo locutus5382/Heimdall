@@ -18,7 +18,9 @@ class HudProfileStore(context: Context) {
         opacity = prefs.getFloat("hud_opacity_v2", .76f),
         locked = prefs.getBoolean("hud_locked_v2", false),
         metrics = HudMetric.parse(prefs.getString("hud_metrics_v2", null)),
-        dock = HudDock.from(prefs.getString("hud_dock_v3", null))
+        dock = HudDock.from(prefs.getString("hud_dock_v3", null)),
+        textScale = prefs.getFloat("hud_text_scale_v1", 1f),
+        metricOrder = HudMetric.parseOrder(prefs.getString("hud_metric_order_v1", null))
     ).sanitized()
 
     fun save(profile: HudProfile) {
@@ -27,6 +29,9 @@ class HudProfileStore(context: Context) {
             .putString("hud_layout_v2", valid.layout.token)
             .putFloat("hud_scale_v2", valid.scale)
             .putFloat("hud_opacity_v2", valid.opacity)
+            .putFloat("hud_text_scale_v1", valid.textScale)
+            .putString("hud_metric_order_v1",
+                valid.metricOrder.joinToString(",") { it.token })
             .putBoolean("hud_locked_v2", valid.locked)
             .putString("hud_dock_v3", valid.dock.token)
             .putString("hud_metrics_v2",
@@ -39,11 +44,22 @@ class HudProfileStore(context: Context) {
         prefs.edit().putString("hud_layout_v2", layout.token).apply()
     }
 
+    /** Touch-through and movement lock are distinct, as in CoreMetrics. */
     fun saveLock(locked: Boolean) {
         prefs.edit().putBoolean("hud_locked_v2", locked).apply()
     }
 
+    fun positionLocked() = prefs.getBoolean("hud_position_locked_v1", false)
+
+    fun savePositionLock(locked: Boolean) {
+        prefs.edit().putBoolean("hud_position_locked_v1", locked).apply()
+    }
+
     fun enabled() = prefs.getBoolean("hud_enabled", false)
+
+    fun setEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("hud_enabled", enabled).apply()
+    }
 
     /**
      * v0.3 stored positions in raw pixels. v0.4 stores them in dp so a

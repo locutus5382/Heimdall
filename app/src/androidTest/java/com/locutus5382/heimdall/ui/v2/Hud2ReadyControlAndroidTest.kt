@@ -1,0 +1,141 @@
+package com.locutus5382.heimdall.ui.v2
+
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.locutus5382.heimdall.engine.HudProfile
+import com.locutus5382.heimdall.engine.HudLayout
+import com.locutus5382.heimdall.engine.HudMetric
+import com.locutus5382.heimdall.engine.DeviceSample
+import com.locutus5382.heimdall.ui.navigation.BifrostTestActivity
+import com.locutus5382.heimdall.ui.hud2.HeimdallHud2
+import com.locutus5382.heimdall.ui.hud2.Hud2Phase
+import com.locutus5382.heimdall.ui.hud2.Hud2Snapshot
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** The real production renderer must control a recorder from READY, not just
+ * display during an already-active session. No service is started by this test.
+ */
+@RunWith(AndroidJUnit4::class)
+class Hud2ReadyControlAndroidTest {
+    // The test runner's generic ComponentActivity is not registered in the
+    // target APK, especially after R8. Use the existing non-exported host
+    // present only in debug/leanDebug manifests.
+    @get:Rule val compose = createAndroidComposeRule<BifrostTestActivity>()
+
+    @Test fun readyHudOffersStartAndIndependentMovementLock() {
+        var starts = 0
+        var positionChanges = 0
+        compose.setContent {
+            HeimdallHud2(
+                state = Hud2Snapshot(sessionId = 0L,
+                    elapsedMs = 0L, persistedSamples = 0L, sample = null,
+                    phase = Hud2Phase.READY),
+                profile = HudProfile(),
+                onStart = { starts++ },
+                onPositionLock = { positionChanges++ }
+            )
+        }
+        compose.onNodeWithText("READY").assertExists()
+        compose.onNodeWithContentDescription("Start recording").performClick()
+        compose.onNodeWithContentDescription("Lock HUD position").performClick()
+        assertEquals(1, starts)
+        assertEquals(1, positionChanges)
+    }
+
+    @Test fun touchLockUsesAccessibleIconNotAmbiguousPassText() {
+        var lockTaps = 0
+        compose.setContent {
+            HeimdallHud2(
+                state = Hud2Snapshot(sessionId = 0L,
+                    elapsedMs = 0L, persistedSamples = 0L, sample = null,
+                    phase = Hud2Phase.READY),
+                profile = HudProfile(),
+                onLock = { lockTaps++ },
+            )
+        }
+        compose.onNodeWithText("PASS").assertDoesNotExist()
+        compose.onNodeWithContentDescription(
+            "Lock touches; use separate unlock chip").performClick()
+        assertEquals(1, lockTaps)
+    }
+
+    @Test fun recordingHudOffersStopButNotStart() {
+        var stops = 0
+        compose.setContent {
+            HeimdallHud2(
+                state = Hud2Snapshot(sessionId = 19L,
+                    elapsedMs = 121_000L, persistedSamples = 61L,
+                    sample = null, phase = Hud2Phase.RECORDING),
+                profile = HudProfile(),
+                onStop = { stops++ },
+            )
+        }
+        compose.onNodeWithText("REC").assertExists()
+        compose.onNodeWithContentDescription("Stop and save recording").performClick()
+        assertEquals(1, stops)
+    }
+
+    @Test fun touchThroughHidesActionsAndNeverFakesReadings() {
+        compose.setContent {
+            HeimdallHud2(
+                state = Hud2Snapshot(sessionId = 0L,
+                    elapsedMs = 0L, persistedSamples = 0L,
+                    sample = null, phase = Hud2Phase.READY),
+                profile = HudProfile(locked = true),
+            )
+        }
+        compose.onNodeWithText("READY").assertExists()
+        compose.onAllNodesWithText("—").assertCountEquals(8)
+        compose.onNodeWithContentDescription("Start recording").assertDoesNotExist()
+    }
+    @Test fun compactGridShowsEightReadingsAndNeverExceedsSelectedSlots() {
+        val sample = DeviceSample(0L, 36.0, 70, 38.0, 2000, 2100, 600,
+            gpuLoadPercent = 54.0)
+        compose.setContent {
+            HeimdallHud2(
+                state = Hud2Snapshot(1, 2000, 1, sample),
+                profile = HudProfile(
+                    layout = HudLayout.PILL, metrics = HudMetric.entries.toSet()),
+            )
+        }
+        compose.onNodeWithText("CPU LOAD").assertExists()
+        compose.onNodeWithText("BATTERY").assertExists()
+        compose.onNodeWithText("BAT DRAW").assertExists()
+        // Twelve metrics are available, but this dense layout must show only eight.
+        compose.onNodeWithText("HEADROOM").assertDoesNotExist()
+    }
+
+    @Test fun invalidPercentageReadingsAreUnknown() {
+        val invalid = DeviceSample(0L, -14.0, null, null, null, -2, -1,
+            gpuLoadPercent = 130.0)
+        compose.setContent {
+            HeimdallHud2(
+                state = Hud2Snapshot(2, 2000, 1, invalid),
+                profile = HudProfile(),
+            )
+        }
+        compose.onAllNodesWithText("—").assertCountEquals(8)
+        compose.onNodeWithText("-14%").assertDoesNotExist()
+        compose.onNodeWithText("130%").assertDoesNotExist()
+    }
+
+    @Test fun savingPhaseOffersNoRecorderControl() {
+        compose.setContent {
+            HeimdallHud2(
+                state = Hud2Snapshot(3, 4000, 2, null, phase = Hud2Phase.SAVING),
+                profile = HudProfile(),
+            )
+        }
+        compose.onNodeWithText("BUSY").assertExists()
+        compose.onNodeWithContentDescription("Start recording").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Stop and save recording").assertDoesNotExist()
+    }
+}

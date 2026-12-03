@@ -124,8 +124,13 @@ private fun V2ResidencySummary(name: String, signal: ClockResidencyResult) {
             color = V2Palette.muted, fontSize = 11.sp)
         top.forEach { indexed ->
             val end = signal.bandUpperMHz.getOrNull(indexed.index)
-            Text((if (end == null) "> " + signal.bandUpperMHz.lastOrNull()
-                else "≤ " + end) + " MHz  /  " + formatV2Time(indexed.value),
+            val band = when {
+                end != null -> "≤ " + end + " MHz"
+                signal.bandUpperMHz.lastOrNull() != null ->
+                    "> " + signal.bandUpperMHz.last() + " MHz"
+                else -> "Frequency band unknown"
+            }
+            Text(band + "  /  " + formatV2Time(indexed.value),
                 color = V2Palette.muted, fontSize = 11.sp)
         }
     }

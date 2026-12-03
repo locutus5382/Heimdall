@@ -2,6 +2,7 @@ package com.locutus5382.heimdall.ui.v2
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.OutlinedButton
@@ -91,10 +92,12 @@ internal fun V2MinuteExplorer(
     V2PageControls(minutes.size, safePage) { page = it }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun V2EventExplorer(
     report: DukoFoundationReport,
     fullBounds: DukoWindow,
+    onInspectAt: ((Long) -> Unit)? = null,
     onWindow: (DukoWindow) -> Unit,
 ) {
     val events = report.events?.events.orEmpty()
@@ -124,14 +127,19 @@ internal fun V2EventExplorer(
             Text("Duration " + formatV2Time(event.durationMs) +
                 if (event.heuristic) "  ·  HEURISTIC" else "  ·  OBSERVED",
                 color = V2Palette.muted, fontSize = 10.sp)
-            OutlinedButton(
-                onClick = {
-                    DukoRangeSelection.focus(
-                        fullBounds, event.startMs, event.endMs,
-                        contextMs = 30_000L
-                    )?.let(onWindow)
-                }
-            ) { Text("FOCUS TIME WINDOW", fontSize = 11.sp) }
+            V2RangeActionGroup {
+                if (onInspectAt != null) OutlinedButton(
+                    onClick = { onInspectAt(event.startMs) }
+                ) { Text("VIEW ON CHART", fontSize = 11.sp) }
+                OutlinedButton(
+                    onClick = {
+                        DukoRangeSelection.focus(
+                            fullBounds, event.startMs, event.endMs,
+                            contextMs = 30_000L
+                        )?.let(onWindow)
+                    }
+                ) { Text("FOCUS TIME WINDOW", fontSize = 11.sp) }
+            }
         }
     }
     V2PageControls(events.size, safePage) { page = it }

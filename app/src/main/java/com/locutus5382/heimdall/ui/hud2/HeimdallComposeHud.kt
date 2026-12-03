@@ -10,9 +10,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalConfiguration
+import kotlin.math.roundToInt
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -31,6 +36,9 @@ import java.util.Locale
  * No new sensor polling, no animations and no mutable global chart arrays.
  * Based on PULSE's tiered Compose overlay approach, with Heimdall visuals.
  */
+enum class Hud2Phase { READY, PREPARING, RECORDING, SAVING, FINISHED, NEEDS_ATTENTION }
+
+/** An immutable view of one recorder, never a parallel live sampler. */
 data class Hud2Snapshot(
     val sessionId: Long,
     val elapsedMs: Long,
@@ -38,6 +46,7 @@ data class Hud2Snapshot(
     val sample: DeviceSample?,
     val history: List<HudTelemetryHistory.Point> = emptyList(),
     val alert: HudSafetyAlert? = null,
+    val phase: Hud2Phase = Hud2Phase.READY,
 )
 
 private object Ink {
@@ -60,23 +69,50 @@ private fun time(ms: Long): String {
     return String.format(Locale.US, "%02d:%02d", seconds / 60L, seconds % 60L)
 }
 
+
+private fun percent(value: Double?): String =
+    value?.takeIf { it.isFinite() && it in 0.0..100.0 }
+        ?.let { number(it) + "%" } ?: "—"
+
+private fun temperature(value: Double?, battery: Boolean): String =
+    value?.takeIf { it.isFinite() && it in (if (battery) -30.0..100.0 else -30.0..150.0) }
+        ?.let { number(it, 1) + "°C" } ?: "—"
+
+private fun clock(value: Long?): String =
+    value?.takeIf { it > 0L }?.let { it.toString() + "MHz" } ?: "—"
+
 private fun reading(item: HudMetric, sample: DeviceSample?): Pair<String, String> = when (item) {
-    HudMetric.CPU_LOAD -> "CPU LOAD" to (sample?.cpuLoadPercent?.let { number(it) + "%" } ?: "—")
-    HudMetric.GPU_LOAD -> "GPU LOAD" to (sample?.gpuLoadPercent?.let { number(it) + "%" } ?: "—")
-    HudMetric.CPU_CLOCK -> "CPU CLOCK" to (sample?.cpuClockMHz?.let { it.toString() + "MHz" } ?: "—")
-    HudMetric.GPU_CLOCK -> "GPU CLOCK" to (sample?.gpuClockMHz?.let { it.toString() + "MHz" } ?: "—")
-    HudMetric.CPU_TEMP -> "CPU TEMP" to (sample?.cpuTemperatureC?.let { number(it, 1) + "°C" } ?: "—")
-    HudMetric.GPU_TEMP -> "GPU TEMP" to (sample?.gpuTemperatureC?.let { number(it, 1) + "°C" } ?: "—")
-    HudMetric.BATTERY -> "BATTERY" to (sample?.batteryLevelPercent?.let { it.toString() + "%" } ?: "—")
-    HudMetric.BATTERY_TEMP -> "BAT TEMP" to (sample?.batteryTemperatureC?.let { number(it, 1) + "°C" } ?: "—")
-    HudMetric.BATTERY_CURRENT -> "BAT CURRENT" to (sample?.batteryCurrentUa?.let { (it / 1000L).toString() + "mA" } ?: "—")
-    HudMetric.FREE_MEMORY -> "FREE RAM" to (sample?.availableMemoryMiB?.let { it.toString() + "MiB" } ?: "—")
-    HudMetric.THERMAL_HEADROOM -> "THERMAL HEADROOM" to number(sample?.thermalHeadroom, 2)
+    HudMetric.CPU_LOAD -> "CPU LOAD" to percent(sample?.cpuLoadPercent)
+    HudMetric.GPU_LOAD -> "GPU LOAD" to percent(sample?.gpuLoadPercent)
+    HudMetric.CPU_CLOCK -> "CPU CLOCK" to clock(sample?.cpuClockMHz)
+    HudMetric.GPU_CLOCK -> "GPU CLOCK" to clock(sample?.gpuClockMHz)
+    HudMetric.CPU_TEMP -> "CPU TEMP" to temperature(sample?.cpuTemperatureC, false)
+    HudMetric.GPU_TEMP -> "GPU TEMP" to temperature(sample?.gpuTemperatureC, false)
+    HudMetric.BATTERY -> "BATTERY" to (sample?.batteryLevelPercent
+        ?.takeIf { it in 0..100 }?.let { it.toString() + "%" } ?: "—")
+    HudMetric.BATTERY_TEMP -> "BAT TEMP" to temperature(sample?.batteryTemperatureC, true)
+    HudMetric.BATTERY_CURRENT -> "BAT CURRENT" to (sample?.batteryCurrentUa
+        ?.let { (it / 1000L).toString() + "mA" } ?: "—")
+    HudMetric.FREE_MEMORY -> "FREE RAM" to (sample?.availableMemoryMiB
+        ?.takeIf { it >= 0L }?.let { it.toString() + "MiB" } ?: "—")
+    HudMetric.THERMAL_HEADROOM -> "HEADROOM" to number(
+        sample?.thermalHeadroom?.takeIf { it.isFinite() && it in 0.0..10.0 }, 2)
+    HudMetric.BATTERY_POWER -> "BAT DRAW" to batteryDischargeW(sample)
+        ?.let { number(it, 1) + " W" }.orEmpty().ifEmpty { "—" }
 }
+
+/** Battery discharge only, never total system/game power. */
+internal fun batteryDischargeW(s: DeviceSample?): Double? {
+    if (s?.batteryPlugged == true) return null
+    val current = s?.batteryRawCurrentUa ?: s?.batteryCurrentUa
+    val voltage = s?.batteryRawVoltageMv ?: s?.batteryVoltageMv
+    if (current == null || voltage == null || current >= 0L || voltage <= 0) return null
+    val watts = -current.toDouble() * voltage.toDouble() / 1_000_000_000.0
+    return watts.takeIf { it.isFinite() && it in 0.0..80.0 }
+}
+
 private fun slots(profile: HudProfile): List<HudMetric> =
-    if (profile.metrics == HudMetric.defaults) listOf(
-        HudMetric.CPU_LOAD, HudMetric.GPU_LOAD, HudMetric.BATTERY_TEMP, HudMetric.GPU_CLOCK
-    ) else profile.metrics.sortedBy { it.ordinal }.take(profile.layout.metricLimit())
+    profile.selectedMetrics()
 
 @Composable
 fun HeimdallHud2(
@@ -86,32 +122,35 @@ fun HeimdallHud2(
     onSettle: () -> Unit = {},
     onCycle: () -> Unit = {},
     onLock: () -> Unit = {},
+    onPositionLock: () -> Unit = {},
+    onStart: () -> Unit = {},
     onStop: () -> Unit = {},
+    positionLocked: Boolean = false,
     demo: Boolean = false,
 ) {
     val p = profile.sanitized()
     val values = slots(p)
-    val width = when (p.layout) {
-        HudLayout.PILL -> 285
-        HudLayout.RIBBON -> 436
-        HudLayout.CARD, HudLayout.SPINE -> 284
+    // Overlay windows do not inherit an Activity's width constraints.
+    // Always fit the available screen in portrait as well as landscape.
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val desiredWidth = when (p.layout) {
+        HudLayout.PILL -> 316
+        HudLayout.RIBBON -> 562
+        HudLayout.CARD, HudLayout.SPINE -> 225
     }
+    val width = (desiredWidth * p.scale).roundToInt()
+        .coerceAtMost((screenWidthDp - 16).coerceAtLeast(180))
     Column(
         Modifier.width(width.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Brush.verticalGradient(listOf(
-                Ink.panel.copy(alpha = p.opacity.coerceIn(.68f, .96f)),
-                Color(0xFF090D13).copy(alpha = p.opacity.coerceIn(.68f, .96f)),
-            )))
-            .border(1.dp, Brush.linearGradient(listOf(
-                Ink.cyan.copy(alpha = .58f), Ink.line, Ink.line
-            )), RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(7.dp))
+            .background(Ink.inner.copy(alpha = p.opacity))
+            .border(1.dp, Ink.line.copy(alpha = 0.60f), RoundedCornerShape(7.dp))
             .testTag("hud2-" + p.layout.token)
-            .padding(11.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Row(
-            Modifier.fillMaxWidth().then(if (p.locked) Modifier
+            Modifier.fillMaxWidth().then(if (p.locked || positionLocked) Modifier
                 else Modifier.pointerInput(Unit) {
                     detectDragGestures(onDragEnd = onSettle, onDragCancel = onSettle) { change, drag ->
                         change.consume()
@@ -121,88 +160,175 @@ fun HeimdallHud2(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("HEIMDALL", color = Ink.white, fontSize = 11.sp,
-                fontWeight = FontWeight.Bold, letterSpacing = .7.sp)
+            Text("HEIMDALL", color = Ink.white, fontSize = (9f * p.textScale).sp,
+                fontWeight = FontWeight.Medium)
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Box(Modifier.size(6.dp).background(Ink.coral, RoundedCornerShape(5.dp)))
-                Text(if (demo) "DEMO" else "REC", color = Ink.coral,
-                    fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text(time(state.elapsedMs), color = Ink.white,
-                    fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                val recording = state.phase == Hud2Phase.RECORDING
+                val phaseTint = if (recording) Ink.coral else if (
+                    state.phase == Hud2Phase.READY || state.phase == Hud2Phase.FINISHED
+                ) Ink.cyan else Ink.amber
+                Box(Modifier.size(6.dp).background(phaseTint, RoundedCornerShape(5.dp)))
+                Text(if (demo) "DEMO" else when(state.phase) {
+                    Hud2Phase.READY, Hud2Phase.FINISHED -> "READY"
+                    Hud2Phase.PREPARING -> "STARTING"
+                    Hud2Phase.RECORDING -> "REC"
+                    Hud2Phase.SAVING -> "SAVING"
+                    Hud2Phase.NEEDS_ATTENTION -> "REVIEW"
+                }, color = phaseTint,
+                    fontSize = (9f * p.textScale).sp, fontWeight = FontWeight.Bold)
+                if (recording) Text(time(state.elapsedMs), color = Ink.white,
+                    fontSize = (10f * p.textScale).sp, fontWeight = FontWeight.SemiBold)
             }
         }
+        // Information density is the primary goal: eight actual slots in every
+        // approved layout, without decorative charts or oversized cards.
         when (p.layout) {
-            HudLayout.PILL -> Row(Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween) {
-                values.take(2).forEachIndexed { index, metric ->
-                    HudValue(metric, state.sample,
-                        if (index == 0) Ink.cyan else Ink.amber, false)
-                }
-            }
-            HudLayout.RIBBON -> Row(Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween) {
-                values.take(4).forEachIndexed { index, metric ->
-                    HudValue(metric, state.sample,
-                        if (index % 2 == 0) Ink.cyan else Ink.amber, false)
-                }
-            }
-            HudLayout.CARD, HudLayout.SPINE -> {
-                values.take(4).chunked(2).forEach { row ->
-                    Row(Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        row.forEachIndexed { index, metric ->
-                            Box(Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
-                                .background(Ink.inner.copy(alpha = .78f))
-                                .padding(8.dp)) {
-                                HudValue(metric, state.sample,
-                                    if (index == 0) Ink.cyan else Ink.amber, true)
-                            }
+            HudLayout.PILL -> values.chunked(2).forEach { group ->
+                Row(Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    group.forEach { metric ->
+                        Box(Modifier.weight(1f)) {
+                            HudValue(metric, state.sample, Ink.white,
+                                false, p.textScale)
                         }
                     }
+                    if (group.size == 1) Spacer(Modifier.weight(1f))
                 }
-                Text("CPU LOAD  /  RECORDED HISTORY",
-                    color = Ink.muted, fontSize = 9.sp)
-                HudHistory(state.history)
+            }
+            HudLayout.RIBBON -> values.chunked(4).forEach { group ->
+                Row(Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    group.forEach { metric ->
+                        Box(Modifier.weight(1f)) {
+                            HudValue(metric, state.sample, Ink.white,
+                                false, p.textScale)
+                        }
+                    }
+                    repeat(4 - group.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            HudLayout.CARD, HudLayout.SPINE -> values.forEach { metric ->
+                val (name, value) = reading(metric, state.sample)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, color = Ink.muted, fontSize = (8f * p.textScale).sp,
+                        modifier = Modifier.weight(1f), maxLines = 1,
+                        overflow = TextOverflow.Ellipsis)
+                    Text(value, color = Ink.white, fontWeight = FontWeight.SemiBold,
+                        fontSize = (10f * p.textScale).sp, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis)
+                }
+                Box(Modifier.fillMaxWidth().height(0.5.dp)
+                    .background(Ink.line.copy(alpha = .35f)))
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically) {
-            Text(state.alert?.shortLabel ?: "LOCAL  ·  READ ONLY",
-                color = if (state.alert != null) Ink.coral else Ink.muted,
-                fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!p.locked) Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                Action("MODE", Ink.cyan, "Change HUD style", onCycle)
-                Action("LOCK", Ink.amber, "Lock HUD touches", onLock)
-                Action("STOP", Ink.coral, "Stop and save session", onStop)
+
+        state.alert?.let { alert ->
+            Text(alert.shortLabel, color = Ink.coral, fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
+        }
+        if (p.locked) {
+            // The separate 48dp unlock chip stays available. No extra
+            // locked-HUD footer that consumes game screen space.
+        } else {
+            // Dedicated touch row: larger tap targets and no competing footer label.
+            Row(Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                when (state.phase) {
+                    Hud2Phase.READY, Hud2Phase.FINISHED ->
+                        Action("START", Ink.cyan, "Start recording", onStart, Modifier.weight(1.05f))
+                    Hud2Phase.RECORDING ->
+                        Action("STOP", Ink.coral, "Stop and save recording", onStop,
+                            Modifier.weight(1.05f))
+                    else -> Box(Modifier.weight(1.05f).heightIn(min = 36.dp),
+                        contentAlignment = Alignment.Center) {
+                        Text("BUSY", color = Ink.amber, fontSize = 9.sp)
+                    }
+                }
+                Action(if (positionLocked) "UNPIN" else "PIN", Ink.amber,
+                    if (positionLocked) "Unlock HUD position" else "Lock HUD position",
+                    onPositionLock, Modifier.weight(.9f))
+                // An icon-only touch-lock action is less ambiguous than
+                // "PASS": it passes gameplay taps through the main HUD.
+                // The independent 48dp unlock chip remains touchable.
+                Action("", Ink.muted, "Lock touches; use separate unlock chip",
+                    onLock, Modifier.weight(.65f), touchLockIcon = true)
             }
         }
     }
 }
+
 @Composable
-private fun Action(label: String, color: Color, meaning: String, callback: () -> Unit) {
-    Text(label, fontSize = 9.sp, color = color,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.clickable(onClick = callback)
-            .semantics { contentDescription = meaning })
+private fun Action(
+    label: String, color: Color, meaning: String, callback: () -> Unit,
+    modifier: Modifier = Modifier, touchLockIcon: Boolean = false,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier
+            .heightIn(min = 36.dp)
+            .clip(shape)
+            .background(color.copy(alpha = .12f))
+            .border(1.dp, color.copy(alpha = .34f), shape)
+            .clickable(onClick = callback)
+            .semantics { contentDescription = meaning },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (touchLockIcon) TouchLockIcon(color)
+        else Text(label, fontSize = 9.sp, color = color,
+            fontWeight = FontWeight.Bold, maxLines = 1,
+            overflow = TextOverflow.Ellipsis)
+    }
 }
+
+/** Drawn locally to avoid extra icon-pack assets or renderer dependencies.
+ * Descriptive accessibility semantics remain on the parent clickable action.
+ */
 @Composable
-private fun HudValue(item: HudMetric, sample: DeviceSample?, tint: Color, large: Boolean) {
+private fun TouchLockIcon(tint: Color) {
+    Canvas(Modifier.size(20.dp)) {
+        val thickness = 1.7.dp.toPx()
+        drawArc(
+            color = tint, startAngle = 180f, sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(size.width * .31f, size.height * .08f),
+            size = Size(size.width * .38f, size.height * .59f),
+            style = Stroke(width = thickness, cap = StrokeCap.Round),
+        )
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(size.width * .22f, size.height * .43f),
+            size = Size(size.width * .56f, size.height * .49f),
+            cornerRadius = CornerRadius(2.dp.toPx()),
+            style = Stroke(width = thickness),
+        )
+        drawCircle(
+            color = tint, radius = 1.4.dp.toPx(),
+            center = Offset(size.width * .5f, size.height * .66f),
+        )
+    }
+}
+
+@Composable
+private fun HudValue(item: HudMetric, sample: DeviceSample?, tint: Color,
+    large: Boolean, fontScale: Float = 1f) {
     val (name, result) = reading(item, sample)
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(name, fontSize = 9.sp, color = Ink.muted, maxLines = 1)
-        Text(result, color = tint, fontWeight = FontWeight.Bold,
-            fontSize = if (large) 19.sp else 14.sp, maxLines = 1,
+        Text(name, fontSize = (8f * fontScale).sp, color = Ink.muted, maxLines = 1)
+        Text(result, color = tint, fontWeight = FontWeight.SemiBold,
+            fontSize = ((if (large) 16f else 12f) * fontScale).sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis)
     }
 }
 
 /** Genuine bounded samples. Discontinuities and missing readings stay gaps. */
 @Composable
-private fun HudHistory(history: List<HudTelemetryHistory.Point>) {
+private fun HudHistory(history: List<HudTelemetryHistory.Point>, panelOpacity: Float) {
     val points = history.takeLast(60)
     Canvas(Modifier.fillMaxWidth().height(27.dp)
-        .background(Ink.inner, RoundedCornerShape(6.dp))) {
+        .background(Ink.inner.copy(alpha = panelOpacity), RoundedCornerShape(6.dp))) {
         if (points.size < 2) return@Canvas
         val first = points.first().timeMs
         val span = (points.last().timeMs - first).coerceAtLeast(1L).toFloat()

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -25,6 +26,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
@@ -115,6 +119,18 @@ internal fun V2LiveScreen(
     onRuns: () -> Unit,
     onTools: () -> Unit,
 ) {
+    var hudSettingsOpen by rememberSaveable { mutableStateOf(false) }
+    if (hudSettingsOpen) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick = { hudSettingsOpen = false }) {
+                Text("← BACK TO LIVE")
+            }
+            V2ComposeHudStudio()
+        }
+        return
+    }
     val recording = state.status as? RecorderStatus.Recording
     val latest = recording?.last
     BoxWithConstraints(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -129,7 +145,7 @@ internal fun V2LiveScreen(
                 Box(Modifier.background(V2Palette.panel, RoundedCornerShape(25.dp))
                     .border(1.dp, V2Palette.border, RoundedCornerShape(25.dp))
                     .padding(horizontal = 11.dp, vertical = 7.dp)) {
-                    Text("●  OFFLINE", color = V2Palette.teal, fontSize = 10.sp,
+                    Text("●  LOCAL", color = V2Palette.teal, fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -139,6 +155,7 @@ internal fun V2LiveScreen(
                     Column(Modifier.width(315.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         V2RecorderCard(state, recording, onStart, onStop)
+                        V2LiveHudEntry { hudSettingsOpen = true }
                         V2TestContextCard(state, onAnalyze, onRuns, onTools)
                     }
                     Column(Modifier.weight(1f),
@@ -149,6 +166,7 @@ internal fun V2LiveScreen(
                 }
             } else {
                 V2RecorderCard(state, recording, onStart, onStop)
+                V2LiveHudEntry { hudSettingsOpen = true }
                 V2LiveMetrics(latest)
                 V2TestContextCard(state, onAnalyze, onRuns, onTools)
                 V2LoadSignals(latest)
@@ -180,7 +198,8 @@ private fun V2RecorderCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(7.dp).height(7.dp)
                 .background(accent, RoundedCornerShape(5.dp)))
-            Text("  " + status, color = accent, fontSize = 11.sp,
+            Spacer(Modifier.width(7.dp))
+            Text(status, color = accent, fontSize = 11.sp,
                 fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Text(
                 when (val s = state.status) {
