@@ -2,6 +2,7 @@ package com.locutus5382.heimdall.ui.v2
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.OutlinedButton
@@ -91,6 +92,7 @@ internal fun V2MinuteExplorer(
     V2PageControls(minutes.size, safePage) { page = it }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun V2EventExplorer(
     report: DukoFoundationReport,
