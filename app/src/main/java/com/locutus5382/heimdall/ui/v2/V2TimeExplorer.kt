@@ -9,6 +9,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -57,11 +58,14 @@ internal fun V2TimeExplorerToolbar(
 ) {
     val window = report.window
     val currentMs = windowTimeForFraction(window, fraction)
-    val allTimes = report.timelines.values.asSequence()
-        .flatMap { it.trace.asSequence() }
-        .map { it.elapsedMs }
-        .filter { it in window.startMs..window.endMs }
-        .distinct().sorted().toList()
+    // Derived once per evidence/window, not on every slider drag frame.
+    val allTimes = remember(report) {
+        report.timelines.values.asSequence()
+            .flatMap { it.trace.asSequence() }
+            .map { it.elapsedMs }
+            .filter { it in window.startMs..window.endMs }
+            .distinct().sorted().toList()
+    }
 
     V2Surface {
         Row(Modifier.fillMaxWidth(),

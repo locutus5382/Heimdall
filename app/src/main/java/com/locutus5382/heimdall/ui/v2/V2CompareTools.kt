@@ -119,18 +119,54 @@ internal fun V2CompareScreen(
                             fontSize = 11.sp)
                     }
                 }
-                result.metrics.values.forEach { item ->
-                    V2Surface {
-                        Text(item.metric.name.replace('_', ' ') +
-                            "  /  " + item.quality,
-                            color = V2Palette.cyan, fontSize = 12.sp)
-                        Text("A " + formatV2Number(item.aMean) +
-                            "  •  B " + formatV2Number(item.bMean) +
-                            "  •  Δ " + formatV2Number(item.delta),
-                            color = V2Palette.text)
-                        if (item.delta == null) Text("Delta blocked by evidence conditions",
-                            color = V2Palette.muted, fontSize = 11.sp)
+                // Results-style comparison matrix: one compact hierarchy,
+                // rather than a separate oversized card for every sensor.
+                V2Surface {
+                    Text("SIDE-BY-SIDE MEASURED DIFFERENCES",
+                        color = V2Palette.cyan, fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp)
+                    Text("A = baseline, B = candidate. A numerical delta " +
+                        "does not establish a performance winner or same workload.",
+                        color = V2Palette.muted, fontSize = 11.sp)
+                    Row(Modifier.fillMaxWidth()) {
+                        Text("METRIC", Modifier.weight(1.8f),
+                            color = V2Palette.subtle, fontSize = 10.sp)
+                        Text("BASELINE A", Modifier.weight(1f),
+                            color = V2Palette.subtle, fontSize = 10.sp)
+                        Text("CANDIDATE B", Modifier.weight(1f),
+                            color = V2Palette.subtle, fontSize = 10.sp)
+                        Text("DELTA", Modifier.weight(.9f),
+                            color = V2Palette.subtle, fontSize = 10.sp)
                     }
+                    result.metrics.values.forEach { item ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                            Column(Modifier.weight(1.8f)) {
+                                Text(item.metric.name.replace('_', ' '),
+                                    color = V2Palette.text, fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold)
+                                Text(item.quality.toString(),
+                                    color = V2Palette.subtle, fontSize = 9.sp)
+                            }
+                            Text(formatV2Number(item.aMean) +
+                                item.metric.unit.symbol,
+                                Modifier.weight(1f),
+                                color = V2Palette.text, fontSize = 12.sp)
+                            Text(formatV2Number(item.bMean) +
+                                item.metric.unit.symbol,
+                                Modifier.weight(1f),
+                                color = V2Palette.text, fontSize = 12.sp)
+                            Text(if (item.delta == null) "—"
+                                else formatV2Number(item.delta) +
+                                    item.metric.unit.symbol,
+                                Modifier.weight(.9f),
+                                color = if (item.delta == null)
+                                    V2Palette.muted else V2Palette.amber,
+                                fontSize = 12.sp)
+                        }
+                    }
+                    Text("— = insufficient or noncomparable recorded evidence. " +
+                        "Units are shown next to each qualified value.",
+                        color = V2Palette.subtle, fontSize = 10.sp)
                 }
                 V2Surface {
                     Text("DUKO COMPARISON REPORT / OFFLINE EXPORT",
@@ -206,13 +242,28 @@ internal fun V2CompareScreen(
                     Text("Baseline #" + analyzed.baseline.sessionId,
                         color = V2Palette.text)
                 }
-                analyzed.metricPatterns.values.forEach { item ->
-                    V2Surface {
-                        Text(item.metric.name + "  /  " + item.direction,
-                            color = V2Palette.cyan)
-                        Text("Median qualified Δ " + formatV2Number(item.medianDelta) +
-                            "    " + item.comparableCount + " usable candidates",
-                            color = V2Palette.text)
+                V2Surface {
+                    Text("BASELINE-ALIGNED RESULTS  /  MEASURED PAIRS",
+                        color = V2Palette.cyan, fontWeight = FontWeight.Bold)
+                    Text("Different test scenes or device settings may invalidate " +
+                        "simple ranking. Only evidence-qualified deltas are shown.",
+                        color = V2Palette.muted, fontSize = 11.sp)
+                    analyzed.metricPatterns.values.forEach { item ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                            Column(Modifier.weight(1.8f)) {
+                                Text(item.metric.name.replace('_', ' '),
+                                    color = V2Palette.text, fontSize = 11.sp)
+                                Text(item.direction.toString(),
+                                    color = V2Palette.subtle, fontSize = 10.sp)
+                            }
+                            Text("Median Δ " + formatV2Number(item.medianDelta) +
+                                (if (item.medianDelta == null) ""
+                                else item.metric.unit.symbol),
+                                Modifier.weight(1.2f),
+                                color = V2Palette.amber, fontSize = 11.sp)
+                            Text(item.comparableCount.toString() + " qualified",
+                                color = V2Palette.muted, fontSize = 10.sp)
+                        }
                     }
                 }
                 V2Surface {

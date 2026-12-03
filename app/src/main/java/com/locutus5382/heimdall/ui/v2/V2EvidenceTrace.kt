@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.locutus5382.heimdall.engine.duko.TimedSignalSummary
@@ -58,6 +59,8 @@ internal fun V2RecordedTrace(
     title: String,
     traces: List<V2Trace>,
     fixedRange: ClosedFloatingPointRange<Double>? = null,
+    chartHeight: Dp = 180.dp,
+    eventTimesMs: List<Long> = emptyList(),
 ) {
     V2Surface {
         Text(title, color = V2Palette.cyan, fontWeight = FontWeight.Bold,
@@ -74,6 +77,9 @@ internal fun V2RecordedTrace(
             }
             var showMeans by rememberSaveable(title) { mutableStateOf(false) }
             var showExtrema by rememberSaveable(title) { mutableStateOf(false) }
+            var showEvents by rememberSaveable(title) {
+                mutableStateOf(eventTimesMs.isNotEmpty())
+            }
             val shown = traces.filter { it.signal.label in shownLabels }
             val shownWindow = traces.first().signal.window
             val sharedCursor = LocalV2SharedTimeCursor.current
@@ -142,7 +148,7 @@ internal fun V2RecordedTrace(
 
             Row(Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.width(55.dp).height(180.dp),
+                Column(Modifier.width(55.dp).height(chartHeight),
                     verticalArrangement = Arrangement.SpaceBetween) {
                     Text(formatV2Number(high), color = V2Palette.muted,
                         fontSize = 10.sp)
@@ -151,7 +157,7 @@ internal fun V2RecordedTrace(
                     Text(formatV2Number(low), color = V2Palette.muted,
                         fontSize = 10.sp)
                 }
-                Canvas(Modifier.weight(1f).height(180.dp)
+                Canvas(Modifier.weight(1f).height(chartHeight)
                     .background(V2Palette.background, RoundedCornerShape(8.dp))
                     .pointerInput(shownWindow.startMs, shownWindow.endMs) {
                         detectTapGestures { location ->
@@ -164,6 +170,22 @@ internal fun V2RecordedTrace(
                         drawLine(V2Palette.border.copy(alpha = .7f),
                             Offset(0f, y), Offset(size.width, y),
                             strokeWidth = .7.dp.toPx())
+                    }
+                    if (showEvents) {
+                        val durationMs = shownWindow.durationMs.coerceAtLeast(1L)
+                        eventTimesMs.asSequence().distinct().take(12).forEach { t ->
+                            if (t in shownWindow.startMs..shownWindow.endMs) {
+                                val x = ((t - shownWindow.startMs).toDouble() /
+                                    durationMs).toFloat().coerceIn(0f, 1f) * size.width
+                                drawLine(V2Palette.coral.copy(alpha = .32f),
+                                    Offset(x, 0f), Offset(x, size.height),
+                                    strokeWidth = .9.dp.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(
+                                        3.dp.toPx(), 5.dp.toPx())))
+                                drawCircle(V2Palette.coral, 2.8.dp.toPx(),
+                                    Offset(x, 3.dp.toPx()))
+                            }
+                        }
                     }
                     val endMs = shownWindow.endMs
                     val duration = shownWindow.durationMs.coerceAtLeast(1L)
@@ -249,7 +271,15 @@ internal fun V2RecordedTrace(
                 OutlinedButton(onClick = { showExtrema = !showExtrema }) {
                     Text(if (showExtrema) "HIDE PEAKS" else "SHOW PEAKS", fontSize = 10.sp)
                 }
+                if (eventTimesMs.isNotEmpty()) OutlinedButton(
+                    onClick = { showEvents = !showEvents }
+                ) { Text(if (showEvents) "HIDE EVENTS" else "SHOW EVENTS",
+                    fontSize = 10.sp) }
             }
+            if (showEvents && eventTimesMs.isNotEmpty()) Text(
+                "Coral event markers indicate flagged timestamps, not proven " +
+                    "causes of temperature or clock changes.",
+                color = V2Palette.muted, fontSize = 10.sp)
             Text("Values are observed chart-bucket averages; cursor snaps only " +
                 "to nearby evidence. True missing intervals remain open.",
                 color = V2Palette.muted, fontSize = 10.sp)
