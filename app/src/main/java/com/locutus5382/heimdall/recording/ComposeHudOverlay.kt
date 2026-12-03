@@ -500,16 +500,9 @@ internal class ComposeHudOverlay(context: Context) :
         val (screenWidth, screenHeight) = bounds()
         val viewWidth = h.view.width.takeIf { it > 0 } ?: dp(158)
         val viewHeight = h.view.height.takeIf { it > 0 } ?: dp(48)
-        val clamped = HudWindowPlacement.clamp(
-            p.x, p.y, screenWidth, screenHeight, viewWidth, viewHeight
+        val desired = HudWindowPlacement.snap(
+            p.x, p.y, screenWidth, screenHeight, viewWidth, viewHeight, dp(6)
         )
-        val margin = dp(6)
-        val side = if (clamped.x + viewWidth / 2 <= screenWidth / 2) {
-            margin
-        } else {
-            (screenWidth - viewWidth - margin).coerceAtLeast(0)
-        }
-        val desired = HudPixelPoint(side, clamped.y)
         if (appliedPosition != desired) {
             p.x = desired.x
             p.y = desired.y
