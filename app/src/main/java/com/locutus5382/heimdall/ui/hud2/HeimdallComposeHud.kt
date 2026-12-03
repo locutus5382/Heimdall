@@ -125,10 +125,18 @@ fun HeimdallHud2(
     onPositionLock: () -> Unit = {},
     onStart: () -> Unit = {},
     onStop: () -> Unit = {},
+    onMinimize: () -> Unit = {},
+    onRestore: () -> Unit = {},
+    minimized: Boolean = false,
     positionLocked: Boolean = false,
     demo: Boolean = false,
 ) {
     val p = profile.sanitized()
+    if (minimized) {
+        MinimizedHudDock(state, p, onDrag, onSettle, onRestore,
+            positionLocked = positionLocked)
+        return
+    }
     val values = slots(p)
     // Overlay windows do not inherit an Activity's width constraints.
     // Always fit the available screen in portrait as well as landscape.
@@ -250,12 +258,87 @@ fun HeimdallHud2(
                 Action(if (positionLocked) "UNPIN" else "PIN", Ink.amber,
                     if (positionLocked) "Unlock HUD position" else "Lock HUD position",
                     onPositionLock, Modifier.weight(.9f))
+                Action("⌄", Ink.cyan, "Minimize Heimdall HUD to edge dock",
+                    onMinimize, Modifier.weight(.6f))
                 // An icon-only touch-lock action is less ambiguous than
                 // "PASS": it passes gameplay taps through the main HUD.
                 // The independent 48dp unlock chip remains touchable.
                 Action("", Ink.muted, "Lock touches; use separate unlock chip",
                     onLock, Modifier.weight(.65f), touchLockIcon = true)
             }
+        }
+    }
+}
+
+/**
+ * A one-row restore control. This is the same WindowManager-owned HUD,
+ * not another always-on-top window or telemetry observer.
+ */
+@Composable
+private fun MinimizedHudDock(
+    state: Hud2Snapshot,
+    profile: HudProfile,
+    onDrag: (Float, Float) -> Unit,
+    onSettle: () -> Unit,
+    onRestore: () -> Unit,
+    positionLocked: Boolean,
+) {
+    val statusText = when (state.phase) {
+        Hud2Phase.RECORDING -> "REC " + time(state.elapsedMs)
+        Hud2Phase.READY, Hud2Phase.FINISHED -> "READY"
+        Hud2Phase.PREPARING -> "STARTING"
+        Hud2Phase.SAVING -> "SAVING"
+        Hud2Phase.NEEDS_ATTENTION -> "REVIEW"
+    }
+    val tint = when (state.phase) {
+        Hud2Phase.RECORDING -> Ink.coral
+        Hud2Phase.READY, Hud2Phase.FINISHED -> Ink.cyan
+        else -> Ink.amber
+    }
+    Row(
+        Modifier.widthIn(min = 142.dp, max = 194.dp)
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Ink.inner.copy(alpha = profile.opacity.coerceAtLeast(.70f)))
+            .border(1.dp, tint.copy(alpha = .65f), RoundedCornerShape(10.dp))
+            .testTag("hud2-minimized")
+            .padding(start = 4.dp, end = 3.dp, top = 3.dp, bottom = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        // A narrow handle moves the dock without fighting its expand action.
+        Box(Modifier.width(31.dp).heightIn(min = 40.dp)
+            .then(if (profile.locked || positionLocked) Modifier
+                else Modifier.pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragEnd = onSettle,
+                        onDragCancel = onSettle,
+                    ) { change, drag ->
+                        change.consume()
+                        onDrag(drag.x, drag.y)
+                    }
+                }),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("⠿", color = Ink.muted, fontSize = 21.sp)
+        }
+        Box(Modifier.size(6.dp)
+            .background(tint, RoundedCornerShape(4.dp)))
+        Text(statusText,
+            modifier = Modifier.weight(1f),
+            color = Ink.white, fontWeight = FontWeight.SemiBold,
+            fontSize = (10f * profile.textScale).sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.size(42.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(tint.copy(alpha = .12f))
+            .border(1.dp, tint.copy(alpha = .30f), RoundedCornerShape(8.dp))
+            .clickable(onClick = onRestore)
+            .semantics { contentDescription = "Expand Heimdall HUD" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("⤢", color = tint, fontSize = 18.sp,
+                fontWeight = FontWeight.Bold)
         }
     }
 }
