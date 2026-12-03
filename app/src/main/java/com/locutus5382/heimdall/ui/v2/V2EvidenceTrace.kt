@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -92,6 +93,13 @@ internal fun V2RecordedTrace(
                 else localFraction = fraction
             }
             val cursorTime = windowTimeForFraction(shownWindow, cursorFraction)
+            var zoom by rememberSaveable(title, shownWindow.startMs, shownWindow.endMs) {
+                mutableIntStateOf(1)
+            }
+            var zoomStart by rememberSaveable(title, shownWindow.startMs, shownWindow.endMs) {
+                mutableFloatStateOf(0f)
+            }
+            val viewport = traceViewport(shownWindow, zoom, zoomStart)
             val cursorToleranceMs = max(4_000L,
                 shownWindow.durationMs / 150L + 2_000L)
 
@@ -116,9 +124,9 @@ internal fun V2RecordedTrace(
             }
 
             val supportedValues = shown.flatMap { candidate ->
-                candidate.signal.trace.map { it.value } + listOfNotNull(
-                    candidate.signal.minimum, candidate.signal.maximum
-                )
+                candidate.signal.trace.filter {
+                    it.elapsedMs in viewport.startMs..viewport.endMs
+                }.map { it.value }
             }.filter { it.isFinite() }
             val low = (fixedRange?.start ?: supportedValues.minOrNull() ?: 0.0)
                 .takeIf { it.isFinite() } ?: 0.0
@@ -159,10 +167,12 @@ internal fun V2RecordedTrace(
                 }
                 Canvas(Modifier.weight(1f).height(chartHeight)
                     .background(V2Palette.background, RoundedCornerShape(8.dp))
-                    .pointerInput(shownWindow.startMs, shownWindow.endMs) {
+                    .pointerInput(viewport.startMs, viewport.endMs) {
                         detectTapGestures { location ->
-                            moveCursor((location.x / size.width.toFloat())
-                                .coerceIn(0f, 1f))
+                            val clickedAt = traceTimeAtPosition(
+                                viewport, (location.x / size.width.toFloat())
+                                    .coerceIn(0f, 1f))
+                            moveCursor(windowFractionForTime(shownWindow, clickedAt))
                         }
                     }) {
                     for (tick in 0..4) {
@@ -172,10 +182,10 @@ internal fun V2RecordedTrace(
                             strokeWidth = .7.dp.toPx())
                     }
                     if (showEvents) {
-                        val durationMs = shownWindow.durationMs.coerceAtLeast(1L)
+                        val durationMs = viewport.durationMs.coerceAtLeast(1L)
                         eventTimesMs.asSequence().distinct().take(12).forEach { t ->
-                            if (t in shownWindow.startMs..shownWindow.endMs) {
-                                val x = ((t - shownWindow.startMs).toDouble() /
+                            if (t in viewport.startMs..viewport.endMs) {
+                                val x = ((t - viewport.startMs).toDouble() /
                                     durationMs).toFloat().coerceIn(0f, 1f) * size.width
                                 drawLine(V2Palette.coral.copy(alpha = .32f),
                                     Offset(x, 0f), Offset(x, size.height),
@@ -187,10 +197,10 @@ internal fun V2RecordedTrace(
                             }
                         }
                     }
-                    val endMs = shownWindow.endMs
-                    val duration = shownWindow.durationMs.coerceAtLeast(1L)
+                    val endMs = viewport.endMs
+                    val duration = viewport.durationMs.coerceAtLeast(1L)
                     fun position(t: Long, value: Double): Offset {
-                        val x = ((t - shownWindow.startMs).toDouble() /
+                        val x = ((t - viewport.startMs).toDouble() /
                             duration).coerceIn(0.0, 1.0).toFloat() * size.width
                         val y = ((value - low) / span).coerceIn(0.0, 1.0)
                         return Offset(x, size.height * (1f - y.toFloat()))
