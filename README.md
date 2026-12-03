@@ -8,7 +8,7 @@ sampler, a private SQLite database and an optional in-game Compose HUD. It
 does **not** invent FPS, tune clocks/fans, require root, connect to the cloud
 or create a second hidden sampler.
 
-## Current development state — 1 December 2026
+## Current development state — 2 December 2026
 
 **Source version:** `0.9.2-product-reset-ready-hud-alpha` (versionCode 19)
 in `app/build.gradle.kts`. **Active integration branch:**
@@ -23,24 +23,30 @@ v0.8.7 baselines and their historical test notes are preserved separately.
 ### User-facing architecture
 
 - **LIVE:** start/stop-and-save controls, live status and available CPU/GPU,
-  power, thermal and memory evidence. A Quick Settings tile and notification
-  control the **same recorder**.
+  power, thermal and memory evidence; prominent **LAUNCH/HIDE HUD** and
+  **HUD SETTINGS** access. Separate Quick Settings tiles control the recorder
+  and the HUD independently; the notification controls the **same recorder**.
 - **ANALYZE:** saved-session DUKO evidence, interactive traces with actual
   min/max observation timestamps and arithmetic-mean guide lines, one-minute
   windows, CPU core/policy behavior, residency, thermal and PSI traces,
-  frequency-cap evidence and an event timeline. Missing readings remain
-  **unknown (—)**; gaps are not joined across missing samples.
+  frequency-cap evidence and an event timeline. Continuous thin trace lines
+  and a reading-cursor slider inspect actually observed timestamps/values.
+  Missing readings remain **unknown (—)**; gaps are not joined across
+  missing samples.
 - **RUNS:** recorded sessions and direct selection for analysis.
 - **COMPARE:** evidence-gated multi-run DUKO comparisons and offline
   comparison exports. Correlations never claim to prove an FPS drop or a
   specific throttling cause.
 - **TOOLS:** diagnostics, local test-condition declarations, optional
   read-only ClusterTune status query, and **HUD Studio**.
-- **HUD:** one WindowManager-hosted Compose overlay with PILL, RIBBON and CARD
-  layouts, selected metric slots, width and opacity presets, recording
-  controls, drag-to-edge positioning, independent position pinning and
-  touch-through mode with a **48dp unlock chip**. It is an observer of
-  recorder state, not another collector; Studio preview is marked DEMO.
+- **HUD:** one WindowManager-hosted Compose overlay with **GRID 2×4**,
+  **VERTICAL**, and **RIBBON 2×4** layouts, up to eight selectable/reorderable
+  metric slots, **75–155% text-size** adjustment, **18–95% opacity**, width
+  presets, recording controls, drag-to-edge positioning, independent position
+  pinning and touch-through mode with a **48dp unlock chip**. The HUD is an
+  observer of recorder state, not another collector; Studio preview is marked
+  DEMO. HUD launch/permission failures do not replace the recorder or erase
+  session evidence.
 - **Recording/data:** durable STOP/recovery semantics, bounded telemetry
   capture, SQLite **schema v8**, DUKO analyses, user-declared fan/performance
   profile/driver tags and local exports. Existing saved sessions must never be
@@ -62,8 +68,9 @@ access to another app package's private data.
   feature PRs and their build results are not an approved installable release
   until validated together at the *exact integration commit*.
 - A physical **Odin 2 Portal** acceptance run remains required for gameplay
-  HUD attach/movement/unlock, Quick Settings START/STOP, recording persistence,
-  A/B integrity, renderer readability and long-run overhead.
+  HUD attach/movement/unlock, **Eden-first** Quick Settings START/STOP and HUD
+  toggling, recording persistence, A/B integrity, actual trace-cursor behavior,
+  renderer readability and long-run overhead.
 - The source-provenance review is **open** for the Compose HUD host's
   structural similarities to a GPLv2-licensed upstream reference. See
   [SOURCE_PROVENANCE](docs/SOURCE_PROVENANCE.md). A successful build, a private
