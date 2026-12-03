@@ -1,9 +1,13 @@
 package com.locutus5382.heimdall.ui.v2
 
+import android.app.StatusBarManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.drawable.Icon
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -25,8 +29,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.locutus5382.heimdall.R
 import com.locutus5382.heimdall.recording.HeimdallRecorderService
 import com.locutus5382.heimdall.recording.HudProfileStore
+import com.locutus5382.heimdall.ui.HeimdallHudTileService
 
 /**
  * HUD arm/disarm is separate from START recording: enable it before opening
@@ -60,6 +66,14 @@ internal fun setHudArmed(
             }
         }
     )
+}
+
+/** Only Android's callback can confirm whether the tile was added. */
+internal fun quickTileResultMessage(code: Int): String = when (code) {
+    // Official StatusBarManager requestAddTileService result codes.
+    2 -> "Heimdall HUD Quick Settings tile added."
+    1 -> "Heimdall HUD Quick Settings tile is already added."
+    else -> "Tile not added. Expand Quick Settings, tap Edit, and add Heimdall HUD."
 }
 
 /** Permission only gates ARM, never the ability to turn an armed HUD off. */
@@ -126,6 +140,32 @@ internal fun V2LiveHudEntry(onSettings: () -> Unit) {
                 Text("HUD SETTINGS", fontSize = 12.sp)
             }
         }
+        OutlinedButton(onClick = {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val manager = context.getSystemService(StatusBarManager::class.java)
+                if (manager == null) {
+                    issue = "Quick Settings setup unavailable on this device."
+                } else {
+                    runCatching {
+                        manager.requestAddTileService(
+                            ComponentName(context, HeimdallHudTileService::class.java),
+                            "Heimdall HUD",
+                            Icon.createWithResource(context, R.drawable.ic_heimdall_tile),
+                            context.mainExecutor,
+                        ) { outcome ->
+                            issue = quickTileResultMessage(outcome)
+                        }
+                    }.onFailure {
+                        issue = "Android could not open the Quick Settings tile prompt."
+                    }
+                }
+            } else {
+                issue = "Expand Quick Settings, tap Edit, then add Heimdall HUD."
+            }
+        }) { Text("ADD HUD QUICK TILE", fontSize = 11.sp) }
+        Text("The HUD and recording tiles are separate. Add each in Android " +
+            "Quick Settings once; they remain available during Eden.",
+            color = V2Palette.subtle, fontSize = 10.sp)
         if (!permission) {
             OutlinedButton(onClick = {
                 runCatching {
