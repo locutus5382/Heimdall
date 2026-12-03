@@ -167,6 +167,15 @@ internal fun V2AnalyticsScreen(
                             ),
                             fixedRange = 0.0..100.0,
                             chartHeight = 235.dp,
+                            eventTimesMs = report.events?.events.orEmpty()
+                                .filter { event ->
+                                    event.startMs in
+                                        report.window.startMs..report.window.endMs &&
+                                    event.type.name !in setOf(
+                                        "RECORDING_BEGIN", "RECORDING_COMPLETE",
+                                        "ANALYSIS_WINDOW_BEGIN", "ANALYSIS_WINDOW_END")
+                                }
+                                .map { it.startMs }.distinct().take(12),
                         )
                         V2ResultsEvidenceSummary(report)
                     }
