@@ -22,6 +22,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -138,6 +140,23 @@ internal fun V2AnalyticsScreen(
             }
         }
         if (report != null) {
+            // The currently selected recording/window owns one shared cursor.
+            // Switching a run or applying a new indexed range resets the
+            // inspector, never the saved source data.
+            var timeFraction by rememberSaveable(
+                selectedId, report.window.startMs, report.window.endMs
+            ) { mutableFloatStateOf(0f) }
+            V2TimeExplorerToolbar(
+                report = report,
+                fraction = timeFraction,
+                onFractionChange = { timeFraction = it },
+            )
+            CompositionLocalProvider(
+                LocalV2SharedTimeCursor provides V2SharedTimeCursor(
+                    fraction = timeFraction,
+                    onChange = { timeFraction = it },
+                )
+            ) {
             Row(Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 V2AnalysisSection.entries.forEach { item ->
@@ -166,6 +185,7 @@ internal fun V2AnalyticsScreen(
                     model.selectAnalysisWindow(requireNotNull(selectedId), it)
                 }
             }
+            } // Shared time cursor for all chart lanes.
         } else if (!state.reading && selected != null) {
             V2Surface { Text("No qualified monotonic DUKO analysis for this session.",
                 color = V2Palette.muted) }
