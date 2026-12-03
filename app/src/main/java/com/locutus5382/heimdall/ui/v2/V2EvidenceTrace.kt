@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -92,6 +93,13 @@ internal fun V2RecordedTrace(
                 else localFraction = fraction
             }
             val cursorTime = windowTimeForFraction(shownWindow, cursorFraction)
+            var zoom by rememberSaveable(title, shownWindow.startMs, shownWindow.endMs) {
+                mutableIntStateOf(1)
+            }
+            var zoomStart by rememberSaveable(title, shownWindow.startMs, shownWindow.endMs) {
+                mutableFloatStateOf(0f)
+            }
+            val viewport = traceViewport(shownWindow, zoom, zoomStart)
             val cursorToleranceMs = max(4_000L,
                 shownWindow.durationMs / 150L + 2_000L)
 
@@ -116,9 +124,9 @@ internal fun V2RecordedTrace(
             }
 
             val supportedValues = shown.flatMap { candidate ->
-                candidate.signal.trace.map { it.value } + listOfNotNull(
-                    candidate.signal.minimum, candidate.signal.maximum
-                )
+                candidate.signal.trace.filter {
+                    it.elapsedMs in viewport.startMs..viewport.endMs
+                }.map { it.value }
             }.filter { it.isFinite() }
             val low = (fixedRange?.start ?: supportedValues.minOrNull() ?: 0.0)
                 .takeIf { it.isFinite() } ?: 0.0
@@ -159,10 +167,12 @@ internal fun V2RecordedTrace(
                 }
                 Canvas(Modifier.weight(1f).height(chartHeight)
                     .background(V2Palette.background, RoundedCornerShape(8.dp))
-                    .pointerInput(shownWindow.startMs, shownWindow.endMs) {
+                    .pointerInput(viewport.startMs, viewport.endMs) {
                         detectTapGestures { location ->
-                            moveCursor((location.x / size.width.toFloat())
-                                .coerceIn(0f, 1f))
+                            val clickedAt = traceTimeAtPosition(
+                                viewport, (location.x / size.width.toFloat())
+                                    .coerceIn(0f, 1f))
+                            moveCursor(windowFractionForTime(shownWindow, clickedAt))
                         }
                     }) {
                     for (tick in 0..4) {
@@ -172,10 +182,10 @@ internal fun V2RecordedTrace(
                             strokeWidth = .7.dp.toPx())
                     }
                     if (showEvents) {
-                        val durationMs = shownWindow.durationMs.coerceAtLeast(1L)
+                        val durationMs = viewport.durationMs.coerceAtLeast(1L)
                         eventTimesMs.asSequence().distinct().take(12).forEach { t ->
-                            if (t in shownWindow.startMs..shownWindow.endMs) {
-                                val x = ((t - shownWindow.startMs).toDouble() /
+                            if (t in viewport.startMs..viewport.endMs) {
+                                val x = ((t - viewport.startMs).toDouble() /
                                     durationMs).toFloat().coerceIn(0f, 1f) * size.width
                                 drawLine(V2Palette.coral.copy(alpha = .32f),
                                     Offset(x, 0f), Offset(x, size.height),
@@ -187,10 +197,10 @@ internal fun V2RecordedTrace(
                             }
                         }
                     }
-                    val endMs = shownWindow.endMs
-                    val duration = shownWindow.durationMs.coerceAtLeast(1L)
+                    val endMs = viewport.endMs
+                    val duration = viewport.durationMs.coerceAtLeast(1L)
                     fun position(t: Long, value: Double): Offset {
-                        val x = ((t - shownWindow.startMs).toDouble() /
+                        val x = ((t - viewport.startMs).toDouble() /
                             duration).coerceIn(0.0, 1.0).toFloat() * size.width
                         val y = ((value - low) / span).coerceIn(0.0, 1.0)
                         return Offset(x, size.height * (1f - y.toFloat()))
@@ -212,7 +222,9 @@ internal fun V2RecordedTrace(
                                 !point.continuousFromPrevious) return@forEachIndexed
                             val prior = points[index - 1]
                             if (prior.value.isFinite() &&
-                                point.elapsedMs > prior.elapsedMs) {
+                                point.elapsedMs > prior.elapsedMs &&
+                                prior.elapsedMs in viewport.startMs..viewport.endMs &&
+                                point.elapsedMs in viewport.startMs..viewport.endMs) {
                                 drawLine(trace.color, position(prior.elapsedMs, prior.value),
                                     position(point.elapsedMs, point.value),
                                     strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
@@ -227,7 +239,7 @@ internal fun V2RecordedTrace(
                                     trace.signal.maximum?.let { t to it }
                                 }
                             ).distinct().forEach { (t, value) ->
-                                if (t in shownWindow.startMs..endMs && value.isFinite()) {
+                                if (t in viewport.startMs..endMs && value.isFinite()) {
                                     drawCircle(trace.color, 4.dp.toPx(),
                                         position(t, value),
                                         style = Stroke(width = 1.6.dp.toPx()))
@@ -236,31 +248,68 @@ internal fun V2RecordedTrace(
                         }
                         val near = nearbyRecordedPoint(points,
                             cursorTime, cursorToleranceMs)
-                        if (near != null) {
+                        if (near != null &&
+                            near.elapsedMs in viewport.startMs..viewport.endMs) {
                             drawCircle(trace.color, 3.2.dp.toPx(),
                                 position(near.elapsedMs, near.value))
                         }
                     }
-                    val cursorX = cursorFraction.coerceIn(0f, 1f) * size.width
-                    drawLine(V2Palette.text.copy(alpha = .65f),
-                        Offset(cursorX, 0f), Offset(cursorX, size.height),
-                        strokeWidth = 1.dp.toPx())
+                    if (cursorTime in viewport.startMs..viewport.endMs) {
+                        val cursorX = tracePositionAtTime(viewport, cursorTime) *
+                            size.width
+                        drawLine(V2Palette.text.copy(alpha = .65f),
+                            Offset(cursorX, 0f), Offset(cursorX, size.height),
+                            strokeWidth = 1.dp.toPx())
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(start = 63.dp),
                 horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("+00:00", color = V2Palette.subtle, fontSize = 10.sp)
-                Text("+" + formatV2Time(shownWindow.durationMs / 2L),
+                Text("+" + formatV2Time(viewport.startMs - shownWindow.startMs),
                     color = V2Palette.subtle, fontSize = 10.sp)
-                Text("+" + formatV2Time(shownWindow.durationMs),
+                Text("+" + formatV2Time(viewport.startMs -
+                    shownWindow.startMs + viewport.durationMs / 2L),
+                    color = V2Palette.subtle, fontSize = 10.sp)
+                Text("+" + formatV2Time(viewport.endMs - shownWindow.startMs),
                     color = V2Palette.subtle, fontSize = 10.sp)
             }
-            // Slider is aligned with the actual graph bounds and drives the
-            // same cursor as direct chart tapping.
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                listOf(1, 2, 4, 8).forEach { factor ->
+                    OutlinedButton(onClick = {
+                        zoom = factor
+                        zoomStart = traceStartAroundCursor(cursorFraction, factor)
+                    }) {
+                        Text(if (zoom == factor) "● " + factor + "×"
+                            else factor.toString() + "×", fontSize = 11.sp)
+                    }
+                }
+                if (zoom > 1) {
+                    OutlinedButton(onClick = {
+                        zoomStart = (zoomStart - .5f / zoom)
+                            .coerceIn(0f, 1f - 1f / zoom)
+                        val panned = traceViewport(shownWindow, zoom, zoomStart)
+                        moveCursor(windowFractionForTime(shownWindow,
+                            panned.startMs + panned.durationMs / 2L))
+                    }) { Text("◀ PAN", fontSize = 10.sp) }
+                    OutlinedButton(onClick = {
+                        zoomStart = (zoomStart + .5f / zoom)
+                            .coerceIn(0f, 1f - 1f / zoom)
+                        val panned = traceViewport(shownWindow, zoom, zoomStart)
+                        moveCursor(windowFractionForTime(shownWindow,
+                            panned.startMs + panned.durationMs / 2L))
+                    }) { Text("PAN ▶", fontSize = 10.sp) }
+                }
+            }
+            // Slider is aligned with the visible time window, not the full
+            // recording; it still updates the shared global inspector.
             Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Spacer(Modifier.width(55.dp))
-                Slider(value = cursorFraction,
-                    onValueChange = { moveCursor(it) },
+                Slider(value = tracePositionAtTime(viewport, cursorTime),
+                    onValueChange = { pointFraction ->
+                        val observedTime = traceTimeAtPosition(viewport, pointFraction)
+                        moveCursor(windowFractionForTime(shownWindow, observedTime))
+                    },
                     valueRange = 0f..1f, modifier = Modifier.weight(1f))
             }
             Row(Modifier.fillMaxWidth(),
