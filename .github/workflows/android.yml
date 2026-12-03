@@ -1,26 +1,23 @@
 name: Heimdall recorder quality gates
 
 on:
+  # 'main' is currently a README-only bootstrap branch. The Android app's
+  # authoritative source and release candidate APKs live on this branch.
   push:
-    branches: [main, 'feature/**', 'fix/**', 'integration/**', 'redesign/**', 'design/**']
+    branches: ['design/product-reset-v1']
+  # Feature branches are validated by their PR merge into the live app branch.
+  # Do not run every unmerged historical stacked draft PR or duplicate builds
+  # on each feature push.
   pull_request:
-    branches: [main, 'feature/**', 'fix/**', 'integration/**', 'redesign/**', 'design/**']
+    branches: ['design/product-reset-v1']
   workflow_dispatch:
 
-# Push and pull_request from ordinary feature branches share one lane to
-# avoid duplicate cold builds. An obsolete PR also uses the integration
-# branch as its HEAD; its synthetic pull-request merge must NOT cancel the
-# real integration push or be presented as the exact-source Odin APK.
 concurrency:
-  group: heimdall-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}-${{ github.event_name == 'pull_request' && github.head_ref == 'design/product-reset-v1' && 'legacy-pr' || 'build' }}
+  group: heimdall-${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
   android:
-    # Old PR from the live integration branch targets an earlier feature
-    # branch and builds a synthetic merge SHA, not the integration source.
-    # Do not consume capacity or publish those as Odin source artifacts.
-    if: ${{ github.event_name != 'pull_request' || github.head_ref != 'design/product-reset-v1' }}
     name: Android build and engine tests
     runs-on: ubuntu-latest
     timeout-minutes: 30

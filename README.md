@@ -1,107 +1,100 @@
 # HEIMDALL
 
-**We analyze how the handheld behaves, not how many frames a game renders.**
+**Read-only, offline Android handheld performance monitoring and DUKO analysis.**
+Heimdall explains observed CPU, GPU, memory, power and thermal behavior; it
+does **not** estimate FPS, modify device frequencies, require root or upload data.
 
-Heimdall is a **strictly offline**, Android-native handheld telemetry and DUKO
-analysis application. It runs with one opt-in foreground recorder Service, one
-sampler, a private SQLite database and an optional in-game Compose HUD. It
-does **not** invent FPS, tune clocks/fans, require root, connect to the cloud
-or create a second hidden sampler.
+**Development branch:** [`design/product-reset-v1`](https://github.com/locutus5382/Heimdall/tree/design/product-reset-v1)  
+**Application ID:** `com.locutus5382.heimdall`  
+**Current source version:** `0.9.2-product-reset-ready-hud-alpha` (versionCode 19)  
+**Status as of 3 December 2026:** development alpha, **not** RC1 or an
+Odin 2 Portal hardware-verified release.
 
-## Current development state — 1 December 2026
+The default `main` branch is still a README-only bootstrap; **do not** build
+or install it as if it were the active application.
 
-**Source version:** `0.9.2-product-reset-ready-hud-alpha` (versionCode 19)
-in `app/build.gradle.kts`. **Active integration branch:**
-[`design/product-reset-v1`](https://github.com/locutus5382/Heimdall/tree/design/product-reset-v1).
-This is a **development alpha, not RC1 or an Odin-validated release**.
+## Product
 
-The clean-slate Bifrost V2 shell is active in `MainActivity`. It replaces the
-previously rejected navigation and Canvas HUD presentation without replacing
-the recorder, DUKO engine or saved recording database. The old v0.8.0 and
-v0.8.7 baselines and their historical test notes are preserved separately.
+- **LIVE:** start/stop-and-save one foreground recording; real-time evidence and
+  HUD launch. Recording, notification and Quick Settings share one recorder.
+  The native **ADD HUD QUICK TILE** action helps install the independent HUD
+  control in Android Quick Settings.
+- **HUD:** one configurable, WindowManager-hosted Compose overlay with up to
+  eight measurements, adjustable font/opacity/width, independent position
+  pinning and icon-only touch lock. Its separate unlock control remains
+  reachable in touch-through mode. The HUD is not another data collector.
+- **ANALYZE:** DUKO results-first presentation, evidence coverage, medians,
+  P95, extrema and timestamps; connected source-qualified CPU/GPU charts,
+  synchronized inspection cursor, range controls, 1×–8× chart zoom/pan,
+  CPU core/policy behavior, residency, thermal trends, PSI and event timeline.
+- **RUNS & COMPARE:** SQLite-backed sessions, original evidence export,
+  optional elapsed-time 2–6-run CPU/GPU overlays, qualified A/B and multi-run
+  comparisons and offline DUKO comparison reports.
+- **TOOLS:** read-only diagnostics (including prior Android process exits
+  and app memory evidence), user-declared test conditions, optional
+  ClusterTune read-only status and HUD Studio.
 
-### User-facing architecture
+Unknown, missing or denied measurements remain **—**, never invented zero.
+Correlation does not prove a specific throttling cause. Thermal trends are not
+the same as official Android thermal headroom.
 
-- **LIVE:** start/stop-and-save controls, live status and available CPU/GPU,
-  power, thermal and memory evidence. A Quick Settings tile and notification
-  control the **same recorder**.
-- **ANALYZE:** saved-session DUKO evidence, interactive traces with actual
-  min/max observation timestamps and arithmetic-mean guide lines, one-minute
-  windows, CPU core/policy behavior, residency, thermal and PSI traces,
-  frequency-cap evidence and an event timeline. Missing readings remain
-  **unknown (—)**; gaps are not joined across missing samples.
-- **RUNS:** recorded sessions and direct selection for analysis.
-- **COMPARE:** evidence-gated multi-run DUKO comparisons and offline
-  comparison exports. Correlations never claim to prove an FPS drop or a
-  specific throttling cause.
-- **TOOLS:** diagnostics, local test-condition declarations, optional
-  read-only ClusterTune status query, and **HUD Studio**.
-- **HUD:** one WindowManager-hosted Compose overlay with PILL, RIBBON and CARD
-  layouts, selected metric slots, width and opacity presets, recording
-  controls, drag-to-edge positioning, independent position pinning and
-  touch-through mode with a **48dp unlock chip**. It is an observer of
-  recorder state, not another collector; Studio preview is marked DEMO.
-- **Recording/data:** durable STOP/recovery semantics, bounded telemetry
-  capture, SQLite **schema v8**, DUKO analyses, user-declared fan/performance
-  profile/driver tags and local exports. Existing saved sessions must never be
-  deleted to troubleshoot a development install.
+**Unreleased work:** minimized edge dock and crash/idle HUD recovery are in
+separate development PRs pending exact-head validation; they are not yet
+assumed to be available in the integration APK.
 
-Heimdall uses the independent package `com.locutus5382.heimdall`, not the old
-CoreMetrics application ID. Installing it does **not** automatically grant
-access to another app package's private data.
+## Build and verification
 
-### Validation — what is and is not established
-
-- GitHub Actions checks the pure Kotlin engine, Android debug and
-  R8-optimized QA builds, release-equivalent variants, merged manifest
-  permissions, APK SHA-256 integrity, and API 35 Android emulator tests.
-- A passing CI run **does not** validate a real Odin 2 Portal GPU/CPU sensor
-  path, WindowManager behavior, touchscreen ergonomics, thermal warning
-  thresholds, background recording or physical battery/CPU overhead.
-- The active development branch is the authoritative integration target;
-  feature PRs and their build results are not an approved installable release
-  until validated together at the *exact integration commit*.
-- A physical **Odin 2 Portal** acceptance run remains required for gameplay
-  HUD attach/movement/unlock, Quick Settings START/STOP, recording persistence,
-  A/B integrity, renderer readability and long-run overhead.
-- The source-provenance review is **open** for the Compose HUD host's
-  structural similarities to a GPLv2-licensed upstream reference. See
-  [SOURCE_PROVENANCE](docs/SOURCE_PROVENANCE.md). A successful build, a private
-  install or a CI test does **not** constitute release-license clearance.
-- No automatic resume-after-process-death claim is made. Interrupted sessions
-  are flagged for recovery/review rather than inventing measurements.
-
-### Build and test
-
-Requires **JDK 17, Android SDK 36, Gradle 8.11.1**.
+Requires JDK 17, Android SDK 36 and Gradle 8.11.1.
 
 ```bash
 gradle :engine:test :app:assembleDebug :app:assembleLeanDebug --no-daemon
 # With an API 35 emulator available:
 gradle :app:connectedDebugAndroidTest --no-daemon
-# The CI workflow additionally tests its optimized leanDebug and release QA.
 ```
 
-[GitHub Actions — Heimdall recorder quality gates](https://github.com/locutus5382/Heimdall/actions/workflows/android.yml)
-uploads installable debug/optimized QA APKs with exact source SHA-256 manifests
-for qualifying successful runs. **For Odin testing use a successful PUSH run
-on the integrated branch, not a pull-request run**: GitHub's pull_request
-GITHUB_SHA can describe a synthetic merge commit rather than the PR's head.
-Verify the APK manifest `source_commit` equals the exact integrated branch
-commit, the SHA-256 bytes, and the 12-character Tools BUILD ID before
-installing. The CI's debug signing key can change between
-workflow runs. If Android refuses an update because of a certificate mismatch,
-**do not uninstall or clear app data** just to force the upgrade: doing so can
-erase local sessions. Keep release builds and temporary QA-signed APKs distinct.
+The **single** active workflow is
+[Android quality gates](.github/workflows/android.yml). It builds/test-checks
+the integrated development branch on push and validates changes submitted
+by pull request to that branch. Older stacked branches and README-only main
+are deliberately excluded from automatic Android builds.
 
-### Reference documentation
+The workflow checks engine tests, Android debug/R8 builds, APK permissions,
+ABI/size evidence, signed QA variants, exact-source APK SHA-256 manifests
+and API 35 emulator recorder/SQLite acceptance.
 
-- [Bifrost V2 product and architecture decisions](docs/BIFROST_V2_CLEAN_SLATE_ARCHITECTURE.md)
+For a physical test, use only a **fully green push-event** workflow run
+matching the exact integrated source commit, not a synthetic pull-request
+merge artifact. The optimized installable QA artifact is
+`HEIMDALL-v0.9.2-product-reset-alpha-lean-debug`; verify its
+`heimdall-apk-sha256.txt` before installation.
+
+GitHub Actions uses temporary debug signing. If an upgrade fails due to
+signature mismatch, **do not uninstall or clear app data** just to force
+installation; doing so could erase saved sessions. Back up important exports.
+An emulator CI pass is **not** proof of stable Eden/Odin overlay behavior.
+
+## Current documentation
+
+- [Odin 2 Portal hardware acceptance](docs/BIFROST_V2_ODIN_ACCEPTANCE.md)
+- [Source provenance and open license review](docs/SOURCE_PROVENANCE.md)
+- [System architecture](docs/ARCHITECTURE.md)
+- [Bifrost V2 architecture](docs/BIFROST_V2_CLEAN_SLATE_ARCHITECTURE.md)
+- [Master product blueprint](docs/BIFROST_V2_MASTER_PRODUCT_BLUEPRINT.md)
+- [Design language](docs/BIFROST_V2_VISUAL_LANGUAGE.md)
+- [Delivery roadmap / original design history](docs/BIFROST_V2_DELIVERY_ROADMAP.md)
+- [DUKO foundations](docs/DUKO_FOUNDATION.md)
 - [DUKO M1.8 analysis specification](docs/M1_8_DUKO_BCD.md)
-- [Source provenance / open licensing gate](docs/SOURCE_PROVENANCE.md)
-- [Bifrost V2 Odin 2 Portal hardware acceptance](docs/BIFROST_V2_ODIN_ACCEPTANCE.md)
-- [Historical Odin 27-case acceptance matrix](docs/PHASE1_V086_ODIN_PRETEST.md)
-- [Heimdall system architecture](docs/ARCHITECTURE.md)
+- [DUKO insights, range analysis, multi-run and overhead notes](docs/M2_2_K_OVERHEAD_AND_RC_GATES.md)
+- [Historical Phase 1 Odin safety/acceptance checklist](docs/PHASE1_V086_ODIN_PRETEST.md)
 
-Copyright © 2026 Aleksandar Dukovski. All rights reserved, subject to the
-separate upstream licensing review and any applicable third-party obligations.
+Prior v0.2–v0.8 milestone-specific notes were pruned from the **active
+source tree**. They remain recoverable in the repository's Git commit history
+at or before `a0a38d53120b90d2ccf1d656c5f9c0c69c5320ed`; no telemetry, engine, database, test or export source
+files were removed by the documentation cleanup.
+
+**Open release gates:** physical Odin/Eden recording and HUD input tests,
+stable in-place update signing, and the Compose HUD source-provenance review.
+Private use alone does not resolve source license obligations.
+
+Copyright © 2026 Aleksandar Dukovski. All rights reserved, subject to
+upstream licensing obligations and the source review above.
