@@ -6,19 +6,31 @@ import android.os.Build
 import android.provider.Settings
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import com.locutus5382.heimdall.engine.HudWindowTruth
 import com.locutus5382.heimdall.recording.HeimdallRecorderService
 import com.locutus5382.heimdall.recording.HudProfileStore
+import com.locutus5382.heimdall.recording.HudWindowStatusHub
 
 /** HUD is a visual observer. Arming it never starts a recording or sampler. */
-internal enum class HudTileDecision { ARM, DISARM, OPEN_APP }
+internal enum class HudTileDecision { ARM, DISARM, RESTORE, OPEN_APP }
 
+/**
+ * Saved preference alone cannot prove an overlay survived a process restart.
+ * A newly created TileService has no overlay observer in this process yet:
+ * an armed preference plus no process-local window request means RESTORE.
+ * The APP_FOREGROUND state is an intentional hidden overlay, not a crash.
+ */
 internal fun hudTileDecision(
     armed: Boolean,
     overlayPermission: Boolean,
+    window: HudWindowTruth? = null,
 ): HudTileDecision = when {
-    armed -> HudTileDecision.DISARM
+    armed && !overlayPermission -> HudTileDecision.DISARM
     !overlayPermission -> HudTileDecision.OPEN_APP
-    else -> HudTileDecision.ARM
+    !armed -> HudTileDecision.ARM
+    window != null && (!window.requested ||
+        window.reason == "NOT_ATTACHED") -> HudTileDecision.RESTORE
+    else -> HudTileDecision.DISARM
 }
 
 /**
@@ -45,15 +57,18 @@ class HeimdallHudTileService : TileService() {
         dispatching = true
         try {
             val permission = Settings.canDrawOverlays(this)
-            when (hudTileDecision(store.enabled(), permission)) {
+            val decision = hudTileDecision(store.enabled(), permission,
+                HudWindowStatusHub.state.value)
+            when (decision) {
                 HudTileDecision.OPEN_APP -> {
                     openDashboard()
                     return
                 }
-                HudTileDecision.ARM, HudTileDecision.DISARM -> {
-                    val enable = !store.enabled()
+                HudTileDecision.ARM, HudTileDecision.DISARM,
+                HudTileDecision.RESTORE -> {
+                    val enable = decision != HudTileDecision.DISARM
                     val prior = store.enabled()
-                    store.setEnabled(enable)
+                    if (decision != HudTileDecision.RESTORE) store.setEnabled(enable)
                     val intent = Intent(this, HeimdallRecorderService::class.java)
                         .setAction(if (enable) HeimdallRecorderService.ARM_HUD
                             else HeimdallRecorderService.DISARM_HUD)
@@ -62,15 +77,15 @@ class HeimdallHudTileService : TileService() {
                         else startService(intent)
                     } catch (_: Exception) {
                         if (enable) {
-                            // ARM needs foreground ownership. Do not announce
-                            // ON if Android refused to start the service.
-                            store.setEnabled(prior)
+                            // Rejected ARM rolls back new preference changes.
+                            // RESTORE leaves the original request intact and
+                            // a future tile tap can retry recovery.
+                            if (decision == HudTileDecision.ARM)
+                                store.setEnabled(prior)
                             openDashboard()
                         }
-                        // DISARM is an authoritative local preference. A
-                        // rejected background start must not restore an armed
-                        // HUD or trap the user after permission revocation.
-                        // A running overlay observes this preference itself.
+                        // DISARM remains authoritative even if Android refuses
+                        // to deliver a background Service command.
                     }
                 }
             }
@@ -83,13 +98,18 @@ class HeimdallHudTileService : TileService() {
     private fun refresh() {
         val tile = qsTile ?: return
         val granted = Settings.canDrawOverlays(this)
-        val armed = store.enabled() && granted
+        val preference = store.enabled()
+        val decision = hudTileDecision(preference, granted,
+            HudWindowStatusHub.state.value)
+        val armed = preference && granted &&
+            decision != HudTileDecision.RESTORE
         tile.label = "Heimdall HUD"
         tile.state = if (armed) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         if (Build.VERSION.SDK_INT >= 29) {
             tile.subtitle = when {
-                !granted && store.enabled() -> "Permission revoked · tap to disarm"
+                !granted && preference -> "Permission revoked · tap to disarm"
                 !granted -> "Grant overlay in Heimdall"
+                decision == HudTileDecision.RESTORE -> "HUD missing · tap to restore"
                 armed -> "HUD armed · tap to hide"
                 else -> "Tap to show over game"
             }
