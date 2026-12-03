@@ -147,13 +147,17 @@ internal fun V2CompareScreen(
                                 Text(item.quality.toString(),
                                     color = V2Palette.subtle, fontSize = 9.sp)
                             }
-                            Text(formatV2Number(item.aMean),
+                            Text(formatV2Number(item.aMean) +
+                                item.metric.unit.symbol,
                                 Modifier.weight(1f),
                                 color = V2Palette.text, fontSize = 12.sp)
-                            Text(formatV2Number(item.bMean),
+                            Text(formatV2Number(item.bMean) +
+                                item.metric.unit.symbol,
                                 Modifier.weight(1f),
                                 color = V2Palette.text, fontSize = 12.sp)
-                            Text(formatV2Number(item.delta),
+                            Text(if (item.delta == null) "—"
+                                else formatV2Number(item.delta) +
+                                    item.metric.unit.symbol,
                                 Modifier.weight(.9f),
                                 color = if (item.delta == null)
                                     V2Palette.muted else V2Palette.amber,
@@ -161,7 +165,7 @@ internal fun V2CompareScreen(
                         }
                     }
                     Text("— = insufficient or noncomparable recorded evidence. " +
-                        "Units and validation remain in the DUKO report.",
+                        "Units are shown next to each qualified value.",
                         color = V2Palette.subtle, fontSize = 10.sp)
                 }
                 V2Surface {
@@ -252,7 +256,9 @@ internal fun V2CompareScreen(
                                 Text(item.direction.toString(),
                                     color = V2Palette.subtle, fontSize = 10.sp)
                             }
-                            Text("Median Δ " + formatV2Number(item.medianDelta),
+                            Text("Median Δ " + formatV2Number(item.medianDelta) +
+                                (if (item.medianDelta == null) ""
+                                else item.metric.unit.symbol),
                                 Modifier.weight(1.2f),
                                 color = V2Palette.amber, fontSize = 11.sp)
                             Text(item.comparableCount.toString() + " qualified",
