@@ -273,8 +273,36 @@ internal fun V2RecordedTrace(
                 Text("+" + formatV2Time(viewport.endMs - shownWindow.startMs),
                     color = V2Palette.subtle, fontSize = 10.sp)
             }
-            // Slider is aligned with the actual graph bounds and drives the
-            // same cursor as direct chart tapping.
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                listOf(1, 2, 4, 8).forEach { factor ->
+                    OutlinedButton(onClick = {
+                        zoom = factor
+                        zoomStart = traceStartAroundCursor(cursorFraction, factor)
+                    }) {
+                        Text(if (zoom == factor) "● " + factor + "×"
+                            else factor.toString() + "×", fontSize = 11.sp)
+                    }
+                }
+                if (zoom > 1) {
+                    OutlinedButton(onClick = {
+                        zoomStart = (zoomStart - .5f / zoom)
+                            .coerceIn(0f, 1f - 1f / zoom)
+                        val panned = traceViewport(shownWindow, zoom, zoomStart)
+                        moveCursor(windowFractionForTime(shownWindow,
+                            panned.startMs + panned.durationMs / 2L))
+                    }) { Text("◀ PAN", fontSize = 10.sp) }
+                    OutlinedButton(onClick = {
+                        zoomStart = (zoomStart + .5f / zoom)
+                            .coerceIn(0f, 1f - 1f / zoom)
+                        val panned = traceViewport(shownWindow, zoom, zoomStart)
+                        moveCursor(windowFractionForTime(shownWindow,
+                            panned.startMs + panned.durationMs / 2L))
+                    }) { Text("PAN ▶", fontSize = 10.sp) }
+                }
+            }
+            // Slider is aligned with the visible time window, not the full
+            // recording; it still updates the shared global inspector.
             Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Spacer(Modifier.width(55.dp))
                 Slider(value = tracePositionAtTime(viewport, cursorTime),
