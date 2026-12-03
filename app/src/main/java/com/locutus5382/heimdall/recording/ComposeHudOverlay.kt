@@ -468,6 +468,60 @@ internal class ComposeHudOverlay(context: Context) :
         }
     }
 
+    private fun minimize() {
+        if (store.minimized()) return
+        store.setMinimized(true)
+        RecorderForensics.note("HUD_MINIMIZED")
+        // WRAP_CONTENT changes after Compose commits the new small layout;
+        // the layout-change callback re-snaps with the final measured width.
+        host?.view?.post { snapDockToSide() }
+    }
+
+    private fun restore() {
+        if (!store.minimized()) return
+        store.setMinimized(false)
+        RecorderForensics.note("HUD_EXPANDED")
+        // Main view remains the same WindowManager window; its layout-change
+        // callback re-clamps the restored full-size panel.
+    }
+
+    private fun settle() {
+        if (store.minimized()) snapDockToSide() else snap()
+    }
+
+    /** Minimized HUD remains inside the game and snaps to a side edge.
+     * Coordinates are bounded to the *measured* compact overlay dimensions.
+     * Preferences are only updated when the position actually changed.
+     */
+    private fun snapDockToSide() {
+        val h = host ?: return
+        val p = params ?: return
+        if (!store.minimized() || detachmentPending || updatingWindow) return
+        val (screenWidth, screenHeight) = bounds()
+        val viewWidth = h.view.width.takeIf { it > 0 } ?: dp(158)
+        val viewHeight = h.view.height.takeIf { it > 0 } ?: dp(48)
+        val clamped = HudWindowPlacement.clamp(
+            p.x, p.y, screenWidth, screenHeight, viewWidth, viewHeight
+        )
+        val margin = dp(6)
+        val side = if (clamped.x + viewWidth / 2 <= screenWidth / 2) {
+            margin
+        } else {
+            (screenWidth - viewWidth - margin).coerceAtLeast(0)
+        }
+        val desired = HudPixelPoint(side, clamped.y)
+        if (appliedPosition != desired) {
+            p.x = desired.x
+            p.y = desired.y
+            if (!safeUpdate(h.view, p)) return
+        }
+        val xDp = toDp(desired.x)
+        val yDp = toDp(desired.y)
+        if (store.x() != xDp || store.y() != yDp) {
+            store.savePosition(xDp, yDp)
+        }
+    }
+
     private fun snap() {
         val p = params ?: return
         val h = host ?: return
