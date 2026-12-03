@@ -225,7 +225,14 @@ internal fun V2AnalyticsScreen(
                             }
                         } else {
                             V2EventExplorer(
-                                report, requireNotNull(state.detail?.duko?.window)
+                                report, requireNotNull(state.detail?.duko?.window),
+                                onInspectAt = { timestamp ->
+                                    // The event and the chart refer to the
+                                    // same analyzed monotonic time window.
+                                    timeFraction = windowFractionForTime(
+                                        report.window, timestamp)
+                                    section = V2AnalysisSection.RESULTS.name
+                                }
                             ) { model.selectAnalysisWindow(selectedId, it) }
                         }
                     }
