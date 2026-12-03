@@ -243,6 +243,30 @@ internal fun V2CompareScreen(
                         color = V2Palette.text)
                 }
                 V2Surface {
+                    Text("TIME-ALIGNED CPU / GPU EVIDENCE",
+                        color = V2Palette.cyan, fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp)
+                    Text("Optional, on-demand source reading for each selected " +
+                        "session. Lines are aligned by elapsed time, not by " +
+                        "matching frames or synchronized game scenes.",
+                        color = V2Palette.muted, fontSize = 11.sp)
+                    OutlinedButton(
+                        enabled = many.traceOverlays == null &&
+                            !many.tracesBusy && !many.busy && !many.writing,
+                        onClick = multi::loadTraces
+                    ) {
+                        Text(if (many.tracesBusy) "READING TRACES…"
+                            else if (many.traceOverlays != null) "TRACES LOADED"
+                            else "SHOW TIMELINE OVERLAY", fontSize = 11.sp)
+                    }
+                    many.tracesIssue?.let {
+                        Text(it, color = V2Palette.coral, fontSize = 11.sp)
+                    }
+                }
+                many.traceOverlays?.takeIf { it.size >= 2 }?.let { overlays ->
+                    V2MultiRunOverlay(overlays, analyzed.baseline.sessionId)
+                }
+                V2Surface {
                     Text("BASELINE-ALIGNED RESULTS  /  MEASURED PAIRS",
                         color = V2Palette.cyan, fontWeight = FontWeight.Bold)
                     Text("Different test scenes or device settings may invalidate " +
