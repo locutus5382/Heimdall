@@ -222,6 +222,42 @@ internal class DukoMultiRunViewModel(private val repo: MultiRunDataSource) : Vie
         }
     }
 
+    /**
+     * A separate explicit tap triggers up to six bounded DUKO trace reads.
+     * The normal comparison and report export do not incur these extra scans.
+     */
+    fun loadTraces() {
+        val state = mutable.value
+        val windows = state.selectedWindows ?: return
+        if (state.analyzed == null || state.busy || state.tracesBusy ||
+            state.pending != null || state.writing || state.traceOverlays != null) return
+        val ticket = generation
+        traceJob?.cancel()
+        mutable.update { it.copy(tracesBusy = true, tracesIssue = null) }
+        traceJob = viewModelScope.launch {
+            try {
+                val data = repo.traces(windows)
+                if (generation == ticket) {
+                    if (data.map { it.sessionId } == windows.map { it.first }) {
+                        mutable.update { it.copy(traceOverlays = data, tracesIssue = null) }
+                    } else {
+                        mutable.update { it.copy(traceOverlays = null,
+                            tracesIssue = "One or more selected traces are unavailable.") }
+                    }
+                }
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (error: Exception) {
+                if (generation == ticket) mutable.update { it.copy(
+                    tracesIssue = "Recorded traces unavailable: " +
+                        error.javaClass.simpleName) }
+            } finally {
+                if (generation == ticket) mutable.update {
+                    it.copy(tracesBusy = false)
+                }
+            }
+        }
+    }
+
     fun prepareVisual(format: DukoVisualRenderer.Format): String? {
         val state = mutable.value
         if (state.busy || state.writing || state.pending != null) return null
