@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.locutus5382.heimdall.engine.duko.TimedSignalSummary
@@ -58,6 +59,7 @@ internal fun V2RecordedTrace(
     title: String,
     traces: List<V2Trace>,
     fixedRange: ClosedFloatingPointRange<Double>? = null,
+    chartHeight: Dp = 180.dp,
 ) {
     V2Surface {
         Text(title, color = V2Palette.cyan, fontWeight = FontWeight.Bold,
@@ -142,7 +144,7 @@ internal fun V2RecordedTrace(
 
             Row(Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.width(55.dp).height(180.dp),
+                Column(Modifier.width(55.dp).height(chartHeight),
                     verticalArrangement = Arrangement.SpaceBetween) {
                     Text(formatV2Number(high), color = V2Palette.muted,
                         fontSize = 10.sp)
@@ -151,7 +153,7 @@ internal fun V2RecordedTrace(
                     Text(formatV2Number(low), color = V2Palette.muted,
                         fontSize = 10.sp)
                 }
-                Canvas(Modifier.weight(1f).height(180.dp)
+                Canvas(Modifier.weight(1f).height(chartHeight)
                     .background(V2Palette.background, RoundedCornerShape(8.dp))
                     .pointerInput(shownWindow.startMs, shownWindow.endMs) {
                         detectTapGestures { location ->
