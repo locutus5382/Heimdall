@@ -61,6 +61,15 @@ class HudProfileStore(context: Context) {
         prefs.edit().putBoolean("hud_enabled", enabled).apply()
     }
 
+    /** Presentation only. Never starts, stops or alters the recorder. */
+    fun minimized(): Boolean = prefs.getBoolean("hud_minimized_v1", false)
+
+    fun setMinimized(value: Boolean) {
+        if (minimized() != value) {
+            prefs.edit().putBoolean("hud_minimized_v1", value).apply()
+        }
+    }
+
     /**
      * v0.3 stored positions in raw pixels. v0.4 stores them in dp so a
      * migration does not fling the HUD off-screen on high-density panels.

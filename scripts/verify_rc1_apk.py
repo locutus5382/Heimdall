@@ -7,13 +7,14 @@ import argparse
 import hashlib
 import re
 from pathlib import Path
+from typing import Optional
 
 SHA = re.compile(r"[0-9a-f]{64}\Z")
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 EXPECTED_KEYS = {"source_commit", "apk_filename", "apk_sha256"}
 
 
-def verify(apk: Path, manifest: Path, expected_commit: str | None = None) -> str:
+def verify(apk: Path, manifest: Path, expected_commit: Optional[str] = None) -> str:
     if not apk.is_file() or not manifest.is_file():
         raise ValueError("APK or checksum record does not exist")
     entries = {}
@@ -34,7 +35,11 @@ def verify(apk: Path, manifest: Path, expected_commit: str | None = None) -> str
         raise ValueError("APK filename does not match checksum record")
     if expected_commit is not None and entries["source_commit"] != expected_commit:
         raise ValueError("Source commit does not match requested build")
-    digest = hashlib.file_digest(apk.open("rb"), "sha256").hexdigest()
+    checksum = hashlib.sha256()
+    with apk.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            checksum.update(chunk)
+    digest = checksum.hexdigest()
     if digest != entries["apk_sha256"]:
         raise ValueError("APK SHA-256 mismatch: do not install")
     return digest
