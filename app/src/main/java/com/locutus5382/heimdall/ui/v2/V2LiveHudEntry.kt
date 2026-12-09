@@ -17,6 +17,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +33,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.locutus5382.heimdall.R
 import com.locutus5382.heimdall.recording.HeimdallRecorderService
 import com.locutus5382.heimdall.recording.HudProfileStore
+import com.locutus5382.heimdall.recording.HudWindowStatusHub
+import com.locutus5382.heimdall.ui.HudTileDecision
+import com.locutus5382.heimdall.ui.hudTileDecision
 import com.locutus5382.heimdall.ui.HeimdallHudTileService
 
 /**
@@ -90,6 +94,9 @@ internal fun V2LiveHudEntry(onSettings: () -> Unit) {
     var permission by remember(context) {
         mutableStateOf(Settings.canDrawOverlays(context))
     }
+    val observedWindow by HudWindowStatusHub.state.collectAsState()
+    val missingHud = hudTileDecision(armed, permission, observedWindow) ==
+        HudTileDecision.RESTORE
     var issue by remember { mutableStateOf<String?>(null) }
     DisposableEffect(store, owner) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -117,6 +124,7 @@ internal fun V2LiveHudEntry(onSettings: () -> Unit) {
             fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
         Text(when {
             !permission -> "Overlay permission is off. Recording still works without the HUD."
+            missingHud -> "HUD armed but not attached. Tap RESTORE HUD to reconnect it."
             armed -> "Armed · HUD appears over Eden, not over Heimdall."
             else -> "Arm the HUD here, then open Eden and start recording from Quick Settings."
         },
@@ -128,13 +136,18 @@ internal fun V2LiveHudEntry(onSettings: () -> Unit) {
                 // Disarm must remain reachable even after Android revokes
                 // overlay permission; only new ARM requires permission.
                 if (mayToggleHud(store.enabled(), permission)) {
-                    issue = setHudArmed(context, store, !store.enabled())
+                    val restore = hudTileDecision(store.enabled(), permission,
+                        HudWindowStatusHub.state.value) == HudTileDecision.RESTORE
+                    issue = setHudArmed(context, store,
+                        requested = if (restore) true else !store.enabled())
                     armed = store.enabled()
                 } else {
                     issue = "Overlay permission is required for HUD display."
                 }
             }, modifier = Modifier.weight(1f)) {
-                Text(if (armed) "HIDE HUD" else "LAUNCH HUD", fontSize = 12.sp)
+                Text(if (missingHud) "RESTORE HUD"
+                    else if (armed) "HIDE HUD" else "LAUNCH HUD",
+                    fontSize = 12.sp)
             }
             OutlinedButton(onClick = onSettings, modifier = Modifier.weight(1f)) {
                 Text("HUD SETTINGS", fontSize = 12.sp)
