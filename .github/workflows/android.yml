@@ -37,6 +37,10 @@ jobs:
           gradle-version: '8.11.1'
       - name: Install Android SDK 36
         run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Validate local Mac QA build helper syntax
+        run: |
+          bash -n scripts/build_odin_qa.sh
+          python3 -m py_compile scripts/verify_rc1_apk.py
       - name: Build and run all pure engine tests
         run: gradle :engine:test :app:assembleDebug :app:assembleLeanDebug :app:assembleRelease :app:bundleRelease :app:assembleReleaseQa --no-daemon --stacktrace
       - name: Verify R8 QA APK preserves test-linked Kotlin/coroutines ABI

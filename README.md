@@ -44,7 +44,7 @@ candidate. They still require physical Odin/Eden acceptance testing.
 
 ## Build and verification
 
-Requires JDK 17, Android SDK 36 and Gradle 8.11.1.
+Requires JDK 17, Android SDK 36, Python 3.9+ and Gradle 8.11.1.
 
 ```bash
 gradle :engine:test :app:assembleDebug :app:assembleLeanDebug --no-daemon
