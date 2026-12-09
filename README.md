@@ -6,8 +6,8 @@ does **not** estimate FPS, modify device frequencies, require root or upload dat
 
 **Development branch:** [`design/product-reset-v1`](https://github.com/locutus5382/Heimdall/tree/design/product-reset-v1)  
 **Application ID:** `com.locutus5382.heimdall`  
-**Current source version:** `0.9.2-product-reset-ready-hud-alpha` (versionCode 19)  
-**Status as of 3 December 2026:** development alpha, **not** RC1 or an
+**Current source version:** `0.9.3-odin-hud-qa` (versionCode 20)  
+**Status as of 9 December 2026:** Odin QA candidate, **not** a public release or an
 Odin 2 Portal hardware-verified release.
 
 The default `main` branch is still a README-only bootstrap; **do not** build
@@ -38,9 +38,9 @@ Unknown, missing or denied measurements remain **—**, never invented zero.
 Correlation does not prove a specific throttling cause. Thermal trends are not
 the same as official Android thermal headroom.
 
-**Unreleased work:** minimized edge dock and crash/idle HUD recovery are in
-separate development PRs pending exact-head validation; they are not yet
-assumed to be available in the integration APK.
+**Odin QA additions:** the minimized edge dock, one-tap recovery after process
+loss, and recorder-safe idle HUD service cleanup are included in this QA
+candidate. They still require physical Odin/Eden acceptance testing.
 
 ## Build and verification
 
@@ -65,13 +65,39 @@ and API 35 emulator recorder/SQLite acceptance.
 For a physical test, use only a **fully green push-event** workflow run
 matching the exact integrated source commit, not a synthetic pull-request
 merge artifact. The optimized installable QA artifact is
-`HEIMDALL-v0.9.2-product-reset-alpha-lean-debug`; verify its
+`HEIMDALL-v0.9.3-odin-hud-qa-lean-debug`; verify its
 `heimdall-apk-sha256.txt` before installation.
 
 GitHub Actions uses temporary debug signing. If an upgrade fails due to
 signature mismatch, **do not uninstall or clear app data** just to force
 installation; doing so could erase saved sessions. Back up important exports.
 An emulator CI pass is **not** proof of stable Eden/Odin overlay behavior.
+
+## Repeated Odin QA installation from a Mac
+
+For repeated test builds **without losing SQLite recordings**, prefer building
+locally using one persistent debug certificate over downloading separately
+signed CI APKs. Install Java 17, Android SDK 36 and a compatible Gradle 8.11.1
+installation. In a clean checkout of this development branch run:
+
+```bash
+bash scripts/build_odin_qa.sh
+# Optional: install to one connected Android device without removing app data
+bash scripts/build_odin_qa.sh --install
+```
+
+The script verifies the Git worktree is clean, sets the actual source SHA in
+the APK Build ID, runs engine tests and the minified `leanDebug` build,
+writes and verifies a SHA-256 manifest, and **never uninstalls** the app.
+Android's default local debug keystore remains in `~/.android/debug.keystore`
+between builds. Do not delete it if you want to update the same package and
+retain saved sessions. The first install must also be signed with that key.
+If Android rejects an update due to a signing mismatch, use your existing
+app's in-app export/backup path instead of deleting its data.
+
+CI artifacts are useful for first installs and source checks, but they are
+signed independently in ephemeral GitHub runners. Use their exact-source
+checksum manifest and match the build SHA printed in Heimdall Tools.
 
 ## Current documentation
 
