@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.IBinder
 import android.provider.Settings
 import com.locutus5382.heimdall.R
@@ -46,6 +47,29 @@ class HeimdallRecorderService : Service() {
     private lateinit var engine: NativeRecorderEngine
     private var composeHud: ComposeHudOverlay? = null
     private val hudPreferences by lazy { HudProfileStore(applicationContext) }
+    private var hudDisarmListenerRegistered = false
+
+    /**
+     * Android may reject a background DISARM_HUD service command. LIVE and
+     * the QS tile persist the authoritative local preference independently,
+     * so retire a now-idle HUD-only Service even without a delivered command.
+     * The recorder's command accounting and terminal-state check ensure that
+     * an active recording is never stopped by this preference callback.
+     */
+    private val hudDisarmListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "hud_enabled" && !hudPreferences.enabled()) {
+                scope.launch {
+                    if (!::engine.isInitialized || hudPreferences.enabled()) return@launch
+                    try {
+                        stopIfNoCommandsAndTerminal()
+                    } catch (failure: RuntimeException) {
+                        RecorderForensics.note("HUD_PREF_CLEANUP_FAILED_" +
+                            failure.javaClass.simpleName)
+                    }
+                }
+            }
+        }
 
     private fun hudArmed(): Boolean =
         composeHud != null && hudPreferences.enabled() &&
@@ -118,6 +142,10 @@ class HeimdallRecorderService : Service() {
         // No WindowManager work on cold recorder START unless HUD was
         // already enabled; explicit ARM_HUD can request it independently.
         if (hudPreferences.enabled()) ensureHud()
+        // Listen to local-only DISARM even when Android rejects a Service
+        // dispatch; no additional polling, receiver or sampler is created.
+        hudPreferences.prefs.registerOnSharedPreferenceChangeListener(hudDisarmListener)
+        hudDisarmListenerRegistered = true
         scope.launch {
             AppVisibilityHub.visible.collect { visible ->
                 runCatching { composeHud?.render(engine.status.value, visible) }
@@ -459,6 +487,10 @@ class HeimdallRecorderService : Service() {
         // Preserve the original startup error rather than masking it here.
         val state = if (::engine.isInitialized) engine.status.value
             else RecorderStatus.Idle
+        if (hudDisarmListenerRegistered) {
+            hudPreferences.prefs.unregisterOnSharedPreferenceChangeListener(hudDisarmListener)
+            hudDisarmListenerRegistered = false
+        }
         composeHud?.let { hud -> runCatching { hud.close() } }
         scope.cancel()
         engineScope.cancel()

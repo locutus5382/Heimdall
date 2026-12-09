@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.locutus5382.heimdall.engine.RecorderStatus
 import com.locutus5382.heimdall.recording.HeimdallRecorderService
+import com.locutus5382.heimdall.recording.HudProfileStore
 import com.locutus5382.heimdall.recording.RecorderStatusHub
 import com.locutus5382.heimdall.recording.SessionArchive
 import kotlinx.coroutines.runBlocking
@@ -81,6 +82,20 @@ class RecordingRoundTripTest {
             (RecorderStatusHub.state.value as? RecorderStatus.Recording)
                 ?.takeIf { it.sessionId == originalId &&
                     it.persistedSamples > beforeHudToggle }
+        }
+
+        // A rejected background Service dispatch still leaves the local
+        // HUD preference DISARMED. The listener must not retire an active
+        // writer or allocate another session while preference updates arrive.
+        val beforePrefDisarm = (RecorderStatusHub.state.value as
+            RecorderStatus.Recording).persistedSamples
+        val hudStore = HudProfileStore(app)
+        hudStore.setEnabled(true)
+        hudStore.setEnabled(false)
+        await("recording survives local-only HUD disarm", 15_000L) {
+            (RecorderStatusHub.state.value as? RecorderStatus.Recording)
+                ?.takeIf { it.sessionId == originalId &&
+                    it.persistedSamples > beforePrefDisarm }
         }
 
         // Even a second command from another control must not open another writer.
