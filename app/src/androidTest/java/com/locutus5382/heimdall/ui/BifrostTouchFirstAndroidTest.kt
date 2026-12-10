@@ -71,7 +71,7 @@ class BifrostTouchFirstAndroidTest {
         compose.onNodeWithText("DEVICE SETTINGS").performScrollTo().performClick()
         compose.onNodeWithText("DEVICE PERFORMANCE MODE").performScrollTo().assertExists()
         compose.onNodeWithText("NOTES / SAVE").performScrollTo().performClick()
-        compose.onNodeWithText("Test notes / cold or warm run / settings")
+        compose.onNodeWithText("Test notes / resolution / FPS cap / frame generation")
             .performScrollTo().assertExists()
         compose.onNodeWithText("SAVE TEST CONDITIONS").performScrollTo().assertExists()
     }
