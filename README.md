@@ -13,6 +13,24 @@ Odin 2 Portal hardware-verified release.
 The default `main` branch is still a README-only bootstrap; **do not** build
 or install it as if it were the active application.
 
+## Open-source licensing (candidate; no public APK distribution yet)
+
+Heimdall-authored code is being released under the **GNU Affero General Public
+License version 3 (AGPL-3.0-only)**; see [LICENSE](LICENSE).
+Existing dependency licenses and third-party authors' rights remain intact.
+The HUD host has a new attachment-scoped implementation with lifecycle tests,
+but the entire HUD still needs provenance clearance.
+The new per-frame histogram analyzer adapts AGPL-licensed Xendroid+ code
+with pinned-source attribution and tests. **It does not read or claim game FPS.**
+
+**Release blocker:** the Compose HUD host is documented as potentially derived
+from GPLv2-only PULSE code. Compatibility and source ownership must be
+resolved or that implementation replaced and reviewed **before distributing
+a combined AGPL APK**. A public repository and successful CI do not clear
+this issue. Read [NOTICE.md](NOTICE.md),
+[licensing release gates](docs/OPEN_SOURCE_COMPLIANCE.md) and
+[source provenance](docs/SOURCE_PROVENANCE.md).
+
 ## Product
 
 - **LIVE:** start/stop-and-save one foreground recording; real-time evidence and
@@ -27,6 +45,9 @@ or install it as if it were the active application.
   P95, extrema and timestamps; connected source-qualified CPU/GPU charts,
   synchronized inspection cursor, range controls, 1×–8× chart zoom/pan,
   CPU core/policy behavior, residency, thermal trends, PSI and event timeline.
+- **EXTERNAL RUN REPORT:** Optional on-device import of user-selected Xendroid+
+  run-report ZIPs in Analyze; reports verified histogram-bin bounds only,
+  without joining recordings or claiming an authenticated FPS source.
 - **RUNS & COMPARE:** SQLite-backed sessions, original evidence export,
   optional elapsed-time 2–6-run CPU/GPU overlays, qualified A/B and multi-run
   comparisons and offline DUKO comparison reports.

@@ -4,10 +4,10 @@ on:
   # 'main' is currently a README-only bootstrap branch. The Android app's
   # authoritative source and release candidate APKs live on this branch.
   push:
-    branches: ['design/product-reset-v1']
-  # Feature branches are validated by their PR merge into the live app branch.
-  # Do not run every unmerged historical stacked draft PR or duplicate builds
-  # on each feature push.
+    branches: ['design/product-reset-v1', 'feature/agpl3-xendroid-perframe-foundation']
+  # PR checks validate the live app branch. The AGPL feature branch has an
+  # exact-head push gate above; do not duplicate its expensive emulator jobs
+  # for the same commit through a second pull_request trigger.
   pull_request:
     branches: ['design/product-reset-v1']
   workflow_dispatch:

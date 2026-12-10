@@ -72,5 +72,6 @@ OCR or a permanently running shell sampler in the HUD.
 - Verify 6–8 HUD metrics remain legible and do not obstruct game input.
 - Check peak-core values against the same captured per-core sample, never
   game-thread attribution.
-- Keep GPLv3 sources/graphics out of the Heimdall build; separately resolve
-  existing Compose HUD PULSE source provenance before any public release.
+- No VTools GPLv3 source or graphics are imported by this patch. The
+  proposed AGPL-3.0 project license does not itself settle source provenance:
+  resolve the potentially GPLv2-only PULSE-derived HUD host before distribution.
