@@ -176,6 +176,13 @@ internal fun V2ComposeHudStudio() {
             config = store.read()
             issue = null
         }) { Text("RESTORE DEFAULT METRICS", fontSize = 10.sp) }
+        Text("Busiest CPU core is optional and reads the same per-core " +
+            "sample already used by the recorder. It does not represent " +
+            "the Eden game thread or frame rate.",
+            color = V2Palette.subtle, fontSize = 10.sp)
+        Text("FPS is unavailable without an independently verified, " +
+            "game-specific frame source. Screen refresh rate is not FPS.",
+            color = V2Palette.subtle, fontSize = 10.sp)
         Text("METRIC ORDER / FIRST EIGHT SHOWN", color = V2Palette.cyan,
             fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
         config.selectedMetrics().forEachIndexed { index, metric ->
