@@ -4,12 +4,12 @@ on:
   # 'main' is currently a README-only bootstrap branch. The Android app's
   # authoritative source and release candidate APKs live on this branch.
   push:
-    branches: ['design/product-reset-v1']
+    branches: ['design/product-reset-v1', 'feature/agpl3-xendroid-perframe-foundation']
   # Feature branches are validated by their PR merge into the live app branch.
   # Do not run every unmerged historical stacked draft PR or duplicate builds
   # on each feature push.
   pull_request:
-    branches: ['design/product-reset-v1']
+    branches: ['design/product-reset-v1', 'feature/v096-runtime-aware']
   workflow_dispatch:
 
 concurrency:
