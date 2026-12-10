@@ -68,3 +68,11 @@ Quantiles use exact integer nearest-rank arithmetic; [249,250) and ≥250 ms
 are distinguishable. Small samples (<1,000 intervals) qualify the P99.9 estimate.
 The report remains transient, unauthenticated, not time-aligned, and independent
 of device recording. No new sensor sampling or database changes.
+
+## External A/B review
+
+A second explicitly selected Xendroid ZIP can be reviewed beside A without
+persisting either report or changing device sessions. Invalid replacements keep
+prior successful results. Percentile bounds and disjoint band shares are shown
+side by side, with sample-size and title/workload caveats; no winner or aligned
+timeline is claimed. Both reports use the same bounded decoder.

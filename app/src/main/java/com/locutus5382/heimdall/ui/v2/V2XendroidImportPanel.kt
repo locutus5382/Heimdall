@@ -37,11 +37,13 @@ internal fun V2XendroidImportPanel() {
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(false) }
     var imported by remember { mutableStateOf<XendroidImportedRun?>(null) }
+    var comparison by remember { mutableStateOf<XendroidImportedRun?>(null) }
+    var selectingSecond by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && !loading) {
             loading = true
-            imported = null
+            val second = selectingSecond
             error = null
             scope.launch {
                 try {
@@ -50,7 +52,7 @@ internal fun V2XendroidImportPanel() {
                             XendroidRunReportReader.read(it)
                         } ?: throw IllegalArgumentException("Could not open the selected file.")
                     }
-                    imported = record
+                    if (second) comparison = record else imported = record
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (problem: Exception) {
@@ -72,15 +74,34 @@ internal fun V2XendroidImportPanel() {
             OutlinedButton(
                 enabled = !loading,
                 onClick = {
+                    selectingSecond = false
                     picker.launch(arrayOf("application/zip",
                         "application/x-zip-compressed", "application/octet-stream"))
                 }
-            ) { Text(if (loading) "READING REPORT…" else "SELECT XENDROID ZIP",
+            ) { Text(if (loading) "READING REPORT…" else if (imported == null) "SELECT XENDROID ZIP / A" else "REPLACE REPORT A",
                 color = V2Palette.cyan) }
+            if (imported != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(enabled = !loading, onClick = {
+                        selectingSecond = true
+                        picker.launch(arrayOf("application/zip", "application/x-zip-compressed",
+                            "application/octet-stream"))
+                    }, modifier = Modifier.weight(1f)) {
+                        Text(if (comparison == null) "ADD REPORT B" else "REPLACE B",
+                            color = V2Palette.cyan)
+                    }
+                    if (comparison != null) {
+                        OutlinedButton(enabled = !loading, onClick = {
+                            comparison = null
+                            error = null
+                        }) { Text("REMOVE B", color = V2Palette.muted) }
+                    }
+                }
+            }
             error?.let { Text(it, color = V2Palette.coral, fontSize = 12.sp) }
             imported?.let { record ->
                 val frame = record.bounds
-                Text("GAME TITLE ID / " + (record.titleId ?: "NOT PROVIDED"),
+                Text("REPORT A / GAME TITLE ID / " + (record.titleId ?: "NOT PROVIDED"),
                     color = V2Palette.text)
                 Text("RUN / " + record.runState + "  ·  " +
                     frame.measuredGuestFrames + " measured guest frames",
@@ -119,11 +140,54 @@ internal fun V2XendroidImportPanel() {
                 }
                 Text("Bands count measured intervals, not consecutive stutter events.",
                     color = V2Palette.muted, fontSize = 11.sp)
+                comparison?.let { other ->
+                    val b = other.bounds
+                    Text("A / B FRAME-TIME COMPARISON", color = V2Palette.text, fontSize = 12.sp)
+                    Text("B / " + (other.titleId ?: "TITLE UNKNOWN") + " · " + other.runState +
+                        " · " + (other.upstreamBuild ?: "BUILD UNKNOWN"),
+                        color = V2Palette.muted, fontSize = 11.sp)
+                    val sameTitle = record.titleId != null && record.titleId == other.titleId
+                    Text(if (sameTitle) "Same declared title; scene, settings and workload are not verified."
+                        else "Titles differ or are unknown. Treat these as separate workloads.",
+                        color = V2Palette.muted, fontSize = 11.sp)
+                    comparisonRow("METRIC", "REPORT A", "REPORT B")
+                    comparisonRow("Intervals", frame.measuredGuestFrames.toString(), b.measuredGuestFrames.toString())
+                    comparisonRow("Median", frame.formatUpperBound(frame.medianUpperMs), b.formatUpperBound(b.medianUpperMs))
+                    comparisonRow("P95", frame.formatUpperBound(frame.p95UpperMs), b.formatUpperBound(b.p95UpperMs))
+                    comparisonRow("P99", frame.formatUpperBound(frame.p99UpperMs), b.formatUpperBound(b.p99UpperMs))
+                    comparisonRow("P99.9", frame.formatUpperBound(frame.p999UpperMs), b.formatUpperBound(b.p999UpperMs))
+                    fun share(count: Long, total: Long): String {
+                        val ratio = count.toDouble() / total
+                        return if (count > 0L && ratio < 0.001) "<0.1%"
+                            else String.format(Locale.ROOT, "%.1f%%", ratio * 100)
+                    }
+                    frame.bands.zip(b.bands).forEach { (left, right) ->
+                        val label = left.upperExclusiveMs?.let { "${left.lowerMs}–<$it ms" }
+                            ?: "≥${left.lowerMs} ms"
+                        comparisonRow(label, share(left.frames, frame.measuredGuestFrames),
+                            share(right.frames, b.measuredGuestFrames))
+                    }
+                    if (b.measuredGuestFrames < 1000L) {
+                        Text("Report B has fewer than 1,000 intervals; P99.9 is coarse.",
+                            color = V2Palette.muted, fontSize = 11.sp)
+                    }
+                    Text("No winner is inferred from unverified imports. Shares are normalized to each report's own interval count.",
+                        color = V2Palette.muted, fontSize = 11.sp)
+                }
                 Text("Histogram percentile bounds, not exact frame times or 1% lows. " +
                     "User-supplied evidence is not authenticated or time-aligned " +
                     "with device recordings; no cross-runtime winner is inferred.",
                     color = V2Palette.muted, fontSize = 11.sp)
             }
         }
+    }
+}
+
+@Composable
+private fun comparisonRow(label: String, a: String, right: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, Modifier.weight(1f), color = V2Palette.muted, fontSize = 11.sp)
+        Text(a, Modifier.weight(1f), color = V2Palette.cyan, fontSize = 11.sp)
+        Text(right, Modifier.weight(1f), color = V2Palette.text, fontSize = 11.sp)
     }
 }

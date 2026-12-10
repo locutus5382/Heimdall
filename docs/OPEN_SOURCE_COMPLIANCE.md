@@ -39,7 +39,7 @@ source provenance remains unclear.
   kept AGPL license, copyright notice, source path and revision.
 - Heimdall file: `engine/src/main/kotlin/com/locutus5382/heimdall/engine/duko/DukoFrameTimeHistogram.kt`
 - Automated regression tests cover sparse, invalid, overflow and tail bins.
-- No emulator FPS or frame-time ingestion is implemented or claimed.
+- Explicit user-selected offline Xendroid histogram import is implemented; no live cross-app FPS ingestion is implemented or claimed.
 
 ## Other distribution checklist
 - [ ] Independently review the new AndroidX attachment-scoped HUD host and
