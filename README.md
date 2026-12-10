@@ -6,8 +6,8 @@ does **not** estimate FPS, modify device frequencies, require root or upload dat
 
 **Development branch:** [`design/product-reset-v1`](https://github.com/locutus5382/Heimdall/tree/design/product-reset-v1)  
 **Application ID:** `com.locutus5382.heimdall`  
-**Current source version:** `0.9.3-odin-hud-qa` (versionCode 20)  
-**Status as of 9 December 2026:** Odin QA candidate, **not** a public release or an
+**Current source version:** `0.9.4-analytics-focus-qa` (versionCode 21)  
+**Status as of 10 December 2026:** Odin QA candidate, **not** a public release or an
 Odin 2 Portal hardware-verified release.
 
 The default `main` branch is still a README-only bootstrap; **do not** build
@@ -42,6 +42,22 @@ the same as official Android thermal headroom.
 loss, and recorder-safe idle HUD service cleanup are included in this QA
 candidate. They still require physical Odin/Eden acceptance testing.
 
+## v0.9.4 analysis and HUD refinements
+
+- **CPU bottleneck inspector** independently shows aggregate utilization, the
+  most-leading sampled core, highest observed individual-core peak and
+  recorded policy caps. A busy core is not proof of game-thread causation.
+- **Two linked chart lanes** allow choosing real sensors with separate unit
+  scales and one elapsed-time inspection cursor.
+- **Session context timeline** distinguishes user-declared game, driver, fan
+  and ClusterTune test setup from genuinely timestamped CPU-policy events.
+- **Optional busy-core HUD metric** uses the existing per-core CPU sample;
+  it is not enabled by default and adds no polling.
+- **FPS remains unavailable without a verified game-frame source.** Older
+  VTools/Scene root shell, SurfaceFlinger and vendor display FPS counters
+  cannot establish true Eden guest game FPS. See
+  [VTools source review](docs/VTOOLS_MONITORING_REVIEW.md).
+
 ## Build and verification
 
 Requires JDK 17, Android SDK 36, Python 3.9+ and Gradle 8.11.1.
@@ -65,7 +81,7 @@ and API 35 emulator recorder/SQLite acceptance.
 For a physical test, use only a **fully green push-event** workflow run
 matching the exact integrated source commit, not a synthetic pull-request
 merge artifact. The optimized installable QA artifact is
-`HEIMDALL-v0.9.3-odin-hud-qa-lean-debug`; verify its
+`HEIMDALL-v0.9.4-analytics-focus-qa-lean-debug`; verify its
 `heimdall-apk-sha256.txt` before installation.
 
 GitHub Actions uses temporary debug signing. If an upgrade fails due to
