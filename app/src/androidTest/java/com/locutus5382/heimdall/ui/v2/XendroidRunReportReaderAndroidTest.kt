@@ -48,6 +48,22 @@ class XendroidRunReportReaderAndroidTest {
         }.isFailure)
     }
 
+    @Test fun rejectsCoercedSchemaVersions() {
+        val valid = report("100")
+        for (invalid in listOf("1.5", "\"1\"", "null", "true")) {
+            val malformed = valid.replace("\"version\":1", "\"version\":$invalid")
+            assertTrue(runCatching {
+                XendroidRunReportReader.read(ByteArrayInputStream(zip(malformed)))
+            }.isFailure)
+        }
+    }
+
+    @Test fun nullMetadataRemainsUnavailable() {
+        val json = report("100").replace("\"v0.5.1\"", "null")
+        val item = XendroidRunReportReader.read(ByteArrayInputStream(zip(json)))
+        assertEquals(null, item.upstreamBuild)
+    }
+
     @Test fun boundedDecodeRejectsZipBombAndMalformedHistogram() {
         val huge = " ".repeat(550_000)
         assertTrue(runCatching {
