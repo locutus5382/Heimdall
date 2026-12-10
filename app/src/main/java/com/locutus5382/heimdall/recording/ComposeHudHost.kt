@@ -1,6 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package com.locutus5382.heimdall.recording
 
 import android.content.Context
+import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
@@ -16,38 +18,94 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 
 /**
- * ComposeView is not inside an Activity when owned by WindowManager.
- * This per-attachment owner provides exactly the lifecycle, saved-state and
- * VM-store context required by Compose. Independently adapted from the
- * lifecycle approach documented in PULSE OverlayViewHost.kt; a destroyed
- * owner must never be reattached.
+ * One UI attachment owns exactly one Compose composition.
+ *
+ * The recorder remains independent of this view, and WindowManager retains
+ * ownership until its confirmed removal. The outer HUD controller is the
+ * sole party allowed to dispose this host after removal/rollback.
+ *
+ * This replacement uses standard AndroidX ViewTree ownership APIs with a
+ * dedicated, explicit attachment lifetime rather than making the Compose
+ * view itself act as a lifecycle owner. Licensing/provenance of the entire
+ * existing HUD remains a separate release-review gate.
  */
-internal class ComposeHudHost(context: Context) :
-    LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
+internal class ComposeHudHost(context: Context) {
+    private val attachment = HudViewAttachment()
 
-    private val registry = LifecycleRegistry(this)
-    override val lifecycle: Lifecycle get() = registry
-    override val viewModelStore = ViewModelStore()
-    private val savedController = SavedStateRegistryController.create(this)
-    override val savedStateRegistry: SavedStateRegistry
-        get() = savedController.savedStateRegistry
-    val view = ComposeView(context)
+    val view = ComposeView(context).also { attachment.installOwners(it) }
 
-    init {
-        savedController.performRestore(null)
-        registry.currentState = Lifecycle.State.CREATED
-        view.setViewTreeLifecycleOwner(this)
-        view.setViewTreeViewModelStoreOwner(this)
-        view.setViewTreeSavedStateRegistryOwner(this)
+    fun setContent(ui: @Composable () -> Unit) {
+        attachment.requireUsable()
+        view.setContent(ui)
     }
 
-    fun setContent(ui: @Composable () -> Unit) = view.setContent(ui)
+    /** Called only once WindowManager has accepted and attached this view. */
+    fun attached() = attachment.activate()
 
-    fun attached() { registry.currentState = Lifecycle.State.RESUMED }
-
+    /** Called only after window removal is confirmed; safe to repeat. */
     fun dispose() {
-        registry.currentState = Lifecycle.State.DESTROYED
+        if (attachment.terminated) return
         view.disposeComposition()
-        viewModelStore.clear()
+        attachment.terminate()
+    }
+}
+
+/**
+ * Owners are a resource associated with *one* WindowManager insertion, not
+ * with the recorder service and not with the lifetime of the app process.
+ *
+ * The state machine prevents accidentally reviving a destroyed composition
+ * while leaving the attachment/detachment failure logic in ComposeHudOverlay.
+ */
+private class HudViewAttachment : LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner {
+    private enum class Phase { PREPARED, VISIBLE, RELEASED }
+
+    private val lifecycleMachine = LifecycleRegistry(this)
+    private val scopedModels = ViewModelStore()
+    private val savedStateMachine = SavedStateRegistryController.create(this)
+    private var phase = Phase.PREPARED
+
+    override val lifecycle: Lifecycle get() = lifecycleMachine
+    override val viewModelStore: ViewModelStore get() = scopedModels
+    override val savedStateRegistry: SavedStateRegistry
+        get() = savedStateMachine.savedStateRegistry
+
+    init {
+        // Establish an owner in CREATED so ComposeView can receive content
+        // before WindowManager.addView and resume after successful attachment.
+        lifecycleMachine.currentState = Lifecycle.State.INITIALIZED
+        savedStateMachine.performRestore(null)
+        lifecycleMachine.currentState = Lifecycle.State.CREATED
+    }
+
+    fun installOwners(target: View) {
+        check(phase == Phase.PREPARED) { "HUD attachment already activated or released" }
+        target.setViewTreeLifecycleOwner(this)
+        target.setViewTreeViewModelStoreOwner(this)
+        target.setViewTreeSavedStateRegistryOwner(this)
+    }
+
+    fun requireUsable() {
+        check(phase != Phase.RELEASED) { "HUD attachment was already disposed" }
+    }
+
+    fun activate() {
+        when (phase) {
+            Phase.PREPARED -> {
+                lifecycleMachine.currentState = Lifecycle.State.RESUMED
+                phase = Phase.VISIBLE
+            }
+            Phase.VISIBLE -> Unit
+            Phase.RELEASED -> error("Disposed HUD must not be reattached")
+        }
+    }
+
+    val terminated: Boolean get() = phase == Phase.RELEASED
+
+    fun terminate() {
+        if (phase == Phase.RELEASED) return
+        phase = Phase.RELEASED
+        lifecycleMachine.currentState = Lifecycle.State.DESTROYED
+        scopedModels.clear()
     }
 }

@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.locutus5382.heimdall.engine.duko
+
+import kotlin.math.ceil
+
+/**
+ * Frame-time percentile bounds for externally supplied, verified per-game-frame evidence.
+ *
+ * The cumulative-bin quantile traversal is adapted from Xendroid+:
+ * RunPerformance.frameTimeUpperMs (AGPL-3.0, upstream revision
+ * 8b1919d36a2634759d829342f1524678c5e1c1fc).
+ * Copyright: Xendroid+ authors and contributors; Heimdall adaptations
+ * copyright (c) 2026 Aleksandar Dukovski.
+ *
+ * This engine-only function does NOT collect, estimate, or infer game FPS.
+ * A caller must first verify the runtime, frame identity, timestamps and
+ * the authenticity of the source. Never feed OS refresh or per-second FPS
+ * averages to this per-frame histogram.
+ */
+data class DukoFrameTimeBounds(
+    val measuredGuestFrames: Long,
+    val medianUpperMs: Int,
+    val p95UpperMs: Int,
+    val p99UpperMs: Int,
+    val p999UpperMs: Int,
+) {
+    /** 250 = an open-ended lower bound (250 ms OR LONGER), not a precise percentile. */
+    fun formatUpperBound(upperMs: Int): String =
+        if (upperMs >= DukoFrameTimeHistogram.OPEN_TAIL_MS) "≥250 ms"
+        else "<${upperMs} ms"
+}
+
+/** Accepts 251 bins: indices 0..249 represent [n, n+1) ms; bin 250 means >=250 ms. */
+object DukoFrameTimeHistogram {
+    const val OPEN_TAIL_MS = 250
+    const val REQUIRED_BIN_COUNT = OPEN_TAIL_MS + 1
+    const val MIN_MEASURED_FRAMES = 30L
+
+    /**
+     * No invented FPS or percentile from one-second averages.
+     * Null means invalid, empty, overflowed or inadequately supported evidence.
+     * This is intentionally a bounded, pure-engine operation.
+     */
+    fun analyze(perFrameBins: List<Long>): DukoFrameTimeBounds? {
+        if (perFrameBins.size != REQUIRED_BIN_COUNT) return null
+        var count = 0L
+        for (n in perFrameBins) {
+            if (n < 0L || count > Long.MAX_VALUE - n) return null
+            count += n
+        }
+        if (count < MIN_MEASURED_FRAMES) return null
+
+        // Quantile traversal adapted from Xendroid+ RunPerformance.frameTimeUpperMs.
+        // Bucket n represents an UPPER bound n+1; the final bucket has no upper bound.
+        fun upper(fraction: Double): Int {
+            val wanted = ceil(fraction.coerceIn(0.0, 1.0) * count).toLong().coerceAtLeast(1)
+            var seen = 0L
+            var bucket = 0
+            while (bucket < perFrameBins.lastIndex) {
+                seen += perFrameBins[bucket]
+                if (seen >= wanted) break
+                bucket++
+            }
+            return if (bucket >= OPEN_TAIL_MS) OPEN_TAIL_MS else bucket + 1
+        }
+
+        return DukoFrameTimeBounds(
+            measuredGuestFrames = count,
+            medianUpperMs = upper(0.50),
+            p95UpperMs = upper(0.95),
+            p99UpperMs = upper(0.99),
+            p999UpperMs = upper(0.999),
+        )
+    }
+}

@@ -69,6 +69,29 @@ Upstream license: https://github.com/keiretrogaming/pulse/blob/main/LICENSE
 - Record concrete files, origin, upstream version/commit, license, disposition,
   and reviewer sign-off before marking any third-party source inclusion cleared.
 
-**Release gate:** provenance review remains open for the Compose HUD host.
-Builds and device tests are allowed on this isolated development branch; that
-does not by itself clear the licensing review.
+**Release gate (UNRESOLVED):** potential GPLv2-only PULSE-derived HUD host cannot be automatically relicensed under AGPLv3. Do not distribute a combined AGPL APK until independent ownership, an explicit compatible license grant, or an independently implemented and reviewed replacement is established. Tests and internal QA do not settle license provenance.
+
+
+## Xendroid+ — phforner0 and contributors — AGPL-3.0
+
+- **Source commit:** `8b1919d36a2634759d829342f1524678c5e1c1fc`
+- **Source:** https://github.com/phforner0/Xendroid-Plus/blob/8b1919d36a2634759d829342f1524678c5e1c1fc/app/src/main/java/xendroid/compose/sessions/RunPerformance.kt
+- **Imported/adapted in Heimdall:** `engine/src/main/kotlin/com/locutus5382/heimdall/engine/duko/DukoFrameTimeHistogram.kt`.
+- **Scope:** per-game-frame histogram quantile traversal from `RunPerformance.frameTimeUpperMs`, with strict bin/count validation, min-frame gating and tests.
+- **License:** AGPL-3.0-only; upstream copyright retained in code notice. Whole AGPL license text is in root `LICENSE`.
+- **Does NOT include:** any Xendroid native runtime, GPU hooks, overlay, in-process FPS bridge, generated-frame tracking, UI styling, or telemetry collector.
+- **Release restriction:** upstream AGPL inheritance is supported for this component, but overall APK distribution remains blocked pending PULSE-derived HUD-host licensing review.
+
+
+### New HUD owner architecture — independent implementation candidate
+
+- The revised `ComposeHudHost.kt` is an attachment facade around a separate
+  `HudViewAttachment` owner with explicit PREPARED/VISIBLE/RELEASED phases.
+  `ComposeHudOverlay` still owns `WindowManager` and will dispose the view
+  only after confirmed removal. The new host uses publicly documented
+  AndroidX lifecycle, saved-state and view-model tree APIs.
+- New instrumented regression tests assert owner identity, state changes,
+  idempotent cleanup and rejection of reuse after disposal.
+- This replaces the earlier structurally similar class, **but does not by itself
+  prove clean provenance**. The wider HUD source, any other structural overlap,
+  and license compatibility still require independent review before release.

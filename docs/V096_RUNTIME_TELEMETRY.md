@@ -20,3 +20,20 @@ For the same owned game, compare Eden vs Peanuts Native on the same repeatable s
 - [Xendroid Plus](https://github.com/phforner0/Xendroid-Plus) is an Xbox 360 emulator derived from Xenia/XenDroid. Source review: [RunPerformance.kt](https://github.com/phforner0/Xendroid-Plus/blob/main/app/src/main/java/xendroid/compose/sessions/RunPerformance.kt), [FpsOverlay.kt](https://github.com/phforner0/Xendroid-Plus/blob/main/app/src/main/java/xendroid/compose/FpsOverlay.kt), [PerformancePanel.kt](https://github.com/phforner0/Xendroid-Plus/blob/main/app/src/main/java/xendroid/compose/core/PerformancePanel.kt). Its session summaries distinguish 1-second guest FPS distribution from true per-guest-frame histogram, count host presentation submissions separately from scanout, track generation state and FPS limit, and use bounded recent histogram windows. Its overlay gates selected slow metrics and uses a separate cadence for fast frame data. Its README documents play history and diagnostics bundles; a compatible user-exported data format and live cross-app interface are not verified. Do not copy AGPL source into Heimdall. These are clean-room design requirements for future import and analysis, not a working integration.
 - Preserve actual frame-time percentile bounds, sample coverage, open-ended histogram buckets, pause and loading distinctions, and original versus generated frames. Do not calculate 1% lows from one-second FPS averages. Never mistake a guest's 60 Hz simulation target or Android display refresh for measured game frames.
 - Add PS2/PS3/Xbox 360 to physical acceptance alongside Eden, Peanuts Native and Android games. Cross-platform ports of the same title are different workloads; qualify comparisons accordingly. For repeated runs of one console game, record renderer, internal resolution, speedhacks, FPS limit, frame generation and shader cache state. No new polling, app access or permission is needed for runtime labels.
+
+
+## Xendroid+-derived histogram processing foundation (license candidate)
+
+A pure Kotlin `DukoFrameTimeHistogram` now accepts **only** 251-bin per-game-frame
+interval histograms: 0–249 ms bins and a >=250 ms open tail, with a 30-frame
+evidence floor, overflow/negative-count rejection and source-preserving
+quantile bounds (median/P95/P99/P99.9). This adapts the calculation from
+Xendroid+ RunPerformance at upstream revision
+`8b1919d36a2634759d829342f1524678c5e1c1fc` under AGPL-3.0;
+full provenance is in `docs/SOURCE_PROVENANCE.md`.
+
+**No new FPS source, import format, in-game hook, UI FPS reading, or
+cross-app access exists in this change.** The helper must never be fed one-second
+FPS averages, compositor refresh, or simulated frames as guest-frame evidence.
+Actual imported evidence requires verified provenance and clock alignment;
+source licensing must be cleared before distributing any merged APK.
