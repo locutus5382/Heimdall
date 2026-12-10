@@ -113,7 +113,7 @@ jobs:
       - name: Upload standalone debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: HEIMDALL-v0.9.4-analytics-focus-qa-debug
+          name: HEIMDALL-v0.9.5-stability-qa-debug
           if-no-files-found: error
           path: |
             app/build/outputs/apk/debug/app-debug.apk
@@ -149,7 +149,7 @@ jobs:
       - name: Upload optimized installable QA APK
         uses: actions/upload-artifact@v4
         with:
-          name: HEIMDALL-v0.9.4-analytics-focus-qa-lean-debug
+          name: HEIMDALL-v0.9.5-stability-qa-lean-debug
           if-no-files-found: error
           path: |
             app/build/outputs/apk/leanDebug/app-leanDebug.apk

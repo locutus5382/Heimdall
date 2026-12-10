@@ -79,6 +79,8 @@ class NativeRecorderEngine(
 
         val existing = try {
             persistence.unresolvedSessionId()
+        } catch (cancel: CancellationException) {
+            throw cancel
         } catch (_: Exception) {
             _status.value = RecorderStatus.NeedsAttention(null, "STORAGE_UNAVAILABLE")
             return@withLock _status.value
@@ -105,6 +107,8 @@ class NativeRecorderEngine(
             // sealed as INTERRUPTED at its last observed sample timestamp.
             val interrupted = try {
                 persistence.recoverInterruptedSession()
+            } catch (cancel: CancellationException) {
+                throw cancel
             } catch (_: Exception) { null }
             if (interrupted != null) {
                 val count = try {
@@ -194,9 +198,7 @@ class NativeRecorderEngine(
                                 AppendOutcome.WRITTEN -> {
                                     val writeDoneMs = monotonicNowMs()
                                     val scheduled = nextTickMs + intervalMs
-                                    val skipped = if (writeDoneMs - scheduled > intervalMs)
-                                        ((writeDoneMs - scheduled) / intervalMs)
-                                            .coerceAtLeast(0L) else 0L
+                                    val skipped = missedSamplingDeadlines(scheduled, writeDoneMs, intervalMs)
                                     val cpuAtEnd = runCatching {
                                         processCpuNowMs()
                                     }.getOrNull()
@@ -234,7 +236,10 @@ class NativeRecorderEngine(
                             // processing latency to every sampling interval.
                             val now = monotonicNowMs()
                             val scheduled = nextTickMs + intervalMs
-                            nextTickMs = if (now - scheduled > intervalMs)
+                            // Never catch up with immediate back-to-back reads after
+                            // an overrun. Rebase after the missed deadline, leaving
+                            // a full quiet interval for the game and storage.
+                            nextTickMs = if (now >= scheduled)
                                 now + intervalMs else scheduled
                             delay((nextTickMs - now).coerceAtLeast(0L))
                         } catch (cancel: CancellationException) {
@@ -382,3 +387,9 @@ class NativeRecorderEngine(
         }
     }
 }
+
+/** Number of scheduled read deadlines consumed by a completed slow tick.
+ * An exact boundary is skipped too: the next read must not start immediately.
+ */
+internal fun missedSamplingDeadlines(scheduledMs: Long, completedMs: Long, intervalMs: Long): Long =
+    if (completedMs < scheduledMs) 0L else (completedMs - scheduledMs) / intervalMs + 1L

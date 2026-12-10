@@ -510,6 +510,43 @@ class NativeRecorderEngineTest {
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun slowSuccessfulTickNeverImmediatelyStartsCatchUpRead() = runTest {
+        val store = FakeStore()
+        val monitor = RecorderOverheadMonitor()
+        val starts = mutableListOf<Long>()
+        val source = object : DeviceSampleSource {
+            override suspend fun read(): DeviceSample {
+                starts += testScheduler.currentTime
+                if (starts.size == 1) delay(2_500L)
+                return DeviceSample(1L, 22.0, 50, 37.0, 2000L, 1200L, null)
+            }
+        }
+        val engine = NativeRecorderEngine(source, store, backgroundScope,
+            intervalMs = 2_000L, monotonicNowMs = { testScheduler.currentTime },
+            overhead = monitor)
+        assertTrue(engine.start())
+        runCurrent()
+        advanceTimeBy(4_499L)
+        runCurrent()
+        assertEquals(listOf(0L), starts)
+        assertEquals(1L, store.writes)
+        assertEquals(1L, monitor.snapshot()!!.missedDeadlines)
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals(listOf(0L, 4_500L), starts)
+        assertTrue(engine.stop())
+        assertEquals(2L, store.writes)
+    }
+
+    @Test fun deadlineCountingIncludesExactBoundaryAndAllMissedSlots() {
+        assertEquals(0L, missedSamplingDeadlines(2000L, 1999L, 2000L))
+        assertEquals(1L, missedSamplingDeadlines(2000L, 2000L, 2000L))
+        assertEquals(1L, missedSamplingDeadlines(2000L, 3999L, 2000L))
+        assertEquals(2L, missedSamplingDeadlines(2000L, 4000L, 2000L))
+        assertEquals(4L, missedSamplingDeadlines(2000L, 8001L, 2000L))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test fun slowFailedReadCountsTowardThirtySecondOutageBudget() = runTest {
         val store = FakeStore()
         val source = object : DeviceSampleSource {
