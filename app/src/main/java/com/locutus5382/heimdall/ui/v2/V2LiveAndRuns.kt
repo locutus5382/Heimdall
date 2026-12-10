@@ -26,6 +26,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import com.locutus5382.heimdall.recording.RecordingCadenceStore
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -222,6 +225,7 @@ private fun V2RecorderCard(
                 else -> "Ready to observe a test session"
             },
             color = V2Palette.text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        V2SamplingMode(state)
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Button(
                 onClick = onStart,
@@ -249,6 +253,35 @@ private fun V2RecorderCard(
         Text("One foreground recorder · Quick Settings and notification share the state",
             color = V2Palette.subtle, fontSize = 10.sp)
     }
+}
+
+@Composable
+private fun V2SamplingMode(state: DashboardUiState) {
+    val context = LocalContext.current.applicationContext
+    val store = remember(context) { RecordingCadenceStore(context) }
+    var lightweight by remember(store) { mutableStateOf(store.intervalMs() == 3_000L) }
+    val canChange = !state.commandPending &&
+        (state.status is RecorderStatus.Idle || state.status is RecorderStatus.Finished ||
+            (state.status is RecorderStatus.NeedsAttention && state.status.sessionId == null))
+    Text("NEXT RECORDING · SAMPLING", color = V2Palette.muted, fontSize = 10.sp,
+        fontWeight = FontWeight.Bold)
+    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        OutlinedButton(onClick = { store.setLightweight(false); lightweight = false },
+            enabled = canChange, modifier = Modifier.weight(1f)) {
+            Text("Standard · 2s", fontSize = 11.sp,
+                fontWeight = if (!lightweight) FontWeight.Bold else FontWeight.Normal)
+        }
+        OutlinedButton(onClick = { store.setLightweight(true); lightweight = true },
+            enabled = canChange, modifier = Modifier.weight(1f)) {
+            Text("Lightweight · 3s", fontSize = 11.sp,
+                fontWeight = if (lightweight) FontWeight.Bold else FontWeight.Normal)
+        }
+    }
+    Text(
+        (if (lightweight) "Selected: Lightweight · fewer readings, lower time resolution."
+         else "Selected: Standard · full two-second cadence.") +
+            if (!canChange) " Mode is locked during recording." else "",
+        color = V2Palette.subtle, fontSize = 10.sp)
 }
 
 @Composable

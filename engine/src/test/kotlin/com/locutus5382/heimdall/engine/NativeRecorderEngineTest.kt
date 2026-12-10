@@ -538,6 +538,40 @@ class NativeRecorderEngineTest {
         assertEquals(2L, store.writes)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun selectedCadenceIsPersistedAndRemainsFixedUntilNextStart() = runTest {
+        val store = FakeStore()
+        val intervals = mutableListOf<Long>()
+        val storage = object : RecordingPersistence by store {
+            override suspend fun begin(prepared: RecordingPreparation, intervalMs: Long): Long {
+                intervals += intervalMs
+                return store.begin()
+            }
+        }
+        val sensor = FakeSource()
+        val monitor = RecorderOverheadMonitor()
+        val engine = NativeRecorderEngine(sensor, storage, backgroundScope,
+            monotonicNowMs = { testScheduler.currentTime }, overhead = monitor)
+        assertTrue(engine.start(3_000L))
+        runCurrent()
+        assertFalse(engine.start(2_000L))
+        advanceTimeBy(2_999L)
+        runCurrent()
+        assertEquals(1, sensor.calls)
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals(2, sensor.calls)
+        assertEquals(listOf(3_000L), intervals)
+        assertEquals(3_000L, monitor.snapshot()!!.intervalMs)
+        assertTrue(engine.stop())
+        store.stopDurable = false
+        assertTrue(engine.start())
+        runCurrent()
+        assertEquals(listOf(3_000L, 2_000L), intervals)
+        assertEquals(2_000L, monitor.snapshot()!!.intervalMs)
+        assertTrue(engine.stop())
+    }
+
     @Test fun deadlineCountingIncludesExactBoundaryAndAllMissedSlots() {
         assertEquals(0L, missedSamplingDeadlines(2000L, 1999L, 2000L))
         assertEquals(1L, missedSamplingDeadlines(2000L, 2000L, 2000L))

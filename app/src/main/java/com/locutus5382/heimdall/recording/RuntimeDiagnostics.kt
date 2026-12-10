@@ -55,6 +55,8 @@ class RuntimeDiagnostics(context: Context) {
             File(path).bufferedReader().use { it.readLine() != null }
         }.getOrDefault(false)
 
+        line("Selected next-session sampling cadence ms",
+            RecordingCadenceStore(app).intervalMs())
         line("Android", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         line("Device", "${Build.MANUFACTURER} ${Build.MODEL}")
         line("CPU architecture", Build.SUPPORTED_ABIS.firstOrNull())

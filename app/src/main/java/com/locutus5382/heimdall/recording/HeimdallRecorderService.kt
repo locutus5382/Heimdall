@@ -311,7 +311,7 @@ class HeimdallRecorderService : Service() {
                 // protects Service lifetime against overlapping Android intents.
                 try {
                     when (action) {
-                        START -> engine.start()
+                        START -> engine.start(RecordingCadenceStore(applicationContext).intervalMs())
                         STOP -> engine.stop()
                         ARM_HUD -> {
                             // Even while idle, recover an abandoned session

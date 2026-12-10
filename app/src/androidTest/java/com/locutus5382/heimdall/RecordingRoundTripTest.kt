@@ -53,6 +53,7 @@ class RecordingRoundTripTest {
         // this test begins. The final exact-one-row assertion guards freshness.
 
         // The previous test called the Service directly and missed broken UI wiring.
+        compose.onNodeWithText("Standard · 2s").performClick()
         compose.onNodeWithText("START").performClick()
         val recording = await("initial persisted recording", 30_000L) {
             (RecorderStatusHub.state.value as? RecorderStatus.Recording)
@@ -104,6 +105,7 @@ class RecordingRoundTripTest {
                 .setAction(HeimdallRecorderService.START))
         compose.waitForIdle()
         compose.onNodeWithText("START").assertIsNotEnabled()
+        compose.onNodeWithText("Lightweight · 3s").assertIsNotEnabled()
 
         // STOP must also originate from the dashboard, not a direct Service call.
         compose.onNodeWithText("STOP & SAVE").performClick()
@@ -171,6 +173,8 @@ class RecordingRoundTripTest {
 
         // Repeated recordings are an important real-world failure mode.
         // A prior completed row must be immutable when another session starts.
+        // Select the lighter cadence via the actual UI for the second session.
+        compose.onNodeWithText("Lightweight · 3s").performClick()
         compose.onNodeWithText("START").performClick()
         val next = await("second persisted recording", 30_000L) {
             (RecorderStatusHub.state.value as? RecorderStatus.Recording)
@@ -187,6 +191,18 @@ class RecordingRoundTripTest {
         assertEquals(2, both.size)
         assertEquals(next.sessionId, both[0].id)
         assertEquals(originalId, both[1].id)
+        android.database.sqlite.SQLiteDatabase.openDatabase(
+            dbFile.absolutePath, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY
+        ).use { db ->
+            db.rawQuery("SELECT sample_interval_ms FROM sessions ORDER BY id", null).use { c ->
+                assertTrue(c.moveToNext())
+                assertEquals(2_000L, c.getLong(0))
+                assertTrue(c.moveToNext())
+                assertEquals(3_000L, c.getLong(0))
+                assertFalse(c.moveToNext())
+            }
+        }
+        compose.onNodeWithText("Standard · 2s").performClick()
 
         // Emulate process death between writing a session and receiving STOP.
         // Opening the dashboard must NOT silently allocate another row.

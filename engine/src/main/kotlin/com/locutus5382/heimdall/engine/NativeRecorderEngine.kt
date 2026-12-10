@@ -125,7 +125,11 @@ class NativeRecorderEngine(
         _status.value
     }
 
-    suspend fun start(): Boolean {
+    suspend fun start(): Boolean = start(intervalMs)
+
+    /** The interval is captured once per accepted START, never mid-session. */
+    suspend fun start(sessionIntervalMs: Long): Boolean {
+        require(sessionIntervalMs in 1_000L..60_000L)
         val generation = mutex.withLock {
             if (_status.value !is RecorderStatus.Idle &&
                 _status.value !is RecorderStatus.Finished &&
@@ -163,7 +167,7 @@ class NativeRecorderEngine(
 
                 // The SQLite implementation validates unresolved rows again in
                 // the transaction, so a concurrent writer cannot replace one.
-                val id = persistence.begin(preparation)
+                val id = persistence.begin(preparation, sessionIntervalMs)
                 if (id <= 0L) {
                     _status.value =
                         RecorderStatus.NeedsAttention(null, "INVALID_SESSION_ID")
@@ -180,7 +184,7 @@ class NativeRecorderEngine(
                 // Only durable appended rows count; never silently synthesize
                 // a sample or replace an unfinished original session.
                 var successfulWrites = 0L
-                runCatching { overhead.begin(id, intervalMs) }
+                runCatching { overhead.begin(id, sessionIntervalMs) }
                 samplerJob = scope.launch {
                     var outageStartedMs: Long? = null
                     var nextRetryDelayMs = retryDelayMs
@@ -197,8 +201,8 @@ class NativeRecorderEngine(
                             when (persistence.appendOutcome(id, sample)) {
                                 AppendOutcome.WRITTEN -> {
                                     val writeDoneMs = monotonicNowMs()
-                                    val scheduled = nextTickMs + intervalMs
-                                    val skipped = missedSamplingDeadlines(scheduled, writeDoneMs, intervalMs)
+                                    val scheduled = nextTickMs + sessionIntervalMs
+                                    val skipped = missedSamplingDeadlines(scheduled, writeDoneMs, sessionIntervalMs)
                                     val cpuAtEnd = runCatching {
                                         processCpuNowMs()
                                     }.getOrNull()
@@ -235,12 +239,12 @@ class NativeRecorderEngine(
                             // Deadline scheduling avoids adding sysfs+SQLite
                             // processing latency to every sampling interval.
                             val now = monotonicNowMs()
-                            val scheduled = nextTickMs + intervalMs
+                            val scheduled = nextTickMs + sessionIntervalMs
                             // Never catch up with immediate back-to-back reads after
                             // an overrun. Rebase after the missed deadline, leaving
                             // a full quiet interval for the game and storage.
                             nextTickMs = if (now >= scheduled)
-                                now + intervalMs else scheduled
+                                now + sessionIntervalMs else scheduled
                             delay((nextTickMs - now).coerceAtLeast(0L))
                         } catch (cancel: CancellationException) {
                             throw cancel
