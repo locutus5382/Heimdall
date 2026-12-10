@@ -99,6 +99,9 @@ private fun reading(item: HudMetric, sample: DeviceSample?): Pair<String, String
         sample?.thermalHeadroom?.takeIf { it.isFinite() && it in 0.0..10.0 }, 2)
     HudMetric.BATTERY_POWER -> "BAT DRAW" to batteryDischargeW(sample)
         ?.let { number(it, 1) + " W" }.orEmpty().ifEmpty { "—" }
+    HudMetric.BUSIEST_CORE -> busiestObservedCpuCore(sample)?.let { (id, load) ->
+        "CORE C$id" to percent(load)
+    } ?: ("BUSY CORE" to "—")
 }
 
 /** Battery discharge only, never total system/game power. */
