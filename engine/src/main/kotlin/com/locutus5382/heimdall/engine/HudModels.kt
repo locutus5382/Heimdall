@@ -36,7 +36,8 @@ enum class HudMetric(val token: String, val title: String) {
     GPU_LOAD("gpul", "GPU utilization"),
     THERMAL_HEADROOM("thermh", "Thermal headroom"),
     BATTERY_CURRENT("bati", "Battery current"),
-    BATTERY_POWER("power", "Battery discharge (W)");
+    BATTERY_POWER("power", "Battery discharge (W)"),
+    BUSIEST_CORE("coremax", "Busiest CPU core");
 
     companion object {
         val defaultOrder = listOf(
@@ -125,6 +126,20 @@ data class HudProfile(
             .sanitized()
     }
 }
+
+/**
+ * Selects the highest *current sample* of the visible CPU cores. This value
+ * is not a game-thread load, does not replace aggregate CPU use and does not
+ * require additional kernel reads. Unknown/invalid readings are not zero.
+ */
+fun busiestObservedCpuCore(sample: DeviceSample?): Pair<Int, Double>? =
+    sample?.cpuCoreLoadPercent?.asSequence()
+        ?.filter { (core, load) ->
+            core in 0..127 && load.isFinite() && load in 0.0..100.0
+        }?.sortedWith(compareByDescending<Map.Entry<Int, Double>> {
+            it.value
+        }.thenBy { it.key })?.firstOrNull()
+        ?.let { it.key to it.value }
 
 /** Monotonic bounded ring, reset at session boundaries. No separate sampler. */
 class HudTelemetryHistory(private val limit: Int = 36) {
