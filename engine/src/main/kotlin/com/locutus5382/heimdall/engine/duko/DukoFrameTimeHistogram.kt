@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.locutus5382.heimdall.engine.duko
 
-import kotlin.math.ceil
-
 /**
  * Frame-time percentile bounds for externally supplied, verified per-game-frame evidence.
  *
@@ -24,9 +22,9 @@ data class DukoFrameTimeBounds(
     val p99UpperMs: Int,
     val p999UpperMs: Int,
 ) {
-    /** 250 = an open-ended lower bound (250 ms OR LONGER), not a precise percentile. */
+    /** OPEN_TAIL_MARKER = an open-ended lower bound (250 ms OR LONGER), not a precise percentile. */
     fun formatUpperBound(upperMs: Int): String =
-        if (upperMs >= DukoFrameTimeHistogram.OPEN_TAIL_MS) "≥250 ms"
+        if (upperMs == DukoFrameTimeHistogram.OPEN_TAIL_MARKER) "≥250 ms"
         else "<${upperMs} ms"
 }
 
@@ -34,6 +32,8 @@ data class DukoFrameTimeBounds(
 object DukoFrameTimeHistogram {
     const val OPEN_TAIL_MS = 250
     const val REQUIRED_BIN_COUNT = OPEN_TAIL_MS + 1
+    // Distinguish the bounded [249, 250) bucket from the open tail.
+    const val OPEN_TAIL_MARKER = OPEN_TAIL_MS + 1
     const val MIN_MEASURED_FRAMES = 30L
 
     /**
@@ -52,8 +52,10 @@ object DukoFrameTimeHistogram {
 
         // Quantile traversal adapted from Xendroid+ RunPerformance.frameTimeUpperMs.
         // Bucket n represents an UPPER bound n+1; the final bucket has no upper bound.
-        fun upper(fraction: Double): Int {
-            val wanted = ceil(fraction.coerceIn(0.0, 1.0) * count).toLong().coerceAtLeast(1)
+        fun upper(numerator: Long, denominator: Long): Int {
+            // Exact nearest-rank arithmetic without floating-point rounding or overflow.
+            val wanted = (count / denominator) * numerator +
+                ((count % denominator) * numerator + denominator - 1) / denominator
             var seen = 0L
             var bucket = 0
             while (bucket < perFrameBins.lastIndex) {
@@ -61,15 +63,15 @@ object DukoFrameTimeHistogram {
                 if (seen >= wanted) break
                 bucket++
             }
-            return if (bucket >= OPEN_TAIL_MS) OPEN_TAIL_MS else bucket + 1
+            return if (bucket >= OPEN_TAIL_MS) OPEN_TAIL_MARKER else bucket + 1
         }
 
         return DukoFrameTimeBounds(
             measuredGuestFrames = count,
-            medianUpperMs = upper(0.50),
-            p95UpperMs = upper(0.95),
-            p99UpperMs = upper(0.99),
-            p999UpperMs = upper(0.999),
+            medianUpperMs = upper(1, 2),
+            p95UpperMs = upper(95, 100),
+            p99UpperMs = upper(99, 100),
+            p999UpperMs = upper(999, 1000),
         )
     }
 }
