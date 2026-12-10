@@ -46,8 +46,8 @@ private enum class V2AnalysisSection(val label: String) {
     EVENTS("Events"), INSIGHTS("Insights"),
 }
 private enum class V2ExploreLane(val label: String) {
-    LOAD("CPU / GPU"), THERMALS("Thermals"), CLOCKS("Clocks"),
-    MEMORY("PSI / RAM"), CORES("Cores"),
+    LOAD("CPU / GPU"), LINKED("Linked metrics"), THERMALS("Thermals"),
+    CLOCKS("Clocks"), MEMORY("PSI / RAM"), CORES("Cores"),
 }
 
 @Composable
@@ -206,20 +206,26 @@ internal fun V2AnalyticsScreen(
                                 ),
                                 fixedRange = 0.0..100.0, chartHeight = 225.dp,
                             )
+                            V2ExploreLane.LINKED -> V2LinkedMetrics(report)
                             V2ExploreLane.THERMALS -> {
                                 V2Thermals(report)
                                 V2ThermalExtras(report)
                             }
                             V2ExploreLane.CLOCKS -> V2ClocksDashboard(report)
                             V2ExploreLane.MEMORY -> V2PressureDashboard(report)
-                            V2ExploreLane.CORES -> V2CoreDashboard(report)
+                            V2ExploreLane.CORES -> {
+                                V2CpuBottleneckInspector(report)
+                                V2CoreDashboard(report)
+                            }
                         }
                     }
                     V2AnalysisSection.HARDWARE -> {
+                        V2CpuBottleneckInspector(report)
                         V2CoreDashboard(report)
                         V2ClocksDashboard(report)
                     }
                     V2AnalysisSection.EVENTS -> {
+                        V2SessionContextTimeline(report, state.detail?.context)
                         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             V2AnalysisChip("Event timeline", eventPage == "EVENTS") {
                                 eventPage = "EVENTS"
@@ -246,6 +252,7 @@ internal fun V2AnalyticsScreen(
                         }
                     }
                     V2AnalysisSection.INSIGHTS -> {
+                        V2SessionContextTimeline(report, state.detail?.context)
                         V2InsightsExplorer(report) {
                             model.selectAnalysisWindow(selectedId, it)
                         }

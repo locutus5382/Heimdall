@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.locutus5382.heimdall.engine.duko.DukoFrequencyCapAssessment
 import com.locutus5382.heimdall.engine.duko.DukoWindow
+import com.locutus5382.heimdall.engine.duko.DukoSessionContext
 import com.locutus5382.heimdall.recording.DukoDeviceCapture
 import com.locutus5382.heimdall.recording.DukoFoundationReport
 import com.locutus5382.heimdall.recording.DukoSessionContextStore
@@ -46,7 +47,8 @@ internal class SessionScreenRepository(context: Context) : SessionScreenDataSour
         val cap = runCatching {
             tags.deviceProfileJson(id)?.let(DukoDeviceCapture::assessSavedCpuPolicyCaps)
         }.getOrNull()
-        return SessionDetail(overview, report, cap)
+        val declared = runCatching { tags.get(id) }.getOrNull()
+        return SessionDetail(overview, report, cap, declared)
     }
     override suspend fun analyzeWindow(id: Long, window: DukoWindow): DukoFoundationReport? =
         archive.dukoFoundation(id, window)
@@ -70,6 +72,7 @@ internal data class SessionDetail(
     val overview: SessionOverview,
     val duko: DukoFoundationReport?,
     val caps: DukoFrequencyCapAssessment?,
+    val context: DukoSessionContext? = null,
 )
 internal data class SessionsUiState(
     val history: List<SavedSession> = emptyList(),
