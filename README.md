@@ -44,7 +44,7 @@ candidate. They still require physical Odin/Eden acceptance testing.
 
 ## v0.9.6 runtime-aware QA
 
-- Setup offers Eden, Eden Nightly, Eden Duo, Peanuts Native, native Android and the existing emulator catalog. No automatic app detection or new permissions.
+- Setup offers Eden, Eden Nightly, Eden Duo, Peanuts Native, native Android, ARMSX2, ARMSX3, Xendroid Plus and the existing emulator catalog. No automatic app detection or new permissions.
 - Compare qualifies mixed-runtime device measurements without inferring an FPS or gameplay winner. Existing stored labels and sessions remain compatible.
 - See [cross-runtime telemetry plan](docs/V096_RUNTIME_TELEMETRY.md).
 

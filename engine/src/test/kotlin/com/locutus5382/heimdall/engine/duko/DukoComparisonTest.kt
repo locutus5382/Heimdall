@@ -59,6 +59,18 @@ class DukoComparisonTest {
         assertTrue("MIXED_RUNTIME_DEVICE_EVIDENCE_ONLY" in many.warnings)
     }
 
+    @Test fun playstationAndXboxRuntimeComparisonsQualifyDeviceDeltas() {
+        for ((left, right) in listOf("ARMSX2" to "ARMSX3",
+            "ARMSX3" to "Xendroid Plus", "Xendroid" to "Xendroid+")) {
+            val a = input(1, 20.0, context.copy(emulator = left))
+            val b = input(2, 30.0, context.copy(emulator = right))
+            val report = DukoComparison.compare(a, b)
+            assertEquals(DukoComparisonQuality.CAUTION, report.quality)
+            assertTrue("CROSS_RUNTIME_COMPARE_DEVICE_SIGNALS_NOT_GAME_PERFORMANCE" in report.contextWarnings)
+            assertEquals(10.0, report.metrics.getValue(DukoMetric.CPU_LOAD).delta!!, 1e-9)
+        }
+    }
+
     @Test fun differentGameOrInterruptedSessionBlocksNumericalComparison() {
         val changed = context.copy(game = "Metroid")
         for (b in listOf(input(2, 30.0, changed),

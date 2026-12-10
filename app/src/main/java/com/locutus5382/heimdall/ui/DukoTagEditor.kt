@@ -103,7 +103,8 @@ private val runtimeCatalog = listOf(
     "WatermelonDS",
     "X1 BOX",
     "X360 Mobile",
-    "Xendroid"
+    "Xendroid",
+    "Xendroid Plus"
 )
 
 /**
@@ -199,7 +200,8 @@ internal fun DukoTagEditor(sessionId: Long? = null) {
             modifier = Modifier.fillMaxWidth())
         Text("GAMING RUNTIME · choose or enter a version", color = DukoMuted)
         DukoOptions(
-            choices = listOf("Eden", "Eden (Nightly)", "Peanuts Native", "Native Android"),
+            choices = listOf("Eden", "Eden (Nightly)", "Peanuts Native", "Native Android",
+                "ARMSX2", "ARMSX3", "Xendroid Plus"),
             selected = tags.emulator,
             onChoose = { declared(tags.copy(emulator = it)) }
         )
@@ -209,7 +211,7 @@ internal fun DukoTagEditor(sessionId: Long? = null) {
         OutlinedTextField(
             value = emulatorFilter,
             onValueChange = { emulatorFilter = it },
-            label = { Text("Find runtime (e.g. Peanuts Native, NetherSX2)") },
+            label = { Text("Find runtime (e.g. ARMSX3, Xendroid Plus)") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
