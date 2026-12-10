@@ -205,7 +205,9 @@ internal fun V2PerformanceContextTimeline(
             enabled = sessionStartVisible,
             onClick = { onInspectAt(sessionStartMs) },
         ) {
-            Text(if (sessionStartVisible) "+00:00  /  START • DECLARED SETUP"
+            val setupLabel = if (marked?.origin == MeasurementOrigin.USER_DECLARED &&
+                labels.isNotEmpty()) "USER-DECLARED SETUP" else "CONTEXT UNKNOWN"
+            Text(if (sessionStartVisible) "+00:00  /  START • " + setupLabel
                 else "RUN START OUTSIDE SELECTED RANGE", fontSize = 11.sp)
         }
         Text(if (labels.isEmpty()) "No performance/fan/driver context was recorded."
