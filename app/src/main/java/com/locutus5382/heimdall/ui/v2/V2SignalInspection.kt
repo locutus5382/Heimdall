@@ -34,6 +34,15 @@ internal fun V2DualSignalInspector(report: DukoFoundationReport) {
     val choices = report.timelines.entries
         .filter { it.value.trace.isNotEmpty() }
         .map { it.key }
+    var first by rememberSaveable(report.sessionId, report.window) {
+        mutableStateOf("CPU LOAD")
+    }
+    var second by rememberSaveable(report.sessionId, report.window) {
+        mutableStateOf("CPU TEMP")
+    }
+    val a = first.takeIf { it in choices } ?: choices.firstOrNull()
+    val b = second.takeIf { it in choices && it != a }
+        ?: choices.firstOrNull { it != a }
     V2Surface {
         Text("LINKED SIGNAL INSPECTOR  /  TWO MEASURED LANES",
             color = V2Palette.cyan, fontWeight = FontWeight.Bold,
@@ -46,15 +55,6 @@ internal fun V2DualSignalInspector(report: DukoFoundationReport) {
                 "Missing sensor values stay unknown.",
                 color = V2Palette.muted, fontSize = 11.sp)
         } else {
-            var first by rememberSaveable(report.sessionId, report.window) {
-                mutableStateOf("CPU LOAD")
-            }
-            var second by rememberSaveable(report.sessionId, report.window) {
-                mutableStateOf("CPU TEMP")
-            }
-            val a = first.takeIf { it in choices } ?: choices.first()
-            val b = second.takeIf { it in choices && it != a }
-                ?: choices.first { it != a }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("PRIMARY SIGNAL", color = V2Palette.muted, fontSize = 10.sp)
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -86,27 +86,15 @@ internal fun V2DualSignalInspector(report: DukoFoundationReport) {
             }
         }
     }
-    if (choices.size >= 2) {
-        // Keep selection state within the same composition as the chooser.
-        // This subview uses the two selected labels, independently scaled.
-        V2DualTracePair(report)
+    if (a != null && b != null) {
+        V2DualTracePair(report, a, b)
     }
 }
 
 @Composable
-private fun V2DualTracePair(report: DukoFoundationReport) {
-    val choices = report.timelines.entries
-        .filter { it.value.trace.isNotEmpty() }.map { it.key }
-    if (choices.size < 2) return
-    var first by rememberSaveable(report.sessionId, report.window) {
-        mutableStateOf("CPU LOAD")
-    }
-    var second by rememberSaveable(report.sessionId, report.window) {
-        mutableStateOf("CPU TEMP")
-    }
-    val a = first.takeIf { it in choices } ?: choices.first()
-    val b = second.takeIf { it in choices && it != a }
-        ?: choices.first { it != a }
+private fun V2DualTracePair(
+    report: DukoFoundationReport, a: String, b: String,
+) {
     listOf(a to V2Palette.cyan, b to V2Palette.amber).forEachIndexed { index, pair ->
         val signal = report.timelines[pair.first] ?: return@forEachIndexed
         V2RecordedTrace(
@@ -233,8 +221,8 @@ internal fun V2PerformanceContextTimeline(
                     }
                     Column {
                         Text(event.policyId + " · " +
-                            if (event.restricted) "Observed restricted ceiling"
-                            else "Observed ceiling restored",
+                            (if (event.restricted) "Observed restricted ceiling"
+                            else "Observed ceiling restored"),
                             color = V2Palette.text, fontSize = 11.sp)
                         Text("Active " + event.activeMaxMHz + " MHz / hardware " +
                             event.hardwareMaxMHz + " MHz",
