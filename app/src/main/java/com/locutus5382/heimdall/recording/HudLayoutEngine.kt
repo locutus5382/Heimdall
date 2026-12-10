@@ -52,7 +52,8 @@ internal class HudLayoutEngine(private val fontFactor: Float = 1f) {
     // Stable width budgets: a 99→100% transition must never resize the HUD.
     // The measured current value may exceed the budget, but never gets clipped.
     private fun representative(metric: HudMetric): String = when (metric) {
-        HudMetric.CPU_LOAD, HudMetric.GPU_LOAD, HudMetric.BATTERY -> "100%"
+        HudMetric.CPU_LOAD, HudMetric.GPU_LOAD, HudMetric.BATTERY,
+        HudMetric.BUSIEST_CORE -> "100%"
         HudMetric.BATTERY_TEMP, HudMetric.CPU_TEMP, HudMetric.GPU_TEMP -> "100.0°C"
         HudMetric.CPU_CLOCK, HudMetric.GPU_CLOCK -> "9999 MHz"
         HudMetric.FREE_MEMORY -> "99999 MiB"

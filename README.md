@@ -6,7 +6,7 @@ does **not** estimate FPS, modify device frequencies, require root or upload dat
 
 **Development branch:** [`design/product-reset-v1`](https://github.com/locutus5382/Heimdall/tree/design/product-reset-v1)  
 **Application ID:** `com.locutus5382.heimdall`  
-**Current source version:** `0.9.3-odin-hud-qa` (versionCode 20)  
+**Current source version:** `0.9.4-inspection-qa` (versionCode 21)  
 **Status as of 9 December 2026:** Odin QA candidate, **not** a public release or an
 Odin 2 Portal hardware-verified release.
 
@@ -21,12 +21,16 @@ or install it as if it were the active application.
   control in Android Quick Settings.
 - **HUD:** one configurable, WindowManager-hosted Compose overlay with up to
   eight measurements, adjustable font/opacity/width, independent position
-  pinning and icon-only touch lock. Its separate unlock control remains
+  pinning and icon-only touch lock. A selectable busiest-core reading uses
+  existing recorded per-core evidence; no extra sampling occurs. Its separate
+  unlock control remains
   reachable in touch-through mode. The HUD is not another data collector.
 - **ANALYZE:** DUKO results-first presentation, evidence coverage, medians,
   P95, extrema and timestamps; connected source-qualified CPU/GPU charts,
   synchronized inspection cursor, range controls, 1×–8× chart zoom/pan,
   CPU core/policy behavior, residency, thermal trends, PSI and event timeline.
+  Analytics 2.1 adds evidence-qualified busiest-core pressure, a linked
+  two-signal explorer with separate units, and saved context/policy-cap timeline.
 - **RUNS & COMPARE:** SQLite-backed sessions, original evidence export,
   optional elapsed-time 2–6-run CPU/GPU overlays, qualified A/B and multi-run
   comparisons and offline DUKO comparison reports.
@@ -65,7 +69,7 @@ and API 35 emulator recorder/SQLite acceptance.
 For a physical test, use only a **fully green push-event** workflow run
 matching the exact integrated source commit, not a synthetic pull-request
 merge artifact. The optimized installable QA artifact is
-`HEIMDALL-v0.9.3-odin-hud-qa-lean-debug`; verify its
+`HEIMDALL-v0.9.4-inspection-qa-lean-debug`; verify its
 `heimdall-apk-sha256.txt` before installation.
 
 GitHub Actions uses temporary debug signing. If an upgrade fails due to
@@ -108,6 +112,7 @@ checksum manifest and match the build SHA printed in Heimdall Tools.
 - [Master product blueprint](docs/BIFROST_V2_MASTER_PRODUCT_BLUEPRINT.md)
 - [Design language](docs/BIFROST_V2_VISUAL_LANGUAGE.md)
 - [Delivery roadmap / original design history](docs/BIFROST_V2_DELIVERY_ROADMAP.md)
+- [VTools source review and FPS measurement restrictions](docs/VTOOLS_HUD_ANALYSIS_AND_FPS_PROVENANCE.md)
 - [DUKO foundations](docs/DUKO_FOUNDATION.md)
 - [DUKO M1.8 analysis specification](docs/M1_8_DUKO_BCD.md)
 - [DUKO insights, range analysis, multi-run and overhead notes](docs/M2_2_K_OVERHEAD_AND_RC_GATES.md)

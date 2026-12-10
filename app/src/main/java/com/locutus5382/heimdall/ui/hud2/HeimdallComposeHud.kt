@@ -99,6 +99,9 @@ private fun reading(item: HudMetric, sample: DeviceSample?): Pair<String, String
         sample?.thermalHeadroom?.takeIf { it.isFinite() && it in 0.0..10.0 }, 2)
     HudMetric.BATTERY_POWER -> "BAT DRAW" to batteryDischargeW(sample)
         ?.let { number(it, 1) + " W" }.orEmpty().ifEmpty { "—" }
+    HudMetric.BUSIEST_CORE -> busiestObservedCpuCore(sample)?.let { (id, load) ->
+        "CORE C$id" to percent(load)
+    } ?: ("BUSY CORE" to "—")
 }
 
 /** Battery discharge only, never total system/game power. */
@@ -197,8 +200,9 @@ fun HeimdallHud2(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     group.forEach { metric ->
                         Box(Modifier.weight(1f)) {
-                            HudValue(metric, state.sample, Ink.white,
-                                false, p.textScale)
+                            HudValue(metric, state.sample,
+                                if (metric == values.firstOrNull()) Ink.cyan else Ink.white,
+                                metric == values.firstOrNull(), p.textScale)
                         }
                     }
                     if (group.size == 1) Spacer(Modifier.weight(1f))
@@ -209,21 +213,25 @@ fun HeimdallHud2(
                     horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     group.forEach { metric ->
                         Box(Modifier.weight(1f)) {
-                            HudValue(metric, state.sample, Ink.white,
-                                false, p.textScale)
+                            HudValue(metric, state.sample,
+                                if (metric == values.firstOrNull()) Ink.cyan else Ink.white,
+                                metric == values.firstOrNull(), p.textScale)
                         }
                     }
                     repeat(4 - group.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            HudLayout.CARD, HudLayout.SPINE -> values.forEach { metric ->
+            HudLayout.CARD, HudLayout.SPINE -> values.forEachIndexed { index, metric ->
                 val (name, value) = reading(metric, state.sample)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(name, color = Ink.muted, fontSize = (8f * p.textScale).sp,
                         modifier = Modifier.weight(1f), maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
-                    Text(value, color = Ink.white, fontWeight = FontWeight.SemiBold,
-                        fontSize = (10f * p.textScale).sp, maxLines = 1,
+                    Text(value,
+                        color = if (index == 0) Ink.cyan else Ink.white,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = ((if (index == 0) 11.5f else 10f) * p.textScale).sp,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
                 }
                 Box(Modifier.fillMaxWidth().height(0.5.dp)
@@ -401,7 +409,7 @@ private fun HudValue(item: HudMetric, sample: DeviceSample?, tint: Color,
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(name, fontSize = (8f * fontScale).sp, color = Ink.muted, maxLines = 1)
         Text(result, color = tint, fontWeight = FontWeight.SemiBold,
-            fontSize = ((if (large) 16f else 12f) * fontScale).sp, maxLines = 1,
+            fontSize = ((if (large) 14f else 12f) * fontScale).sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis)
     }
 }
