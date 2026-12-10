@@ -59,6 +59,14 @@ data class HudRenderState(
                         pct(sample?.cpuLoadPercent),
                         sample?.cpuLoadPercent?.takeIf { it.isFinite() && it in 0.0..100.0 }
                             ?.div(100.0)?.toFloat())
+                    HudMetric.BUSIEST_CORE -> {
+                        val peak = sample?.busiestObservedCore()
+                        HudReadout(key, "BUSY CORE",
+                            peak?.let { (id, value) ->
+                                "C" + id + " " + pct(value)
+                            } ?: "—",
+                            peak?.second?.div(100.0)?.toFloat())
+                    }
                     HudMetric.GPU_CLOCK -> HudReadout(key, "GPU CLK",
                         sample?.gpuClockMHz?.takeIf { it > 0L }
                             ?.let { "$it MHz" } ?: "—", null)
