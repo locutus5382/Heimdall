@@ -41,7 +41,7 @@ internal fun V2XendroidImportPanel() {
                     runCatching {
                         context.contentResolver.openInputStream(uri)?.use {
                             XendroidRunReportReader.read(it)
-                        } ?: error("Could not open the selected file.")
+                        } ?: throw IllegalArgumentException("Could not open the selected file.")
                     }
                 }
                 imported = result.getOrNull()
