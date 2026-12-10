@@ -28,6 +28,9 @@ internal object XendroidRunReportReader {
     private const val MAX_JSON_BYTES = 512 * 1024
     private const val REPORT_ENTRY = "run-report.json"
 
+    private fun isVersionOne(value: Any?): Boolean =
+        (value is Int && value == 1) || (value is Long && value == 1L)
+
     fun read(stream: InputStream): XendroidImportedRun {
         val content = ZipInputStream(stream.buffered()).use { archive ->
             val entry = archive.nextEntry
@@ -58,14 +61,14 @@ internal object XendroidRunReportReader {
         } catch (_: Exception) {
             throw IllegalArgumentException("Xendroid report JSON is invalid.")
         }
-        if (root.optInt("version", -1) != 1) {
+        if (!isVersionOne(root.opt("version"))) {
             throw IllegalArgumentException("Unsupported Xendroid report version.")
         }
         val run = root.optJSONObject("run")
             ?: throw IllegalArgumentException("No run record in the Xendroid report.")
         val performance = run.optJSONObject("performance")
             ?: throw IllegalArgumentException("No frame-time measurements in the report.")
-        if (performance.optInt("version", 1) != 1) {
+        if (performance.has("version") && !isVersionOne(performance.opt("version"))) {
             throw IllegalArgumentException("Unsupported performance-data version.")
         }
         val rawBins = performance.optJSONArray("frameTimeHistogramMs")
@@ -85,12 +88,12 @@ internal object XendroidRunReportReader {
         }
         val bounds = DukoFrameTimeHistogram.analyze(bins)
             ?: throw IllegalArgumentException("Insufficient or invalid per-frame evidence.")
-        val title = run.optString("titleId").trim()
+        val title = (run.opt("titleId") as? String).orEmpty().trim()
             .takeIf { it.matches(Regex("[0-9A-Fa-f]{8}")) }?.uppercase()
-        val state = run.optString("state", "UNKNOWN")
+        val state = (run.opt("state") as? String).orEmpty()
             .takeIf { it in setOf("RUNNING", "ENDED", "FAILED", "INTERRUPTED") }
             ?: "UNKNOWN"
-        val build = run.optString("buildVersion").trim()
+        val build = (run.opt("buildVersion") as? String).orEmpty().trim()
             .takeIf { it.isNotBlank() }?.take(64)
         return XendroidImportedRun(title, state, build, bounds)
     }
