@@ -33,8 +33,9 @@ object CorePressureAnalysis {
         val average = core.averageLoadPercent
             ?.takeIf { it.isFinite() && it in 0.0..100.0 } ?: return null
         val aggregate = aggregateCpu?.takeIf {
-            it.coverage >= 0.60 && it.sampleMean?.isFinite() == true
-        }?.sampleMean?.takeIf { it in 0.0..100.0 }
+            it.window == activity.window && it.coverage >= 0.60 &&
+                it.timeWeightedMean?.isFinite() == true
+        }?.timeWeightedMean?.takeIf { it in 0.0..100.0 }
         val ledMs = activity.cores.sumOf { it.ledObservedMs.coerceAtLeast(0L) }
         val share = if (ledMs > 0L)
             100.0 * core.ledObservedMs.coerceAtLeast(0L) / ledMs
