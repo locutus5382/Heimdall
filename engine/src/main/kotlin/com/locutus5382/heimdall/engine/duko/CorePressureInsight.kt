@@ -47,7 +47,7 @@ object CorePressureAnalysis {
             average >= 75.0 && aggregate <= 60.0 &&
             average - aggregate >= 20.0 &&
             activity.coverageFraction >= 0.80 &&
-            aggregateCpu.coverage >= 0.80
+            (aggregateCpu?.coverage ?: 0.0) >= 0.80
         return CorePressureInsight(
             coreId = core.coreId,
             averagePercent = average,
