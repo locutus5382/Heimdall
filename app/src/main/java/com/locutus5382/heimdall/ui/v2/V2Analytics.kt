@@ -46,8 +46,8 @@ private enum class V2AnalysisSection(val label: String) {
     EVENTS("Events"), INSIGHTS("Insights"),
 }
 private enum class V2ExploreLane(val label: String) {
-    LOAD("CPU / GPU"), THERMALS("Thermals"), CLOCKS("Clocks"),
-    MEMORY("PSI / RAM"), CORES("Cores"),
+    LINKED("Linked signals"), LOAD("CPU / GPU"), THERMALS("Thermals"),
+    CLOCKS("Clocks"), MEMORY("PSI / RAM"), CORES("Cores"),
 }
 
 @Composable
@@ -177,6 +177,7 @@ internal fun V2AnalyticsScreen(
                                 }
                                 .map { it.startMs }.distinct().take(12),
                         )
+                        V2CorePressureSpotlight(report)
                         V2ResultsEvidenceSummary(report)
                     }
                     V2AnalysisSection.EXPLORE -> {
@@ -194,6 +195,7 @@ internal fun V2AnalyticsScreen(
                         when (V2ExploreLane.entries.firstOrNull {
                             it.name == exploreLane
                         } ?: V2ExploreLane.LOAD) {
+                            V2ExploreLane.LINKED -> V2DualSignalInspector(report)
                             V2ExploreLane.LOAD -> V2RecordedTrace(
                                 title = "CPU / GPU UTILIZATION  /  RECORDED TIME",
                                 traces = listOfNotNull(
@@ -216,10 +218,22 @@ internal fun V2AnalyticsScreen(
                         }
                     }
                     V2AnalysisSection.HARDWARE -> {
+                        V2CorePressureSpotlight(report)
                         V2CoreDashboard(report)
                         V2ClocksDashboard(report)
                     }
                     V2AnalysisSection.EVENTS -> {
+                        V2PerformanceContextTimeline(
+                            report = report,
+                            context = state.detail?.context,
+                            sessionStartMs = state.detail?.duko?.window?.startMs
+                                ?: report.window.startMs,
+                            onInspectAt = { timestamp ->
+                                timeFraction = windowFractionForTime(
+                                    report.window, timestamp)
+                                section = V2AnalysisSection.RESULTS.name
+                            },
+                        )
                         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             V2AnalysisChip("Event timeline", eventPage == "EVENTS") {
                                 eventPage = "EVENTS"
