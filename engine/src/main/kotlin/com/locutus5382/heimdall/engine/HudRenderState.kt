@@ -94,6 +94,13 @@ data class HudRenderState(
                         sample?.batteryCurrentUa?.let {
                             String.format(Locale.US, "%.0f mA", it / 1000.0)
                         } ?: "—", null)
+                    HudMetric.BUSIEST_CORE -> {
+                        val busiest = busiestObservedCpuCore(sample)
+                        HudReadout(key,
+                            busiest?.first?.let { "CORE C$it" } ?: "BUSY CORE",
+                            pct(busiest?.second),
+                            busiest?.second?.div(100.0)?.toFloat())
+                    }
                     HudMetric.BATTERY_POWER -> {
                         // Only measured battery discharge; charging/unknown
                         // current is not zero device/game power.
