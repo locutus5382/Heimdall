@@ -1,0 +1,60 @@
+package com.locutus5382.heimdall.ui.v2
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class XendroidRunReportReaderAndroidTest {
+    private fun zip(json: String, entry: String = "run-report.json"): ByteArray {
+        val buffer = ByteArrayOutputStream()
+        ZipOutputStream(buffer).use {
+            it.putNextEntry(ZipEntry(entry))
+            it.write(json.toByteArray(Charsets.UTF_8))
+            it.closeEntry()
+        }
+        return buffer.toByteArray()
+    }
+
+    private fun report(bins: String): String = """
+        {"version":1,"run":{"titleId":"4d5307e6","state":"ENDED",
+        "buildVersion":"v0.5.1","performance":{"version":1,
+        "frameTimeHistogramMs":[$bins]}}}
+    """.trimIndent()
+
+    @Test fun trimmedXendroidFrameHistogramIsImportedCorrectly() {
+        val hist = List(17) { if (it == 16) "100" else "0" }.joinToString(",")
+        val item = XendroidRunReportReader.read(ByteArrayInputStream(zip(report(hist))))
+        assertEquals("4D5307E6", item.titleId)
+        assertEquals("ENDED", item.runState)
+        assertEquals("v0.5.1", item.upstreamBuild)
+        assertEquals(100L, item.bounds.measuredGuestFrames)
+        assertEquals(17, item.bounds.p99UpperMs)
+    }
+
+    @Test fun rejectsWrongEntryAndMissingFramesWithoutInventingZeros() {
+        val hist = List(17) { if (it == 16) "100" else "0" }.joinToString(",")
+        assertTrue(runCatching {
+            XendroidRunReportReader.read(ByteArrayInputStream(zip(report(hist), "timeline.txt")))
+        }.isFailure)
+        assertTrue(runCatching {
+            XendroidRunReportReader.read(ByteArrayInputStream(zip(report(""))))
+        }.isFailure)
+    }
+
+    @Test fun boundedDecodeRejectsZipBombAndMalformedHistogram() {
+        val huge = " ".repeat(550_000)
+        assertTrue(runCatching {
+            XendroidRunReportReader.read(ByteArrayInputStream(zip(huge)))
+        }.isFailure)
+        assertTrue(runCatching {
+            XendroidRunReportReader.read(ByteArrayInputStream(zip(report("-1,100"))))
+        }.isFailure)
+    }
+}

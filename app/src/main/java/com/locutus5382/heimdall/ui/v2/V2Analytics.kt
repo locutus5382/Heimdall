@@ -60,6 +60,7 @@ internal fun V2AnalyticsScreen(
     var section by rememberSaveable { mutableStateOf(V2AnalysisSection.RESULTS.name) }
     var exploreLane by rememberSaveable { mutableStateOf(V2ExploreLane.LOAD.name) }
     var eventPage by rememberSaveable { mutableStateOf("EVENTS") }
+    var showExternalReport by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(refreshKey) { model.refresh(refreshKey) }
     val newest = state.history.firstOrNull()?.id
     LaunchedEffect(newest, state.loadingHistory, state.expandedId) {
@@ -82,6 +83,14 @@ internal fun V2AnalyticsScreen(
                 onClick = { onCompare(selectedId) }
             ) { Text("COMPARE RUNS", color = V2Palette.cyan) }
         }
+        Row(Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End) {
+            V2AnalysisChip(
+                "EXTERNAL REPORT",
+                showExternalReport
+            ) { showExternalReport = !showExternalReport }
+        }
+        if (showExternalReport) V2XendroidImportPanel()
         if (state.history.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)) {

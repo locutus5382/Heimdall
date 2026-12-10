@@ -37,3 +37,24 @@ cross-app access exists in this change.** The helper must never be fed one-secon
 FPS averages, compositor refresh, or simulated frames as guest-frame evidence.
 Actual imported evidence requires verified provenance and clock alignment;
 source licensing must be cleared before distributing any merged APK.
+
+## Manual Xendroid+ run-report ZIP import (review candidate)
+
+Xendroid+ user-facing Share run report generates a bounded ZIP with root
+`run-report.json` first and `timeline.txt` second. Its v1 JSON includes
+`run.performance.frameTimeHistogramMs`, a **trimmed** list of per-frame
+millisecond-bucket counts. The engine now accepts 1–251 histogram bins and
+preserves the >=250 ms open-tail semantics. See upstream
+`app/src/main/java/xendroid/compose/sessions/RunReport.kt` and
+`RunPerformance.kt` at revision
+`8b1919d36a2634759d829342f1524678c5e1c1fc`.
+
+Under Analyze > External report, the user can select a ZIP through Android's
+document picker (read-only, no new permission). Import only reads the first
+entry and caps decompression at 512 KiB; malformed or unsupported evidence
+stays unavailable. The UI shows median/P95/P99/P99.9 percentile **upper
+bounds** of actual guest-frame timing; reports are explicitly marked
+user-supplied/unverified and remain transient rather than joining a
+Heimdall SQLite session. No live FPS, 1% low, clock synchronization, runtime
+control or cross-app reads are implemented. The import format is a
+documented Xendroid+ convention, not a standardized telemetry protocol.

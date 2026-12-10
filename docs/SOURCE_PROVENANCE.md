@@ -95,3 +95,14 @@ Upstream license: https://github.com/keiretrogaming/pulse/blob/main/LICENSE
 - This replaces the earlier structurally similar class, **but does not by itself
   prove clean provenance**. The wider HUD source, any other structural overlap,
   and license compatibility still require independent review before release.
+
+## Xendroid run-report ZIP reader (independent parser, user-driven)
+
+- Reference: `app/src/main/java/xendroid/compose/sessions/RunReport.kt`
+  at commit `8b1919d36a2634759d829342f1524678c5e1c1fc`.
+- Our Android parser `ui/v2/XendroidRunReportReader.kt` is a new bounded
+  format reader, not copied Xendroid code. Its histogram math delegates
+  to the attributed AGPL `DukoFrameTimeHistogram` adapter.
+- User-selected files only; supports one v1 report JSON and 1–251
+  frame-time bins, retains source caveats and prevents uncontrolled ZIP
+  extraction, uploads, private data acquisition or automatic FPS claims.

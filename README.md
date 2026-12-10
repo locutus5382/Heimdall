@@ -45,6 +45,9 @@ this issue. Read [NOTICE.md](NOTICE.md),
   P95, extrema and timestamps; connected source-qualified CPU/GPU charts,
   synchronized inspection cursor, range controls, 1×–8× chart zoom/pan,
   CPU core/policy behavior, residency, thermal trends, PSI and event timeline.
+- **EXTERNAL RUN REPORT:** Optional on-device import of user-selected Xendroid+
+  run-report ZIPs in Analyze; reports verified histogram-bin bounds only,
+  without joining recordings or claiming an authenticated FPS source.
 - **RUNS & COMPARE:** SQLite-backed sessions, original evidence export,
   optional elapsed-time 2–6-run CPU/GPU overlays, qualified A/B and multi-run
   comparisons and offline DUKO comparison reports.
