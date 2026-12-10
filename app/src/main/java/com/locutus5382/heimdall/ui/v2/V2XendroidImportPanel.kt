@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -37,19 +38,21 @@ internal fun V2XendroidImportPanel() {
             imported = null
             error = null
             scope.launch {
-                val result = withContext(Dispatchers.IO) {
-                    runCatching {
+                try {
+                    val record = withContext(Dispatchers.IO) {
                         context.contentResolver.openInputStream(uri)?.use {
                             XendroidRunReportReader.read(it)
                         } ?: throw IllegalArgumentException("Could not open the selected file.")
                     }
-                }
-                imported = result.getOrNull()
-                error = result.exceptionOrNull()?.let { problem ->
-                    if (problem is IllegalArgumentException) problem.message
+                    imported = record
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (problem: Exception) {
+                    error = if (problem is IllegalArgumentException) problem.message
                     else "Could not read the selected ZIP."
+                } finally {
+                    loading = false
                 }
-                loading = false
             }
         }
     }
