@@ -27,10 +27,25 @@ class DukoFrameTimeHistogramTest {
             bins(16 to 50L, 250 to 50L)
         )!!
         assertEquals(17, result.medianUpperMs)
-        assertEquals(250, result.p95UpperMs)
-        assertEquals(250, result.p99UpperMs)
+        assertEquals(DukoFrameTimeHistogram.OPEN_TAIL_MARKER, result.p95UpperMs)
+        assertEquals(DukoFrameTimeHistogram.OPEN_TAIL_MARKER, result.p99UpperMs)
         assertEquals("≥250 ms", result.formatUpperBound(result.p99UpperMs))
         assertEquals("<17 ms", result.formatUpperBound(result.medianUpperMs))
+    }
+
+    @Test fun boundedLastBucketIsNotOpenTail() {
+        val result = DukoFrameTimeHistogram.analyze(bins(249 to 100L))!!
+        assertEquals(250, result.p99UpperMs)
+        assertEquals("<250 ms", result.formatUpperBound(result.p99UpperMs))
+    }
+
+    @Test fun exactRanksAtLongLimit() {
+        val halfRoundedUp = Long.MAX_VALUE / 2 + 1
+        val result = DukoFrameTimeHistogram.analyze(
+            bins(16 to halfRoundedUp, 17 to (Long.MAX_VALUE - halfRoundedUp))
+        )!!
+        assertEquals(17, result.medianUpperMs)
+        assertEquals(18, result.p99UpperMs)
     }
 
     @Test fun invalidShapesAndNegativeCountsAreUnknownNotZeros() {
