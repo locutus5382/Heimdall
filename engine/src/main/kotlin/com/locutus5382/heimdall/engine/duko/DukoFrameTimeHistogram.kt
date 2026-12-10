@@ -30,7 +30,7 @@ data class DukoFrameTimeBounds(
         else "<${upperMs} ms"
 }
 
-/** Accepts 251 bins: indices 0..249 represent [n, n+1) ms; bin 250 means >=250 ms. */
+/** Accepts 1..251 bins: Xendroid trims trailing zero buckets on export.\n * Indices 0..249 represent [n, n+1) ms; bucket 250 means >=250 ms. */
 object DukoFrameTimeHistogram {
     const val OPEN_TAIL_MS = 250
     const val REQUIRED_BIN_COUNT = OPEN_TAIL_MS + 1
@@ -38,11 +38,11 @@ object DukoFrameTimeHistogram {
 
     /**
      * No invented FPS or percentile from one-second averages.
-     * Null means invalid, empty, overflowed or inadequately supported evidence.
+     * Null means invalid, empty, overflowed or inadequately supported evidence.\n     * Trailing zero buckets may be omitted by Xendroid's frameDeltas().
      * This is intentionally a bounded, pure-engine operation.
      */
     fun analyze(perFrameBins: List<Long>): DukoFrameTimeBounds? {
-        if (perFrameBins.size != REQUIRED_BIN_COUNT) return null
+        if (perFrameBins.isEmpty() || perFrameBins.size > REQUIRED_BIN_COUNT) return null
         var count = 0L
         for (n in perFrameBins) {
             if (n < 0L || count > Long.MAX_VALUE - n) return null

@@ -35,10 +35,20 @@ class DukoFrameTimeHistogramTest {
 
     @Test fun invalidShapesAndNegativeCountsAreUnknownNotZeros() {
         assertNull(DukoFrameTimeHistogram.analyze(emptyList()))
-        assertNull(DukoFrameTimeHistogram.analyze(List(250) { 100L }))
+        assertNull(DukoFrameTimeHistogram.analyze(List(252) { 100L }))
         assertNull(DukoFrameTimeHistogram.analyze(bins(16 to -1L, 17 to 100L)))
         assertNull(DukoFrameTimeHistogram.analyze(bins(16 to 29L)))
         assertNull(DukoFrameTimeHistogram.analyze(bins(16 to Long.MAX_VALUE, 17 to 1L)))
+    }
+
+    @Test fun acceptsXendroidExportWithTrimmedTrailingZeroBuckets() {
+        // Xendroid RunPerformance.frameDeltas() drops trailing zero bins.
+        val trimmed = List(17) { bucket -> if (bucket == 16) 100L else 0L }
+        val stats = DukoFrameTimeHistogram.analyze(trimmed)!!
+        assertEquals(100L, stats.measuredGuestFrames)
+        assertEquals(17, stats.medianUpperMs)
+        assertEquals(17, stats.p99UpperMs)
+        assertEquals(17, stats.p999UpperMs)
     }
 
     @Test fun acceptsThirtyMeasuredFramesAndMissingTail() {
