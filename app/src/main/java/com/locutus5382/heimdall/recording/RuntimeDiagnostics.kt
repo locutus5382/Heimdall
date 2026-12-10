@@ -55,6 +55,8 @@ class RuntimeDiagnostics(context: Context) {
             File(path).bufferedReader().use { it.readLine() != null }
         }.getOrDefault(false)
 
+        line("Selected next-session sampling cadence ms",
+            RecordingCadenceStore(app).intervalMs())
         line("Android", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         line("Device", "${Build.MANUFACTURER} ${Build.MODEL}")
         line("CPU architecture", Build.SUPPORTED_ABIS.firstOrNull())
@@ -176,6 +178,21 @@ class RuntimeDiagnostics(context: Context) {
             runCatching {
                 android.os.Debug.getNativeHeapAllocatedSize() / 1024L
             }.getOrNull())
+        val runtime = Runtime.getRuntime()
+        line("Heimdall managed heap used KiB (on demand)",
+            (runtime.totalMemory() - runtime.freeMemory()).coerceAtLeast(0L) / 1024L)
+        line("Heimdall managed heap limit KiB (on demand)", runtime.maxMemory() / 1024L)
+        val systemMemory = runCatching {
+            android.app.ActivityManager.MemoryInfo().also {
+                (app.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager)
+                    .getMemoryInfo(it)
+            }
+        }.getOrNull()
+        line("System available RAM MiB (on demand)",
+            systemMemory?.availMem?.div(1024L * 1024L))
+        line("System low-memory threshold MiB",
+            systemMemory?.threshold?.div(1024L * 1024L))
+        line("System low-memory flag", systemMemory?.lowMemory)
         line("Process CPU time since launch ms",
             runCatching { android.os.Process.getElapsedCpuTime() }.getOrNull())
         // Android exit records distinguish low-memory process kills from

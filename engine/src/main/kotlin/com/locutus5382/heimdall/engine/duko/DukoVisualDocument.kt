@@ -37,7 +37,7 @@ object DukoVisualReport {
             (v.durationMs / 1000L) + "s)"
     private val standardCaveats = listOf(
         "DUKO Report: device telemetry comparisons only.",
-        "Reported game/emulator/driver/fan/tuner settings are user-declared.",
+        "Reported game/runtime/driver/fan/tuner settings are user-declared.",
         "Matching tags do not establish identical gameplay workloads.",
         "Observed clocks, temperatures and load do not measure FPS or frame pacing.",
         "Differences do not prove causality, improvement or a winning setting.",

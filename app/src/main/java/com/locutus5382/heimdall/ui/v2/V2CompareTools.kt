@@ -114,6 +114,10 @@ internal fun V2CompareScreen(
                     Text("A #" + result.sessionA + "  →  B #" + result.sessionB +
                         "   /   " + result.quality,
                         color = V2Palette.cyan, fontWeight = FontWeight.Bold)
+                    if ("CROSS_RUNTIME_COMPARE_DEVICE_SIGNALS_NOT_GAME_PERFORMANCE" in result.contextWarnings) {
+                        Text("Cross-runtime A/B · compare device signals only. Match game scene, resolution, FPS cap, frame generation and driver; no game-performance winner is inferred.",
+                            color = V2Palette.amber, fontSize = 12.sp)
+                    }
                     result.contextWarnings.forEach { warning ->
                         Text(warning.replace('_', ' '), color = V2Palette.amber,
                             fontSize = 11.sp)

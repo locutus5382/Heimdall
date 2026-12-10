@@ -6,7 +6,7 @@ does **not** estimate FPS, modify device frequencies, require root or upload dat
 
 **Development branch:** [`design/product-reset-v1`](https://github.com/locutus5382/Heimdall/tree/design/product-reset-v1)  
 **Application ID:** `com.locutus5382.heimdall`  
-**Current source version:** `0.9.4-analytics-focus-qa` (versionCode 21)  
+**Current source version:** `0.9.6-runtime-aware-qa` (versionCode 25)  
 **Status as of 10 December 2026:** Odin QA candidate, **not** a public release or an
 Odin 2 Portal hardware-verified release.
 
@@ -41,6 +41,31 @@ the same as official Android thermal headroom.
 **Odin QA additions:** the minimized edge dock, one-tap recovery after process
 loss, and recorder-safe idle HUD service cleanup are included in this QA
 candidate. They still require physical Odin/Eden acceptance testing.
+
+## v0.9.6 runtime-aware QA
+
+- Setup offers Eden, Eden Nightly, Eden Duo, Peanuts Native, native Android, ARMSX2, ARMSX3, Xendroid Plus and the existing emulator catalog. No automatic app detection or new permissions.
+- Compare qualifies mixed-runtime device measurements without inferring an FPS or gameplay winner. Existing stored labels and sessions remain compatible.
+- See [cross-runtime telemetry plan](docs/V096_RUNTIME_TELEMETRY.md).
+
+## v0.9.6 thermal evidence QA
+
+- Thermal analytics reads existing timestamped Android headroom and status, summarizes normalized distance to severe pressure and counts simultaneous observed CPU policy restrictions. No new polling or schema.
+- Missing numeric headroom remains unknown; Android status provides qualitative fallback only. No causal game throttling or FPS inference.
+- See [advanced telemetry source review](docs/V096_THERMAL_AND_FPS.md).
+
+## v0.9.5 lightweight QA
+
+- Live recorder offers Standard (2s, default) and Lightweight (3s). All START controls use the same local next-session preference.
+- Cadence is locked per session and written atomically to the existing SQLite interval field. DUKO analysis reads that field. Lightweight reduces nominal read/write frequency by one-third, not measured CPU/RAM by one-third.
+- HUD safety freshness thresholds remain unchanged; less frequent sampling can miss brief changes. Use Standard for higher-resolution analysis.
+
+## v0.9.5 stability QA
+
+- Preserve the normal 2-second cadence; skip consumed deadlines and wait a full interval after an overrun instead of issuing catch-up reads.
+- Disabled HUD does not build graph snapshots or evaluate alerts; window-detachment ownership remains intact.
+- Diagnostics add managed heap and Android's device memory-pressure flags on demand, not in the sensor loop.
+- See [Odin stability acceptance](docs/V095_STABILITY_QA.md). Hardware impact is not yet certified.
 
 ## v0.9.4 analysis and HUD refinements
 
@@ -81,7 +106,7 @@ and API 35 emulator recorder/SQLite acceptance.
 For a physical test, use only a **fully green push-event** workflow run
 matching the exact integrated source commit, not a synthetic pull-request
 merge artifact. The optimized installable QA artifact is
-`HEIMDALL-v0.9.4-analytics-focus-qa-lean-debug`; verify its
+`HEIMDALL-v0.9.6-runtime-aware-qa-lean-debug`; verify its
 `heimdall-apk-sha256.txt` before installation.
 
 GitHub Actions uses temporary debug signing. If an upgrade fails due to

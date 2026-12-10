@@ -16,6 +16,8 @@ import com.locutus5382.heimdall.engine.duko.DukoEnergyReport
 import com.locutus5382.heimdall.engine.duko.DukoThermalAccumulator
 import com.locutus5382.heimdall.engine.duko.ThermalStabilityAccumulator
 import com.locutus5382.heimdall.engine.duko.ThermalStabilityResult
+import com.locutus5382.heimdall.engine.duko.ThermalPressureAccumulator
+import com.locutus5382.heimdall.engine.duko.ThermalPressureReport
 import com.locutus5382.heimdall.engine.duko.DukoThermalReport
 import com.locutus5382.heimdall.engine.duko.DukoMetric
 import com.locutus5382.heimdall.engine.duko.DukoMetricAnalysis
@@ -72,6 +74,7 @@ data class DukoFoundationReport(
     val events: DukoEventTimeline? = null,
     val insights: DukoInsightReport? = null,
     val analysisVersion: Int = 5,
+    val thermalPressure: ThermalPressureReport? = null,
 )
 
 internal class DukoSessionAnalyzer(
@@ -169,6 +172,7 @@ internal class DukoSessionAnalyzer(
             val minuteAnalysis = DukoMinuteAccumulator(window, cadence)
             val policyResidency = CpuPolicyResidencyAccumulator(window, policies, cadence)
             val eventTimeline = DukoEventAccumulator(window, cadence)
+            val thermalPressure = ThermalPressureAccumulator(window)
             // Fixed-size real-data plot buckets. Each selected interval gets
             // its own actual-sample extrema, mean, standard deviation and trace.
             val timelineSpecs = linkedMapOf(
@@ -243,7 +247,7 @@ internal class DukoSessionAnalyzer(
                           cpu_policy_hardware_max,cpu_core_load_pct,
                           psi_cpu_some_avg10,psi_memory_some_avg10,
                           psi_memory_full_avg10,cpu_policy_clocks,
-                          thermal_status
+                          thermal_status,thermal_headroom,thermal_headroom_observed_elapsed_ms
                    FROM $selectedFrom WHERE session_id=?$selectedSql ORDER BY id""",
                 selectedArgs
             ).use { c ->
@@ -262,9 +266,14 @@ internal class DukoSessionAnalyzer(
                                 expectedCadenceMs = cadence)
                         }.accept(t, load)
                     }
-                    frequencyCaps.accept(t,
-                        policyMap(if (c.isNull(14)) null else c.getString(14)),
-                        policyMap(if (c.isNull(15)) null else c.getString(15)))
+                    val activeLimits = policyMap(if (c.isNull(14)) null else c.getString(14))
+                    val hardwareLimits = policyMap(if (c.isNull(15)) null else c.getString(15))
+                    frequencyCaps.accept(t, activeLimits, hardwareLimits)
+                    thermalPressure.accept(t,
+                        if (c.isNull(21)) null else c.getInt(21),
+                        if (c.isNull(22)) null else c.getDouble(22),
+                        if (c.isNull(23)) null else c.getLong(23),
+                        activeLimits, hardwareLimits)
                     policyResidency.accept(t,
                         policyMap(if (c.isNull(20)) null else c.getString(20)))
                     fun signal(index: Int): Double? =
@@ -398,6 +407,7 @@ internal class DukoSessionAnalyzer(
                 thermalStability = stabilityAccumulators.mapValues { (_, a) -> a.result() },
                 coreActivity = coreActivity.result(),
                 frequencyCaps = capReport,
+                thermalPressure = thermalPressure.result(),
                 minuteAnalysis = minuteReport,
                 cpuPolicyResidency = policyResidency.result(),
                 events = eventReport,

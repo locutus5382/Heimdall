@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 /** Read-only dashboard preview of the next-session, USER_DECLARED tags. */
 data class TestProfilePreview(
     val title: String = "No test profile configured",
-    val details: String = "Use Setup to declare game, driver and device conditions.",
+    val details: String = "Use Setup to declare game, gaming runtime, driver and device conditions.",
     val userDeclared: Boolean = false,
     val nextOnly: Boolean = false,
 )

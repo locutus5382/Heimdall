@@ -63,7 +63,10 @@ private val tagEditorSaver = listSaver<MutableState<DukoSessionContext>, String>
 )
 
 /** Curated user-provided Obtainium emulation catalog; these are labels, not detected apps. */
-private val emulatorCatalog = listOf(
+private val runtimeCatalog = listOf(
+    "Peanuts Native",
+    "Native Android",
+    "Eden Duo",
     "aPS3e",
     "ARMSX1",
     "ARMSX2",
@@ -100,7 +103,8 @@ private val emulatorCatalog = listOf(
     "WatermelonDS",
     "X1 BOX",
     "X360 Mobile",
-    "Xendroid"
+    "Xendroid",
+    "Xendroid Plus"
 )
 
 /**
@@ -194,16 +198,24 @@ internal fun DukoTagEditor(sessionId: Long? = null) {
         OutlinedTextField(tags.game, { declared(tags.copy(game = it)) },
             label = { Text("Game / workload") }, singleLine = true,
             modifier = Modifier.fillMaxWidth())
-        Text("EMULATOR CATALOG · filter and select a variant", color = DukoMuted)
+        Text("GAMING RUNTIME · choose or enter a version", color = DukoMuted)
+        DukoOptions(
+            choices = listOf("Eden", "Eden (Nightly)", "Peanuts Native", "Native Android",
+                "ARMSX2", "ARMSX3", "Xendroid Plus"),
+            selected = tags.emulator,
+            onChoose = { declared(tags.copy(emulator = it)) }
+        )
+        Text("Peanuts Native is a native translation runtime, not an emulator. These labels do not change game settings or detect a running app.",
+            color = DukoMuted)
         var emulatorFilter by remember { mutableStateOf("") }
         OutlinedTextField(
             value = emulatorFilter,
             onValueChange = { emulatorFilter = it },
-            label = { Text("Find emulator (e.g. Eden, NetherSX2)") },
+            label = { Text("Find runtime (e.g. ARMSX3, Xendroid Plus)") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
-        val matches = emulatorCatalog.filter {
+        val matches = runtimeCatalog.filter {
             it.contains(emulatorFilter.trim(), ignoreCase = true)
         }
         Text("${matches.size} matching presets · free text also supported", color = DukoMuted)
@@ -213,7 +225,7 @@ internal fun DukoTagEditor(sessionId: Long? = null) {
             onChoose = { declared(tags.copy(emulator = it)) }
         )
         OutlinedTextField(tags.emulator, { declared(tags.copy(emulator = it)) },
-            label = { Text("Emulator and version") }, singleLine = true,
+            label = { Text("Gaming runtime and version") }, singleLine = true,
             modifier = Modifier.fillMaxWidth())
         OutlinedTextField(tags.graphicsDriver, {
             declared(tags.copy(graphicsDriver = it))
@@ -277,7 +289,7 @@ internal fun DukoTagEditor(sessionId: Long? = null) {
         }
         if (step == TagEditorPage.NOTES.name) {
         OutlinedTextField(tags.notes, { declared(tags.copy(notes = it)) },
-            label = { Text("Test notes / cold or warm run / settings") },
+            label = { Text("Test notes / resolution / FPS cap / frame generation") },
             maxLines = 3, modifier = Modifier.fillMaxWidth())
 
         Text(

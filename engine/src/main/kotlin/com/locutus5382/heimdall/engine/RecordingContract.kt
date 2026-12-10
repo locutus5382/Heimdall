@@ -97,6 +97,10 @@ interface RecordingPersistence {
      * here; the default is compatible with legacy persistence adapters.
      */
     suspend fun begin(prepared: RecordingPreparation): Long = begin()
+    /** Persist the actual per-session interval atomically with the session row.
+     * Legacy engine-only adapters may ignore it; Android storage overrides it. */
+    suspend fun begin(prepared: RecordingPreparation, intervalMs: Long): Long =
+        begin(prepared)
     /** Same monotonic origin stored durably with the session. */
     suspend fun sessionStartElapsedMs(sessionId: Long): Long? = null
     suspend fun append(sessionId: Long, sample: DeviceSample): Boolean

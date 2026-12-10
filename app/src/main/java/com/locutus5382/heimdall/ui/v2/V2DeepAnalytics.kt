@@ -209,6 +209,38 @@ internal fun V2PressureDashboard(report: DukoFoundationReport) {
 
 @Composable
 internal fun V2ThermalExtras(report: DukoFoundationReport) {
+    val pressure = report.thermalPressure
+    V2Surface {
+        Text("THERMAL PRESSURE  /  ANDROID", color = V2Palette.cyan,
+            fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        val peakStatus = pressure?.peakStatus
+        val label = listOf("NONE", "LIGHT", "MODERATE", "SEVERE", "CRITICAL",
+            "EMERGENCY", "SHUTDOWN").getOrNull(peakStatus ?: -1) ?: "UNAVAILABLE"
+        Text("Peak reported status  ·  " + label,
+            color = if ((peakStatus ?: -1) >= 3) V2Palette.coral else V2Palette.text,
+            fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        val peakHeadroom = pressure?.peakHeadroom
+        if (peakHeadroom != null) {
+            Text("Peak normalized pressure " + formatV2Number(peakHeadroom, 2) +
+                "  ·  Severe reference 1.00", color = V2Palette.text, fontSize = 12.sp)
+            Text("Distance to severe reference " +
+                formatV2Number(pressure?.severeThresholdMargin, 2) +
+                "  ·  " + (pressure?.headroomObservations ?: 0L) + " fresh observations",
+                color = V2Palette.muted, fontSize = 11.sp)
+        } else {
+            Text("Numeric headroom unavailable. Android thermal status is a qualitative fallback, not an estimated percentage.",
+                color = V2Palette.muted, fontSize = 11.sp)
+        }
+        Text("Status samples " + (pressure?.validStatusSamples ?: 0L) +
+            "  ·  Moderate+ " + (pressure?.moderateOrHigherSamples ?: 0L) +
+            "  ·  Severe+ " + (pressure?.severeOrHigherSamples ?: 0L),
+            color = V2Palette.text, fontSize = 11.sp)
+        Text("Severe+ with observed CPU policy restriction: " +
+            (pressure?.severeOrHigherWithCapSamples ?: 0L) + " samples",
+            color = V2Palette.amber, fontSize = 11.sp)
+        Text("Counts are observations, not time throttled. Headroom is not degrees or free capacity. A simultaneous policy cap does not establish its cause or game FPS loss.",
+            color = V2Palette.subtle, fontSize = 11.sp)
+    }
     report.thermal.forEach { (metric, item) ->
         V2Surface {
             Text(metric.name.replace('_', ' ') + "  /  TEMPERATURE TREND",
