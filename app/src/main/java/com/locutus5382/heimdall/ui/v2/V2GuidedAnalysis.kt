@@ -108,10 +108,13 @@ internal fun V2CpuBottleneckInspector(report: DukoFoundationReport) {
     val cores = activity?.cores.orEmpty()
     val eligible = cores.filter { (it.averageLoadPercent != null &&
         it.measuredMs > 0) || it.maximumLoadPercent != null }
-    val busiest = eligible.maxWithOrNull(
+    // A leader requires qualified adjacent, time-weighted readings.
+    // A mere high peak cannot be called a leading-time observation.
+    val busiest = eligible.filter { it.ledObservedMs > 0L }.maxWithOrNull(
         compareBy<com.locutus5382.heimdall.engine.duko.CoreLoadSummary>
             { it.ledObservedMs }.thenBy { it.averageLoadPercent ?: -1.0 })
     val hottestPeak = eligible.maxByOrNull { it.maximumLoadPercent ?: -1.0 }
+    val chartCore = busiest ?: hottestPeak
     val cpu = report.integrity.metrics[DukoMetric.CPU_LOAD]
     V2Surface {
         Text("CPU BOTTLENECK INSPECTOR / OBSERVED EVIDENCE",
@@ -141,12 +144,12 @@ internal fun V2CpuBottleneckInspector(report: DukoFoundationReport) {
                 color = V2Palette.subtle, fontSize = 10.sp)
         }
     }
-    if (busiest != null) {
+    if (chartCore != null) {
         val aggregate = report.timelines["CPU LOAD"]
-        val perCore = report.perCoreTimelines[busiest.coreId]
+        val perCore = report.perCoreTimelines[chartCore.coreId]
         if (aggregate != null && perCore != null) {
             V2RecordedTrace(
-                "AGGREGATE VS CPU " + busiest.coreId +
+                "AGGREGATE VS CPU " + chartCore.coreId +
                     "  /  SHARED ELAPSED TIME",
                 listOf(V2Trace(aggregate, V2Palette.cyan),
                     V2Trace(perCore, V2Palette.amber)),
@@ -204,8 +207,8 @@ internal fun V2SessionContextTimeline(
             Column(Modifier.fillMaxWidth()
                 .background(V2Palette.raised, RoundedCornerShape(8.dp))
                 .padding(9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("START +00:00  ━━━  END +" +
-                    formatV2Time(report.window.durationMs),
+                Text("ANALYSIS WINDOW +" + formatV2Time(report.window.startMs) +
+                    "  ━━━  +" + formatV2Time(report.window.endMs),
                     color = V2Palette.text, fontSize = 11.sp)
                 descriptors.forEach {
                     Text(it, color = V2Palette.muted, fontSize = 11.sp)
