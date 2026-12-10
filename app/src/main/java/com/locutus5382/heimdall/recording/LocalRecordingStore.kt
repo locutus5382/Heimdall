@@ -60,7 +60,11 @@ internal class LocalRecordingStore(
     override suspend fun begin(): Long = begin(prepareStart())
 
     override suspend fun begin(prepared: RecordingPreparation): Long =
+        begin(prepared, 2_000L)
+
+    override suspend fun begin(prepared: RecordingPreparation, intervalMs: Long): Long =
         withContext(Dispatchers.IO) {
+        require(intervalMs in 1_000L..60_000L)
         val preparedContext = prepared as? DukoSessionContextStore.PreparedSessionMetadata
             ?: error("INVALID_SESSION_PREPARATION")
         val database = db.writableDatabase
@@ -78,7 +82,7 @@ internal class LocalRecordingStore(
                 put("app_version", runCatching {
                     app.packageManager.getPackageInfo(app.packageName, 0).versionName
                 }.getOrNull())
-                put("sample_interval_ms", 2000)
+                put("sample_interval_ms", intervalMs)
                 put("capability_summary", SensorCatalog.get(app).summary())
                 put("status", "RECORDING")
             })

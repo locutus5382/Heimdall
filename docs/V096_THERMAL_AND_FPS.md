@@ -1,0 +1,12 @@
+# v0.9.6 thermal evidence / FPS source boundary
+
+## Thermal
+Android PowerManager getThermalHeadroom(0) is an OEM-provided normalized pressure signal, with severe-reference 1.0; it is not degrees Celsius or a linear remaining-capacity percentage. Source: https://developer.android.com/reference/android/os/PowerManager.html and https://developer.android.com/games/optimize/adpf/thermal .
+
+The existing recorder has a throttled source query and persists the actual query elapsed timestamp. Analysis accepts only matching timestamped observations, never carries values forward or guesses values from battery/CPU temperatures. Peak headroom and signed distance (1 - peak) to severe reference are descriptive. A negative margin means the normalized value exceeds the reference, not a percent. Android reported thermal status is a qualitative alternative when numeric evidence is unavailable. Counts are not durations or game impact. A CPU cap below hardware max observed on the same row as severe OS pressure is co-occurrence only; OEM modes, manual profiles and other restrictions may explain it. No device controls are changed.
+
+## FPS research
+Eden contains internal PerfStats in its native Android session: https://github.com/eden-emulator/mirror/blob/master/src/android/app/src/main/jni/native.cpp . Internal access is not a documented cross-app API. The new backend IPC proposal https://git.eden-emu.dev/eden-emu/eden/pulls/4901 is not proof of an exported Heimdall-accessible interface. No verified non-root external game-frame source is established by this review. No code copied. Do not equate display refresh, host UI jank, compositor presents or estimated CPU/GPU utilization with guest FPS. If Eden later exposes an explicit opt-in authenticated read-only telemetry contract, validate frame identity, monotonic timestamps, gaps, session identity and rate overhead before accepting data. Actual per-frame observations are required for frame-time distributions and 1% lows. No FPS, frame-time or sustained game-performance claims are enabled by this patch.
+
+## Acceptance
+Verify sparse/unsupported headroom, stale timestamps, duplicate and out-of-window observations, Android status fallback, positive/negative margins and caps with missing hardware ceilings. Confirm selected-window scope, no extra polling, no schema migration, and existing recorder/analytics tests. Physical Odin validation remains necessary.

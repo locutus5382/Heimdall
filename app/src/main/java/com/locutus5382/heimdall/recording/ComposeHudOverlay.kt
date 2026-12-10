@@ -88,6 +88,23 @@ internal class ComposeHudOverlay(context: Context) :
         if (disposed) return
         lastStatus = status
         appForeground = visibleActivity
+        // Explicitly disabled HUD: retain only the latest committed status
+        // so re-enabling is immediate. Do not copy graph history, parse
+        // profiles or evaluate safety alerts for an invisible observer.
+        // Never forget a failed WindowManager detach; retry on later renders.
+        if (!store.enabled()) {
+            if (activeSession != -1L || stats.value.sessionId != 0L) {
+                activeSession = -1L
+                history.clear()
+                safety.reset()
+                lastAlertSampleElapsedMs = Long.MIN_VALUE
+                stopRequested = false
+                stats.value = Hud2Snapshot(0L, 0L, 0L, null)
+            }
+            if (host != null || unlock != null || detachmentPending) detach()
+            publishWindowState()
+            return
+        }
         val recording = status as? RecorderStatus.Recording
         val now = SystemClock.elapsedRealtime()
         if (recording == null) {
