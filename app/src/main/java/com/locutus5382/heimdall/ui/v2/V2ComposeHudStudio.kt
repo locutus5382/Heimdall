@@ -7,13 +7,18 @@ import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -22,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -29,11 +35,15 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.locutus5382.heimdall.engine.DeviceSample
 import com.locutus5382.heimdall.engine.HudLayout
+import com.locutus5382.heimdall.engine.HudMetric
 import com.locutus5382.heimdall.engine.HudProfile
 import com.locutus5382.heimdall.engine.HudTelemetryHistory
 import com.locutus5382.heimdall.recording.HudProfileStore
+import com.locutus5382.heimdall.recording.HudWindowStatusHub
+import com.locutus5382.heimdall.recording.HeimdallRecorderService
 import com.locutus5382.heimdall.ui.hud2.HeimdallHud2
 import com.locutus5382.heimdall.ui.hud2.Hud2Snapshot
 
@@ -41,6 +51,7 @@ import com.locutus5382.heimdall.ui.hud2.Hud2Snapshot
  * Production HUD renderer inside the real Tools/Studio. Preview values are
  * deliberately marked DEMO. Recording stays independent of Studio.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun V2ComposeHudStudio() {
     val context = LocalContext.current
@@ -48,6 +59,8 @@ internal fun V2ComposeHudStudio() {
     val store = remember(context) { HudProfileStore(context.applicationContext) }
     var config by remember(store) { mutableStateOf(store.read()) }
     var enabled by remember(store) { mutableStateOf(store.enabled()) }
+    val hudWindow by HudWindowStatusHub.state.collectAsStateWithLifecycle()
+    var positionLocked by remember(store) { mutableStateOf(store.positionLocked()) }
     var permission by remember(context) {
         mutableStateOf(Settings.canDrawOverlays(context))
     }
@@ -58,6 +71,7 @@ internal fun V2ComposeHudStudio() {
             if (key?.startsWith("hud_") == true) {
                 config = store.read()
                 enabled = store.enabled()
+                positionLocked = store.positionLocked()
             }
         }
         store.prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -100,25 +114,152 @@ internal fun V2ComposeHudStudio() {
     V2Surface {
         Text("HUD STUDIO  /  REAL COMPOSE COMPONENTS",
             color = V2Palette.cyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        Text("The same layout renders in HUD Studio and over the game. " +
-            "Preview uses DEMO data, not live measured values.",
+        Text("Eight measured slots, no decorative graphs. Preview uses DEMO " +
+            "data; wide ribbons scroll only in this preview.",
             color = V2Palette.muted, fontSize = 11.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(HudLayout.PILL, HudLayout.RIBBON, HudLayout.CARD).forEach { layout ->
+        FlowRow(Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = 3) {
+            listOf(HudLayout.PILL, HudLayout.CARD, HudLayout.RIBBON).forEach { layout ->
                 OutlinedButton(onClick = { store.saveLayout(layout) }) {
-                    Text(layout.title, color = if (config.layout == layout)
+                    Text(when (layout) {
+                        HudLayout.PILL -> "GRID 2×4"
+                        HudLayout.CARD -> "VERTICAL"
+                        HudLayout.RIBBON -> "RIBBON 2×4"
+                        HudLayout.SPINE -> "VERTICAL"
+                    }, color = if (config.layout == layout)
                         V2Palette.cyan else V2Palette.muted, fontSize = 10.sp)
                 }
             }
         }
         Box(Modifier.fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
             .background(V2Palette.background, RoundedCornerShape(13.dp))
             .padding(13.dp)) {
-            HeimdallHud2(preview, config, demo = true)
+            HeimdallHud2(preview, config,
+                positionLocked = positionLocked, demo = true)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("CUSTOMIZE / METRICS", color = V2Palette.cyan,
+            fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+        Text(config.selectedMetrics().size.toString() + " / " +
+            config.layout.metricLimit() + " visible slots · select or remove below",
+            color = V2Palette.muted, fontSize = 11.sp)
+        // Every metric remains reachable on portrait without a hidden
+        // horizontal swipe. The grid wraps naturally on the Odin in landscape.
+        FlowRow(Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            maxItemsInEachRow = 3) {
+            HudMetric.entries.forEach { metric ->
+                    val selected = metric in config.selectedMetrics()
+                    OutlinedButton(onClick = {
+                        val change = config.withMetricToggled(metric)
+                        if (change == null) {
+                            issue = if (selected) "Keep at least one HUD metric."
+                            else "This layout has " + config.layout.metricLimit() +
+                                " slots. Remove another metric first."
+                        } else {
+                            store.save(change)
+                            config = store.read()
+                            issue = null
+                        }
+                    }) {
+                        Text(metric.title,
+                            color = if (selected) V2Palette.cyan else V2Palette.muted,
+                            fontSize = 10.sp)
+                    }
+            }
+        }
+        OutlinedButton(onClick = {
+            store.save(config.copy(metrics = HudMetric.defaults))
+            config = store.read()
+            issue = null
+        }) { Text("RESTORE DEFAULT METRICS", fontSize = 10.sp) }
+        Text("METRIC ORDER / FIRST EIGHT SHOWN", color = V2Palette.cyan,
+            fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+        config.selectedMetrics().forEachIndexed { index, metric ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text((index + 1).toString() + ". " + metric.title,
+                    modifier = Modifier.weight(1f), color = V2Palette.muted, fontSize = 11.sp)
+                OutlinedButton(enabled = index > 0, onClick = {
+                    store.save(config.moveMetric(metric, -1))
+                    config = store.read()
+                }) { Text("↑") }
+                OutlinedButton(enabled = index < config.selectedMetrics().lastIndex,
+                    onClick = {
+                        store.save(config.moveMetric(metric, 1))
+                        config = store.read()
+                    }) { Text("↓") }
+            }
+        }
+        Text("TEXT SIZE / " + (config.textScale * 100).toInt() + "%",
+            color = V2Palette.cyan, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+        Slider(
+            value = config.textScale,
+            onValueChange = { config = config.copy(textScale = it) },
+            onValueChangeFinished = { store.save(config) },
+            valueRange = .75f..1.55f,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Text("HUD WIDTH", color = V2Palette.cyan,
+            fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+        FlowRow(Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            maxItemsInEachRow = 4) {
+            listOf(.85f, 1f, 1.15f, 1.25f).forEach { width ->
+                OutlinedButton(onClick = {
+                    store.save(config.copy(scale = width))
+                    config = store.read()
+                }) {
+                    Text((width * 100).toInt().toString() + "%",
+                        color = if (config.scale == width) V2Palette.cyan
+                            else V2Palette.muted, fontSize = 10.sp)
+                }
+            }
+        }
+        Text("PANEL OPACITY / " + (config.opacity * 100).toInt() + "%",
+            color = V2Palette.cyan,
+            fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+        FlowRow(Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            maxItemsInEachRow = 3) {
+            listOf(.55f, .76f, .90f).forEach { opacity ->
+                OutlinedButton(onClick = {
+                    store.save(config.copy(opacity = opacity))
+                    config = store.read()
+                }) {
+                    Text((opacity * 100).toInt().toString() + "%",
+                        color = if (config.opacity == opacity) V2Palette.cyan
+                            else V2Palette.muted, fontSize = 10.sp)
+                }
+            }
+        }
+        Slider(
+            value = config.opacity,
+            onValueChange = { config = config.copy(opacity = it) },
+            onValueChangeFinished = { store.save(config) },
+            valueRange = .18f.. .95f,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text("Battery draw is battery discharge, not system/game power. " +
+            "Unavailable readings remain —. Width is limited by the display.",
+            color = V2Palette.subtle, fontSize = 10.sp)
+        // Critical HUD enable/disable and overlay-permission actions must
+        // never disappear off-screen behind a horizontal-scroll gesture.
+        FlowRow(Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = 2) {
+            OutlinedButton(onClick = { store.savePositionLock(!positionLocked) }) {
+                Text(if (positionLocked) "UNPIN POSITION" else "PIN POSITION")
+            }
             OutlinedButton(onClick = { store.saveLock(!config.locked) }) {
-                Text(if (config.locked) "UNLOCK TOUCHES" else "LOCK TOUCHES")
+                Text(if (config.locked) "ENABLE TOUCHES" else "TOUCH-THROUGH")
             }
             if (!permission) OutlinedButton(onClick = {
                 runCatching {
@@ -131,20 +272,37 @@ internal fun V2ComposeHudStudio() {
             Button(
                 enabled = permission,
                 onClick = {
-                    store.prefs.edit().putBoolean("hud_enabled", !enabled).apply()
-                    enabled = !enabled
+                    issue = setHudArmed(context, store, !store.enabled())
+                    enabled = store.enabled()
                 }
             ) { Text(if (enabled) "DISABLE HUD" else "ENABLE HUD") }
         }
-        Text(if (enabled && permission)
-            "HUD enabled. It appears during recording while Heimdall is in the background."
-        else if (!permission)
-            "Overlay permission is optional. Recording works without it."
-        else "HUD disabled. Recording and DUKO continue normally.",
-            color = V2Palette.muted, fontSize = 11.sp)
+        Text(when {
+            !permission -> "Overlay permission is optional. Recording works without it."
+            !enabled -> "HUD disabled. Recording and DUKO continue normally."
+            hudWindow.detachPending ->
+                "HUD window detach is pending; a new window will not be created until removal succeeds."
+            hudWindow.visible -> "HUD is attached and visible over another app."
+            hudWindow.reason == "APP_FOREGROUND" ->
+                "HUD requested and safely hidden while Heimdall is in the foreground."
+            hudWindow.reason == "NOT_ATTACHED" ->
+                "HUD requested but not attached. Check the overlay permission and recorder service."
+            else -> "HUD requested. Open your game to use READY / START or STOP & SAVE."
+        }, color = V2Palette.muted, fontSize = 11.sp)
+        if (enabled && permission) {
+            Text(
+                if (hudWindow.requested != enabled)
+                    "Window status: awaiting recorder service update"
+                else "Window attached: ${if (hudWindow.attached) "YES" else "NO"}" +
+                    "  ·  Visible: ${if (hudWindow.visible) "YES" else "NO"}" +
+                    "  ·  ${hudWindow.reason.replace('_', ' ')}",
+                color = V2Palette.subtle, fontSize = 10.sp
+            )
+        }
         issue?.let { Text(it, color = V2Palette.coral, fontSize = 11.sp) }
-        Text("Locked overlay is game-touch-through; separate 48dp chip unlocks it. " +
-            "Recording STOP is always available from Quick Settings and notification.",
+        Text("PIN locks movement while keeping recording buttons usable. " +
+            "TOUCH-THROUGH locks HUD touches with a separate 48dp unlock chip. " +
+            "Quick Settings and notification remain independent controls.",
             color = V2Palette.subtle, fontSize = 10.sp)
     }
 }

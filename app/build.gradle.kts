@@ -2,6 +2,12 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+// The CI artifact's verified GITHUB_SHA is also printed in Tools. A local
+// build with no CI revision is explicitly labelled "local" instead of
+// pretending to be a tagged GitHub APK.
+val heimdallBuildRevision = providers.environmentVariable("GITHUB_SHA")
+    .orElse("local").get().take(12).filter { it.isLetterOrDigit() }
 android {
     namespace = "com.locutus5382.heimdall"
     compileSdk = 36
@@ -13,8 +19,9 @@ android {
         applicationId = "com.locutus5382.heimdall"
         minSdk = 31
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.9.1-compose-hud-stability-alpha"
+        versionCode = 21
+        versionName = "0.9.4-analytics-focus-qa"
+        resValue("string", "heimdall_build_revision", heimdallBuildRevision)
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Only the minified instrumentation APK references JDK annotation APIs.
         testProguardFiles("test-proguard-rules.pro")
@@ -53,7 +60,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    // Required for the visible CI revision and version in Tools.
+    buildFeatures { compose = true; buildConfig = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.15" }
 }
 dependencies {

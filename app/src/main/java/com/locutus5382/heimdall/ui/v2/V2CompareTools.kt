@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,8 +20,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -29,13 +33,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.locutus5382.heimdall.ui.CompareScreenViewModel
+import com.locutus5382.heimdall.ui.ComparisonExport
 import com.locutus5382.heimdall.ui.DukoMultiRunViewModel
 import com.locutus5382.heimdall.ui.DiagnosticsViewModel
+import com.locutus5382.heimdall.recording.DukoVisualRenderer
+import com.locutus5382.heimdall.BuildConfig
+import com.locutus5382.heimdall.R
 
 /**
  * New layouts; old DUKO comparisons and device probes remain the sole
  * calculation/data source. Visual-report editing is an R2 presentation task.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun V2CompareScreen(
     model: CompareScreenViewModel,
@@ -45,6 +54,11 @@ internal fun V2CompareScreen(
     val state by model.ui.collectAsStateWithLifecycle()
     val many by multi.ui.collectAsStateWithLifecycle()
     var multiMode by rememberSaveable { mutableStateOf(false) }
+    var abVisible by rememberSaveable { mutableIntStateOf(8) }
+    var multiVisible by rememberSaveable { mutableIntStateOf(12) }
+    // Paging is presentation-only; the current selected IDs and DUKO
+    // comparison state continue to live in their existing ViewModels.
+    val abIds = state.sessions.map { it.id }
     LaunchedEffect(refreshKey) {
         model.refresh(refreshKey)
         multi.refresh(refreshKey)
@@ -65,23 +79,23 @@ internal fun V2CompareScreen(
         if (!multiMode) {
             V2Surface {
                 Text("BASELINE A", color = V2Palette.cyan, fontWeight = FontWeight.Bold)
-                Row(Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    state.sessions.take(7).forEach { run ->
-                        V2RunSelectButton("#" + run.id, selected = state.a == run.id) {
-                            model.selectA(run.id)
-                        }
-                    }
-                }
+                V2RunChoiceGroup(abIds, state.a, abVisible, model::selectA)
                 Text("CANDIDATE B", color = V2Palette.cyan, fontWeight = FontWeight.Bold)
-                Row(Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    state.sessions.take(7).forEach { run ->
-                        V2RunSelectButton("#" + run.id, selected = state.b == run.id) {
-                            model.selectB(run.id)
+                V2RunChoiceGroup(abIds, state.b, abVisible, model::selectB)
+                V2RunPageControl(
+                    visibleCount = abVisible,
+                    loadedCount = state.sessions.size,
+                    hasMore = state.hasMoreSessions,
+                    loading = state.loading,
+                    onMore = {
+                        if (abVisible < state.sessions.size) {
+                            abVisible = (abVisible + 8).coerceAtMost(state.sessions.size)
+                        } else if (state.hasMoreSessions) {
+                            abVisible += 8
+                            model.loadOlder()
                         }
-                    }
-                }
+                    },
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     OutlinedButton(onClick = model::cycleA) {
                         Text("A: " + state.presetA.name, color = V2Palette.muted)
@@ -105,18 +119,80 @@ internal fun V2CompareScreen(
                             fontSize = 11.sp)
                     }
                 }
-                result.metrics.values.forEach { item ->
-                    V2Surface {
-                        Text(item.metric.name.replace('_', ' ') +
-                            "  /  " + item.quality,
-                            color = V2Palette.cyan, fontSize = 12.sp)
-                        Text("A " + formatV2Number(item.aMean) +
-                            "  •  B " + formatV2Number(item.bMean) +
-                            "  •  Δ " + formatV2Number(item.delta),
-                            color = V2Palette.text)
-                        if (item.delta == null) Text("Delta blocked by evidence conditions",
-                            color = V2Palette.muted, fontSize = 11.sp)
+                // Results-style comparison matrix: one compact hierarchy,
+                // rather than a separate oversized card for every sensor.
+                V2Surface {
+                    Text("SIDE-BY-SIDE MEASURED DIFFERENCES",
+                        color = V2Palette.cyan, fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp)
+                    Text("A = baseline, B = candidate. A numerical delta " +
+                        "does not establish a performance winner or same workload.",
+                        color = V2Palette.muted, fontSize = 11.sp)
+                    Row(Modifier.fillMaxWidth()) {
+                        Text("METRIC", Modifier.weight(1.8f),
+                            color = V2Palette.subtle, fontSize = 10.sp)
+                        Text("BASELINE A", Modifier.weight(1f),
+                            color = V2Palette.subtle, fontSize = 10.sp)
+                        Text("CANDIDATE B", Modifier.weight(1f),
+                            color = V2Palette.subtle, fontSize = 10.sp)
+                        Text("DELTA", Modifier.weight(.9f),
+                            color = V2Palette.subtle, fontSize = 10.sp)
                     }
+                    result.metrics.values.forEach { item ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                            Column(Modifier.weight(1.8f)) {
+                                Text(item.metric.name.replace('_', ' '),
+                                    color = V2Palette.text, fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold)
+                                Text(item.quality.toString(),
+                                    color = V2Palette.subtle, fontSize = 9.sp)
+                            }
+                            Text(formatV2Number(item.aMean) +
+                                item.metric.unit.symbol,
+                                Modifier.weight(1f),
+                                color = V2Palette.text, fontSize = 12.sp)
+                            Text(formatV2Number(item.bMean) +
+                                item.metric.unit.symbol,
+                                Modifier.weight(1f),
+                                color = V2Palette.text, fontSize = 12.sp)
+                            Text(if (item.delta == null) "—"
+                                else formatV2Number(item.delta) +
+                                    item.metric.unit.symbol,
+                                Modifier.weight(.9f),
+                                color = if (item.delta == null)
+                                    V2Palette.muted else V2Palette.amber,
+                                fontSize = 12.sp)
+                        }
+                    }
+                    Text("— = insufficient or noncomparable recorded evidence. " +
+                        "Units are shown next to each qualified value.",
+                        color = V2Palette.subtle, fontSize = 10.sp)
+                }
+                V2Surface {
+                    Text("DUKO COMPARISON REPORT / OFFLINE EXPORT",
+                        color = V2Palette.cyan, fontWeight = FontWeight.Bold)
+                    val allowed = !state.busy && !state.writing &&
+                        !state.visualWriting && state.pendingExport == null &&
+                        state.pendingVisual == null
+                    V2AbTextExportActions(
+                        allowed = allowed,
+                        onPrepare = model::prepareExport,
+                        onResult = model::onExportResult,
+                    )
+                    V2VisualReportExportActions(
+                        allowed = allowed,
+                        onPrepare = model::prepareVisual,
+                        onResult = model::onVisualResult,
+                    )
+                    state.exportStatus?.let {
+                        Text(it, color = V2Palette.muted, fontSize = 11.sp)
+                    }
+                    state.visualStatus?.let {
+                        Text(it, color = V2Palette.muted, fontSize = 11.sp)
+                    }
+                    Text("Exports use the analyzed, frozen A/B evidence. " +
+                        "No game FPS, inferred winner or throttling cause.",
+                        color = V2Palette.subtle, fontSize = 10.sp)
                 }
             }
         } else {
@@ -125,7 +201,7 @@ internal fun V2CompareScreen(
                     fontWeight = FontWeight.Bold)
                 Text("First selected run is baseline. Use SET BASELINE to promote another.",
                     color = V2Palette.muted, fontSize = 12.sp)
-                many.sessions.take(12).forEach { run ->
+                many.sessions.take(multiVisible).forEach { run ->
                     Row(Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { multi.toggle(run.id) }) {
@@ -138,6 +214,18 @@ internal fun V2CompareScreen(
                             "BASELINE A" else "SET BASELINE") }
                     }
                 }
+                V2RunPageControl(
+                    visibleCount = multiVisible,
+                    loadedCount = many.sessions.size,
+                    hasMore = false,
+                    loading = many.loading,
+                    onMore = {
+                        multiVisible = (multiVisible + 12).coerceAtMost(many.sessions.size)
+                    },
+                )
+                Text("Selected " + many.selected.size + " / 6 runs · " +
+                    "up to 100 most recent saved runs.",
+                    color = V2Palette.muted, fontSize = 11.sp)
                 OutlinedButton(onClick = multi::cyclePreset) {
                     Text("WINDOW " + many.preset.name)
                 }
@@ -154,17 +242,133 @@ internal fun V2CompareScreen(
                     Text("Baseline #" + analyzed.baseline.sessionId,
                         color = V2Palette.text)
                 }
-                analyzed.metricPatterns.values.forEach { item ->
-                    V2Surface {
-                        Text(item.metric.name + "  /  " + item.direction,
-                            color = V2Palette.cyan)
-                        Text("Median qualified Δ " + formatV2Number(item.medianDelta) +
-                            "    " + item.comparableCount + " usable candidates",
-                            color = V2Palette.text)
+                V2Surface {
+                    Text("TIME-ALIGNED CPU / GPU EVIDENCE",
+                        color = V2Palette.cyan, fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp)
+                    Text("Optional, on-demand source reading for each selected " +
+                        "session. Lines are aligned by elapsed time, not by " +
+                        "matching frames or synchronized game scenes.",
+                        color = V2Palette.muted, fontSize = 11.sp)
+                    OutlinedButton(
+                        enabled = many.traceOverlays == null &&
+                            !many.tracesBusy && !many.busy && !many.writing,
+                        onClick = multi::loadTraces
+                    ) {
+                        Text(if (many.tracesBusy) "READING TRACES…"
+                            else if (many.traceOverlays != null) "TRACES LOADED"
+                            else "SHOW TIMELINE OVERLAY", fontSize = 11.sp)
                     }
+                    many.tracesIssue?.let {
+                        Text(it, color = V2Palette.coral, fontSize = 11.sp)
+                    }
+                }
+                many.traceOverlays?.takeIf { it.size >= 2 }?.let { overlays ->
+                    V2MultiRunOverlay(overlays, analyzed.baseline.sessionId)
+                }
+                V2Surface {
+                    Text("BASELINE-ALIGNED RESULTS  /  MEASURED PAIRS",
+                        color = V2Palette.cyan, fontWeight = FontWeight.Bold)
+                    Text("Different test scenes or device settings may invalidate " +
+                        "simple ranking. Only evidence-qualified deltas are shown.",
+                        color = V2Palette.muted, fontSize = 11.sp)
+                    analyzed.metricPatterns.values.forEach { item ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                            Column(Modifier.weight(1.8f)) {
+                                Text(item.metric.name.replace('_', ' '),
+                                    color = V2Palette.text, fontSize = 11.sp)
+                                Text(item.direction.toString(),
+                                    color = V2Palette.subtle, fontSize = 10.sp)
+                            }
+                            Text("Median Δ " + formatV2Number(item.medianDelta) +
+                                (if (item.medianDelta == null) ""
+                                else item.metric.unit.symbol),
+                                Modifier.weight(1.2f),
+                                color = V2Palette.amber, fontSize = 11.sp)
+                            Text(item.comparableCount.toString() + " qualified",
+                                color = V2Palette.muted, fontSize = 10.sp)
+                        }
+                    }
+                }
+                V2Surface {
+                    Text("DUKO MULTI-RUN REPORT / OFFLINE EXPORT",
+                        color = V2Palette.cyan, fontWeight = FontWeight.Bold)
+                    V2VisualReportExportActions(
+                        allowed = !many.busy && !many.writing &&
+                            many.pending == null,
+                        onPrepare = multi::prepareVisual,
+                        onResult = multi::onVisualResult,
+                    )
+                    many.exportStatus?.let {
+                        Text(it, color = V2Palette.muted, fontSize = 11.sp)
+                    }
+                    Text("Saved PDF/PNG reflect the selected baseline and " +
+                        "qualified comparison evidence, not game FPS.",
+                        color = V2Palette.subtle, fontSize = 10.sp)
                 }
             }
         }
+    }
+}
+
+/**
+ * A/B comparison no longer hides older sessions behind a hardcoded seven-chip
+ * Row. This wraps naturally on narrow displays and keeps an externally chosen
+ * baseline visible as a label even before its older page is expanded.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun V2RunChoiceGroup(
+    ids: List<Long>,
+    selectedId: Long?,
+    visibleCount: Int,
+    onSelect: (Long) -> Unit,
+) {
+    val shown = ids.take(visibleCount)
+    if (ids.isEmpty()) {
+        Text("No saved runs available", color = V2Palette.muted, fontSize = 11.sp)
+    } else {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            maxItemsInEachRow = 6,
+        ) {
+            shown.forEach { id ->
+                V2RunSelectButton("#" + id, selected = selectedId == id) {
+                    onSelect(id)
+                }
+            }
+        }
+        if (selectedId != null && selectedId !in shown) {
+            Text("Selected #" + selectedId + " (expand saved runs to locate)",
+                color = V2Palette.amber, fontSize = 11.sp)
+        }
+    }
+}
+
+/** Paging controls are backed by the existing ViewModels, not another query
+ * or a replacement for the immutable comparison selection.
+ */
+@Composable
+internal fun V2RunPageControl(
+    visibleCount: Int,
+    loadedCount: Int,
+    hasMore: Boolean,
+    loading: Boolean,
+    onMore: () -> Unit,
+) {
+    Text(
+        "Showing " + minOf(visibleCount, loadedCount) +
+            " of " + loadedCount + " loaded runs",
+        color = V2Palette.muted, fontSize = 11.sp,
+    )
+    if (visibleCount < loadedCount || hasMore) {
+        OutlinedButton(onClick = onMore, enabled = !loading) {
+            Text(if (visibleCount < loadedCount) "SHOW MORE RUNS" else "LOAD OLDER RUNS")
+        }
+    } else if (loading) {
+        Text("Loading saved runs…", color = V2Palette.muted, fontSize = 11.sp)
     }
 }
 
@@ -189,6 +393,17 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         V2PageTitle("LOCAL DEVICE UTILITIES", "Tools",
             "Diagnostics are read-only; nothing is uploaded or modified")
+        V2Surface {
+            Text("BUILD ID", color = V2Palette.cyan,
+                fontWeight = FontWeight.Bold)
+            Text(BuildConfig.VERSION_NAME + "  ·  revision " +
+                stringResource(R.string.heimdall_build_revision),
+                color = V2Palette.text, fontSize = 11.sp)
+            Text("Match this revision with the APK SHA-256 manifest " +
+                "before interpreting Odin test results. Local builds " +
+                "are labelled local; CI test signing is not stable.",
+                color = V2Palette.muted, fontSize = 10.sp)
+        }
         V2Surface {
             Text("DEVICE INSPECTION", color = V2Palette.cyan,
                 fontWeight = FontWeight.Bold)
@@ -217,6 +432,7 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel) {
                 }
             }
         }
+        V2ClusterTuneCard()
         V2ComposeHudStudio()
     }
 }

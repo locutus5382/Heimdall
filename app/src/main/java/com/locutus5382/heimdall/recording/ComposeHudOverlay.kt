@@ -17,8 +17,14 @@ import android.widget.TextView
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.locutus5382.heimdall.engine.HudLayout
+import com.locutus5382.heimdall.engine.HudPixelPoint
+import com.locutus5382.heimdall.engine.HudWindowPlacement
+import com.locutus5382.heimdall.engine.HudVisibilityGate
+import com.locutus5382.heimdall.engine.HudWindowTruth
+import com.locutus5382.heimdall.ui.hud2.Hud2Phase
 import com.locutus5382.heimdall.engine.HudProfile
 import com.locutus5382.heimdall.engine.HudSafetyAlertEngine
+import com.locutus5382.heimdall.engine.HudStartRetryGate
 import com.locutus5382.heimdall.engine.HudTelemetryHistory
 import com.locutus5382.heimdall.engine.RecorderStatus
 import com.locutus5382.heimdall.ui.hud2.HeimdallHud2
@@ -43,6 +49,8 @@ internal class ComposeHudOverlay(context: Context) :
         Hud2Snapshot(0L, 0L, 0L, null)
     )
     private val profile = MutableStateFlow(store.read())
+    private val positionLocked = MutableStateFlow(store.positionLocked())
+    private val minimized = MutableStateFlow(store.minimized())
     private val safety = HudSafetyAlertEngine()
     private val history = HudTelemetryHistory(60)
     private var host: ComposeHudHost? = null
@@ -56,6 +64,16 @@ internal class ComposeHudOverlay(context: Context) :
     private var detachmentPending = false
     private var lastAttachFailureAt = 0L
     private var stopRequested = false
+    private var appliedPosition: HudPixelPoint? = null
+    private var unlockAppliedPosition: HudPixelPoint? = null
+    private var updatingWindow = false
+    private var dragRemainderX = 0f
+    private var dragRemainderY = 0f
+    // Prevent duplicate START dispatch while the Service is acknowledging a
+    // READY HUD tap. A bounded retry window avoids permanent lockout if a
+    // vendor accepts startForegroundService() but never delivers its intent.
+    private val startTapGate = HudStartRetryGate()
+    private var lastAlertSampleElapsedMs = Long.MIN_VALUE
     private val density = app.resources.displayMetrics.density
     private fun dp(value: Int): Int = (value * density + .5f).toInt()
     private fun toDp(value: Int): Int = (value / density + .5f).toInt()
@@ -71,45 +89,95 @@ internal class ComposeHudOverlay(context: Context) :
         lastStatus = status
         appForeground = visibleActivity
         val recording = status as? RecorderStatus.Recording
+        val now = SystemClock.elapsedRealtime()
         if (recording == null) {
             activeSession = -1L
             history.clear()
             safety.reset()
-            detach()
-            return
-        }
-        if (activeSession != recording.sessionId) {
-            activeSession = recording.sessionId
-            history.clear()
-            safety.reset()
+            lastAlertSampleElapsedMs = Long.MIN_VALUE
             stopRequested = false
+            // Do not reset the START gate on an unchanged READY snapshot.
+            // Preference changes, onResume and app visibility can all render
+            // READY again before the Service acknowledges START.
+        } else {
+            if (activeSession != recording.sessionId) {
+                activeSession = recording.sessionId
+                history.clear()
+                safety.reset()
+                lastAlertSampleElapsedMs = Long.MIN_VALUE
+                startTapGate.reset()
+                stopRequested = false
+            }
+            history.add(recording.sessionId, recording.last)
+            val timestamp = recording.last?.observedElapsedMs
+            if (timestamp != null && timestamp > lastAlertSampleElapsedMs) {
+                lastAlertSampleElapsedMs = timestamp
+                safety.observe(recording.sessionId, recording.last)
+            }
         }
-        history.add(recording.sessionId, recording.last)
-        safety.observe(recording.sessionId, recording.last)
-        val now = SystemClock.elapsedRealtime()
-        val fresh = recording.last?.takeIf { sample ->
+        val fresh = recording?.last?.takeIf { sample ->
             sample.observedElapsedMs?.let { it <= now && now - it <= 5_000L }
                 ?: false
         }
         stats.value = Hud2Snapshot(
-            sessionId = recording.sessionId,
-            elapsedMs = (now - (recording.startedElapsedMs ?: now)).coerceAtLeast(0L),
-            persistedSamples = recording.persistedSamples,
+            sessionId = recording?.sessionId ?: 0L,
+            elapsedMs = recording?.let {
+                (now - (it.startedElapsedMs ?: now)).coerceAtLeast(0L)
+            } ?: 0L,
+            persistedSamples = recording?.persistedSamples ?: 0L,
             sample = fresh,
-            history = history.snapshot(),
-            alert = safety.visibleStateAt(now).primary
+            history = if (recording != null) history.snapshot() else emptyList(),
+            alert = if (recording != null) safety.visibleStateAt(now).primary else null,
+            phase = when (status) {
+                RecorderStatus.Idle -> Hud2Phase.READY
+                RecorderStatus.Preparing -> Hud2Phase.PREPARING
+                is RecorderStatus.Recording -> Hud2Phase.RECORDING
+                is RecorderStatus.Stopping, is RecorderStatus.Saving -> Hud2Phase.SAVING
+                is RecorderStatus.Finished -> Hud2Phase.FINISHED
+                is RecorderStatus.NeedsAttention -> Hud2Phase.NEEDS_ATTENTION
+            }
         )
         profile.value = store.read()
-        if (appForeground || !store.enabled() || !Settings.canDrawOverlays(app)) {
-            detach()
-            return
-        }
+        positionLocked.value = store.positionLocked()
+        minimized.value = store.minimized()
         if (detachmentPending) {
             detach()
-            if (detachmentPending) return
+            if (detachmentPending) {
+                publishWindowState()
+                return
+            }
+        }
+        val decision = HudVisibilityGate.resolve(
+            requested = store.enabled(),
+            overlayPermission = Settings.canDrawOverlays(app),
+            appForeground = appForeground,
+            detachPending = detachmentPending
+        )
+        if (!decision.show) {
+            detach()
+            publishWindowState()
+            return
         }
         if (host == null && now - lastAttachFailureAt >= 3_000L) attach()
         syncProfile()
+        publishWindowState()
+    }
+
+    /**
+     * Publish measured WindowManager state, not the user preference alone.
+     * A requested HUD can be intentionally hidden in Heimdall, waiting for
+     * an attach retry, or held during a failed-detach rollback.
+     */
+    private fun publishWindowState() {
+        val window = host?.view
+        HudWindowStatusHub.publish(HudWindowTruth.resolve(
+            requested = store.enabled(),
+            overlayPermission = Settings.canDrawOverlays(app),
+            appForeground = appForeground,
+            detachPending = detachmentPending,
+            windowAttached = window?.isAttachedToWindow == true,
+            windowVisible = window?.isShown == true,
+        ))
     }
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
@@ -123,13 +191,21 @@ internal class ComposeHudOverlay(context: Context) :
         newHost.setContent {
             val snapshot by stats.collectAsState()
             val layout by profile.collectAsState()
+            val pinned by positionLocked.collectAsState()
+            val isMinimized by minimized.collectAsState()
             HeimdallHud2(
                 state = snapshot, profile = layout,
                 onDrag = { dx, dy -> move(dx, dy) },
-                onSettle = ::snap,
+                onSettle = ::settle,
                 onCycle = ::cycle,
                 onLock = { store.saveLock(true) },
-                onStop = ::stop
+                onPositionLock = { store.savePositionLock(!store.positionLocked()) },
+                onStart = ::start,
+                onStop = ::stop,
+                onMinimize = ::minimize,
+                onRestore = ::restore,
+                minimized = isMinimized,
+                positionLocked = pinned
             )
         }
         val layout = WindowManager.LayoutParams(
@@ -165,15 +241,31 @@ internal class ComposeHudOverlay(context: Context) :
         }
         host = newHost
         params = layout
+        appliedPosition = HudPixelPoint(layout.x, layout.y)
+        dragRemainderX = 0f
+        dragRemainderY = 0f
         newHost.attached()
         RecorderForensics.note("HUD_ATTACHED_COMPOSE")
+        newHost.view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) {
+                if (host === newHost) publishWindowState()
+            }
+            override fun onViewDetachedFromWindow(view: View) {
+                if (host === newHost) publishWindowState()
+            }
+        })
         newHost.view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            if (host === newHost && !detachmentPending) clampAndUpdate()
+            if (host === newHost && !detachmentPending) {
+                clampAndUpdate()
+                if (store.minimized()) snapDockToSide()
+            }
         }
         newHost.view.post {
             if (host === newHost && !detachmentPending) {
                 clampAndUpdate()
+                if (store.minimized()) snapDockToSide()
                 syncProfile()
+                publishWindowState()
             }
         }
     }
@@ -239,6 +331,7 @@ internal class ComposeHudOverlay(context: Context) :
         } else {
             unlock = chip
             unlockParams = lp
+            unlockAppliedPosition = HudPixelPoint(lp.x, lp.y)
             positionUnlock()
         }
     }
@@ -254,14 +347,19 @@ internal class ComposeHudOverlay(context: Context) :
         if (detached) {
             unlock = null
             unlockParams = null
+            unlockAppliedPosition = null
         } else detachmentPending = true
         return detached
     }
 
     private fun detach() {
-        if (!removeUnlock()) return
+        if (!removeUnlock()) {
+            publishWindowState()
+            return
+        }
         val h = host ?: run {
             detachmentPending = false
+            publishWindowState()
             return
         }
         val removed = releaseOverlayOrRetain(
@@ -272,48 +370,83 @@ internal class ComposeHudOverlay(context: Context) :
         )
         if (!removed) {
             detachmentPending = true
+            publishWindowState()
             return
         }
         h.dispose()
         host = null
         params = null
+        appliedPosition = null
+        dragRemainderX = 0f
+        dragRemainderY = 0f
         detachmentPending = false
         RecorderForensics.note("HUD_DETACHED_COMPOSE")
+        publishWindowState()
     }
+
 
     private fun move(dx: Float, dy: Float) {
         val p = params ?: return
-        if (store.read().locked || detachmentPending) return
-        p.x += dx.toInt()
-        p.y += dy.toInt()
+        if (host == null || store.read().locked ||
+            store.positionLocked() || detachmentPending) return
+        // Accumulate sub-pixel deltas rather than losing every small drag.
+        if (!dx.isFinite() || !dy.isFinite()) return
+        dragRemainderX += dx
+        dragRemainderY += dy
+        val changeX = dragRemainderX.toInt()
+        val changeY = dragRemainderY.toInt()
+        dragRemainderX -= changeX
+        dragRemainderY -= changeY
+        if (changeX == 0 && changeY == 0) return
+        p.x = (p.x.toLong() + changeX).coerceIn(
+            Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
+        p.y = (p.y.toLong() + changeY).coerceIn(
+            Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
         clampAndUpdate()
     }
+
     private fun bounds(): Pair<Int, Int> {
         val screen = wm.maximumWindowMetrics.bounds
         return screen.width() to screen.height()
     }
+
     private fun clampAndUpdate() {
         val p = params ?: return
         val h = host ?: return
+        if (detachmentPending || updatingWindow) return
         val (w, height) = bounds()
         val vw = h.view.width.takeIf { it > 0 } ?: dp(300)
         val vh = h.view.height.takeIf { it > 0 } ?: dp(130)
-        p.x = p.x.coerceIn(0, (w - vw).coerceAtLeast(0))
-        p.y = p.y.coerceIn(0, (height - vh).coerceAtLeast(0))
-        safeUpdate(h.view, p)
+        val corrected = HudWindowPlacement.clamp(p.x, p.y, w, height, vw, vh)
+        p.x = corrected.x
+        p.y = corrected.y
+        // Layout callbacks may occur repeatedly after Compose measurements.
+        // Never call WindowManager again when coordinates are already applied.
+        if (appliedPosition != corrected && !safeUpdate(h.view, p)) return
         positionUnlock()
     }
+
     private fun safeUpdate(view: View, p: WindowManager.LayoutParams): Boolean {
-        if (detachmentPending) return false
-        return runCatching { wm.updateViewLayout(view, p) }.fold(
-            onSuccess = { true },
-            onFailure = {
-                RecorderForensics.note("HUD_UPDATE_FAILED_" + it.javaClass.simpleName)
-                detach()
-                false
-            }
-        )
+        if (detachmentPending || updatingWindow) return false
+        updatingWindow = true
+        return try {
+            runCatching { wm.updateViewLayout(view, p) }.fold(
+                onSuccess = {
+                    if (host?.view === view)
+                        appliedPosition = HudPixelPoint(p.x, p.y)
+                    true
+                },
+                onFailure = {
+                    RecorderForensics.note("HUD_UPDATE_FAILED_" + it.javaClass.simpleName)
+                    detach()
+                    false
+                }
+            )
+        } finally {
+            updatingWindow = false
+        }
     }
+
     private fun positionUnlock() {
         val chip = unlock ?: return
         val p = unlockParams ?: return
@@ -321,23 +454,88 @@ internal class ComposeHudOverlay(context: Context) :
         val mainP = params ?: return
         if (detachmentPending) return
         val (w, h) = bounds()
-        p.x = (mainP.x + v.width - dp(50)).coerceIn(0, (w - dp(48)).coerceAtLeast(0))
-        p.y = (mainP.y + v.height).coerceIn(0, (h - dp(48)).coerceAtLeast(0))
-        runCatching { wm.updateViewLayout(chip, p) }.onFailure {
+        val desired = HudWindowPlacement.unlock(
+            mainP.x, mainP.y, v.width, v.height, w, h, dp(48), dp(2)
+        )
+        p.x = desired.x
+        p.y = desired.y
+        if (desired == unlockAppliedPosition) return
+        runCatching { wm.updateViewLayout(chip, p) }.onSuccess {
+            unlockAppliedPosition = desired
+        }.onFailure {
             RecorderForensics.note("HUD_UNLOCK_UPDATE_FAILED")
             detach()
         }
     }
+
+    private fun minimize() {
+        if (store.minimized()) return
+        store.setMinimized(true)
+        RecorderForensics.note("HUD_MINIMIZED")
+        // WRAP_CONTENT changes after Compose commits the new small layout;
+        // the layout-change callback re-snaps with the final measured width.
+        host?.view?.post { snapDockToSide() }
+    }
+
+    private fun restore() {
+        if (!store.minimized()) return
+        store.setMinimized(false)
+        RecorderForensics.note("HUD_EXPANDED")
+        // Main view remains the same WindowManager window; its layout-change
+        // callback re-clamps the restored full-size panel.
+    }
+
+    private fun settle() {
+        if (store.minimized()) snapDockToSide() else snap()
+    }
+
+    /** Minimized HUD remains inside the game and snaps to a side edge.
+     * Coordinates are bounded to the *measured* compact overlay dimensions.
+     * Preferences are only updated when the position actually changed.
+     */
+    private fun snapDockToSide() {
+        val h = host ?: return
+        val p = params ?: return
+        if (!store.minimized() || detachmentPending || updatingWindow) return
+        val (screenWidth, screenHeight) = bounds()
+        val viewWidth = h.view.width.takeIf { it > 0 } ?: dp(158)
+        val viewHeight = h.view.height.takeIf { it > 0 } ?: dp(48)
+        val desired = HudWindowPlacement.snap(
+            p.x, p.y, screenWidth, screenHeight, viewWidth, viewHeight, dp(6)
+        )
+        if (appliedPosition != desired) {
+            p.x = desired.x
+            p.y = desired.y
+            if (!safeUpdate(h.view, p)) return
+        }
+        val xDp = toDp(desired.x)
+        val yDp = toDp(desired.y)
+        if (store.x() != xDp || store.y() != yDp) {
+            store.savePosition(xDp, yDp)
+        }
+    }
+
     private fun snap() {
         val p = params ?: return
         val h = host ?: return
-        val (w, _) = bounds()
-        val vw = h.view.width.coerceAtLeast(1)
-        p.x = if (p.x + vw / 2 < w / 2) dp(10)
-            else (w - vw - dp(10)).coerceAtLeast(0)
+        if (detachmentPending) return
+        val (w, height) = bounds()
+        val vw = h.view.width.takeIf { it > 0 } ?: dp(300)
+        val vh = h.view.height.takeIf { it > 0 } ?: dp(130)
+        val placement = HudWindowPlacement.snap(
+            p.x, p.y, w, height, vw, vh, dp(10)
+        )
+        p.x = placement.x
+        p.y = placement.y
+        dragRemainderX = 0f
+        dragRemainderY = 0f
         clampAndUpdate()
-        store.savePosition(toDp(p.x), toDp(p.y))
+        // Never persist coordinates from a failed, removed overlay.
+        if (host === h && !detachmentPending && appliedPosition == placement) {
+            store.savePosition(toDp(placement.x), toDp(placement.y))
+        }
     }
+
     private fun cycle() {
         val next = when (store.read().layout) {
             HudLayout.PILL -> HudLayout.RIBBON
@@ -346,8 +544,22 @@ internal class ComposeHudOverlay(context: Context) :
         }
         store.saveLayout(next)
     }
+    private fun start() {
+        if (lastStatus !is RecorderStatus.Idle &&
+            lastStatus !is RecorderStatus.Finished) return
+        if (!startTapGate.acquire(SystemClock.elapsedRealtime())) return
+        runCatching {
+            app.startForegroundService(Intent(app, HeimdallRecorderService::class.java)
+                .setAction(HeimdallRecorderService.START))
+        }.onFailure {
+            // A synchronous Android/FGS denial is safe to retry immediately.
+            startTapGate.reset()
+            RecorderForensics.note("HUD_START_DISPATCH_FAILED")
+        }
+    }
+
     private fun stop() {
-        if (stopRequested) return
+        if (stopRequested || lastStatus !is RecorderStatus.Recording) return
         stopRequested = true
         runCatching {
             app.startForegroundService(Intent(app, HeimdallRecorderService::class.java)
@@ -366,5 +578,6 @@ internal class ComposeHudOverlay(context: Context) :
         disposed = true
         store.prefs.unregisterOnSharedPreferenceChangeListener(this)
         detach()
+        publishWindowState()
     }
 }

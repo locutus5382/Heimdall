@@ -23,7 +23,9 @@ import com.locutus5382.heimdall.engine.duko.PsiParser
  */
 data class DiagnosticSnapshot(
     val capturedAtMs: Long,
-    val lines: List<Pair<String, String>>
+    val lines: List<Pair<String, String>>,
+    // Export only. The regular on-screen diagnostics remains compact.
+    val previousCrashDetail: String? = null,
 ) {
     fun asText(): String = buildString {
         appendLine("HEIMDALL / LOCAL DIAGNOSTICS")
@@ -31,6 +33,11 @@ data class DiagnosticSnapshot(
         appendLine("Read-only capability probe. Unavailable is not zero.")
         appendLine()
         lines.forEach { (label, value) -> appendLine("$label: $value") }
+        previousCrashDetail?.takeIf { it.isNotBlank() }?.let { detail ->
+            appendLine()
+            appendLine("PREVIOUS PROCESS CRASH — FULL LOCAL STACK TRACE")
+            appendLine(detail.take(20_000))
+        }
         appendLine()
         appendLine("No FPS/root/network or hardware changes were performed.")
     }
@@ -179,8 +186,12 @@ class RuntimeDiagnostics(context: Context) {
         exitHistory.drop(1).take(3).forEachIndexed { index, value ->
             line("Earlier process exit " + (index + 2), value)
         }
-        line("Previous captured crash", RecorderForensics.lastCrash(app)
+        val previousCrash = RecorderForensics.lastCrash(app)
+        line("Previous captured crash", previousCrash
             ?.lineSequence()?.take(8)?.joinToString(" / ") ?: "none")
+        // The dashboard keeps the eight-line preview; TXT export includes
+        // the stack trace needed to distinguish a Java crash from an LMK.
+        // Capture runs only on explicit user action, never on a sample tick.
         line("Recorder lifecycle breadcrumbs",
             RecorderForensics.recent(18).joinToString(" | ").ifBlank { "none" })
         line("Overhead measurement caveat",
@@ -228,6 +239,7 @@ class RuntimeDiagnostics(context: Context) {
                 line("SQLite inspection error", e.javaClass.simpleName)
             }
         }
-        DiagnosticSnapshot(System.currentTimeMillis(), lines)
+        DiagnosticSnapshot(System.currentTimeMillis(), lines,
+            previousCrashDetail = previousCrash)
     }
 }

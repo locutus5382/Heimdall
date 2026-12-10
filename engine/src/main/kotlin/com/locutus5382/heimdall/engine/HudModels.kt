@@ -2,20 +2,19 @@ package com.locutus5382.heimdall.engine
 
 /** Android-independent HUD presentation state; recording remains authoritative. */
 enum class HudLayout(val token: String, val title: String) {
-    PILL("pill", "Micro-Gauge Strip"),
-    CARD("card", "Compact Glass Card"),
-    RIBBON("ribbon", "Horizontal Ribbon"),
-    SPINE("spine", "Vertical Bezel Spine");
+    // Persisted tokens from older alpha builds remain readable; their new
+    // presentation is the approved dense utility-first layout.
+    PILL("pill", "Compact Grid (2 × 4)"),
+    CARD("card", "Vertical Status Panel"),
+    RIBBON("ribbon", "Dual-Row Ribbon"),
+    SPINE("spine", "Vertical Status (legacy)");
 
     fun next(): HudLayout = entries[(ordinal + 1) % entries.size]
 
     /** One shared layout policy for the renderer and HUD Studio. */
-    fun metricLimit() = when (this) {
-        PILL -> 4
-        CARD -> 4
-        RIBBON -> 5
-        SPINE -> 3
-    }
+    // All three approved HUD types can show eight genuine, selected readings.
+    // The limit describes visible slots, not how many are persisted.
+    fun metricLimit(): Int = 8
 
     fun supportedMetrics(): Set<HudMetric> = HudMetric.entries.toSet()
 
@@ -36,10 +35,21 @@ enum class HudMetric(val token: String, val title: String) {
     GPU_TEMP("gput", "GPU temperature"),
     GPU_LOAD("gpul", "GPU utilization"),
     THERMAL_HEADROOM("thermh", "Thermal headroom"),
-    BATTERY_CURRENT("bati", "Battery current");
+    BATTERY_CURRENT("bati", "Battery current"),
+    BATTERY_POWER("power", "Battery discharge (W)"),
+    BUSIEST_CORE("corepeak", "Busiest sampled CPU core");
 
     companion object {
-        val defaults = setOf(CPU_LOAD, GPU_CLOCK, BATTERY, BATTERY_TEMP)
+        val defaultOrder = listOf(
+            CPU_LOAD, GPU_LOAD, CPU_CLOCK, GPU_CLOCK,
+            BATTERY_TEMP, BATTERY, BATTERY_POWER, FREE_MEMORY,
+        )
+        val defaults: Set<HudMetric> = defaultOrder.toSet()
+        fun parseOrder(raw: String?): List<HudMetric> {
+            val parsed = raw?.split(',')?.mapNotNull { fromToken(it.trim()) }
+                ?.distinct().orEmpty()
+            return (parsed + defaultOrder + entries).distinct()
+        }
         fun fromToken(token: String): HudMetric? =
             entries.firstOrNull { it.token == token }
         fun parse(raw: String?): Set<HudMetric> {
@@ -65,13 +75,56 @@ data class HudProfile(
     val locked: Boolean = false,
     val metrics: Set<HudMetric> = HudMetric.defaults,
     val dock: HudDock = HudDock.AUTO,
+    val textScale: Float = 1f,
+    val metricOrder: List<HudMetric> = HudMetric.parseOrder(null),
 ) {
     fun sanitized(): HudProfile = copy(
         scale = scale.takeIf { it.isFinite() }?.coerceIn(0.85f, 1.25f) ?: 1f,
-        opacity = opacity.takeIf { it.isFinite() }?.coerceIn(0.45f, 0.90f) ?: 0.76f,
-        // Always leave a meaningful minimum presentation; no fake readings.
-        metrics = metrics.ifEmpty { HudMetric.defaults }
+        opacity = opacity.takeIf { it.isFinite() }?.coerceIn(0.18f, 0.95f) ?: 0.76f,
+        textScale = textScale.takeIf { it.isFinite() }?.coerceIn(0.75f, 1.55f) ?: 1f,
+        metrics = metrics.ifEmpty { HudMetric.defaults },
+        metricOrder = (metricOrder.distinct() + HudMetric.entries).distinct(),
     )
+
+    /**
+     * Shared policy for both overlay and engine-side HUD readouts.
+     * Layouts must never claim metrics that are clipped or not rendered.
+     */
+    fun selectedMetrics(): List<HudMetric> {
+        val safe = sanitized()
+        return safe.metricOrder.filter {
+            it in safe.metrics && it in safe.layout.supportedMetrics()
+        }.take(safe.layout.metricLimit())
+    }
+
+    /**
+     * UI-only toggle policy. Never silently accept a fifth hidden metric in a
+     * four-slot layout or erase the final live readout. Null means no change.
+     */
+    fun withMetricToggled(metric: HudMetric): HudProfile? {
+        val visible = selectedMetrics()
+        val updated = when {
+            metric in visible && visible.size > 1 -> visible - metric
+            metric in visible -> return null
+            visible.size < layout.metricLimit() -> visible + metric
+            else -> return null
+        }
+        return copy(metrics = updated.toSet()).sanitized()
+    }
+
+    /** Explicitly reorder visible metrics, retaining disabled metrics for
+     * later. No sensor is read and no recorder state is changed.
+     */
+    fun moveMetric(metric: HudMetric, direction: Int): HudProfile {
+        val current = selectedMetrics()
+        val at = current.indexOf(metric)
+        val target = at + direction.coerceIn(-1, 1)
+        if (at < 0 || target !in current.indices || at == target) return this
+        val updated = current.toMutableList()
+        updated.add(target, updated.removeAt(at))
+        return copy(metricOrder = updated + metricOrder.filterNot { it in updated })
+            .sanitized()
+    }
 }
 
 /** Monotonic bounded ring, reset at session boundaries. No separate sampler. */

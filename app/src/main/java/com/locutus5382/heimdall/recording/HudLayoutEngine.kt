@@ -53,11 +53,13 @@ internal class HudLayoutEngine(private val fontFactor: Float = 1f) {
     // The measured current value may exceed the budget, but never gets clipped.
     private fun representative(metric: HudMetric): String = when (metric) {
         HudMetric.CPU_LOAD, HudMetric.GPU_LOAD, HudMetric.BATTERY -> "100%"
+        HudMetric.BUSIEST_CORE -> "C127 100%"
         HudMetric.BATTERY_TEMP, HudMetric.CPU_TEMP, HudMetric.GPU_TEMP -> "100.0°C"
         HudMetric.CPU_CLOCK, HudMetric.GPU_CLOCK -> "9999 MHz"
         HudMetric.FREE_MEMORY -> "99999 MiB"
         HudMetric.THERMAL_HEADROOM -> "1.99"
         HudMetric.BATTERY_CURRENT -> "-15000 mA"
+        HudMetric.BATTERY_POWER -> "99.9 W"
     }
 
     private fun slotWidth(readout: HudReadout, valueSp: Float): Float =
