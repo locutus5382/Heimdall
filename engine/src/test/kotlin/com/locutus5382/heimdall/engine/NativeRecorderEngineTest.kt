@@ -510,6 +510,77 @@ class NativeRecorderEngineTest {
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun slowSuccessfulTickNeverImmediatelyStartsCatchUpRead() = runTest {
+        val store = FakeStore()
+        val monitor = RecorderOverheadMonitor()
+        val starts = mutableListOf<Long>()
+        val source = object : DeviceSampleSource {
+            override suspend fun read(): DeviceSample {
+                starts += testScheduler.currentTime
+                if (starts.size == 1) delay(2_500L)
+                return DeviceSample(1L, 22.0, 50, 37.0, 2000L, 1200L, null)
+            }
+        }
+        val engine = NativeRecorderEngine(source, store, backgroundScope,
+            intervalMs = 2_000L, monotonicNowMs = { testScheduler.currentTime },
+            overhead = monitor)
+        assertTrue(engine.start())
+        runCurrent()
+        advanceTimeBy(4_499L)
+        runCurrent()
+        assertEquals(listOf(0L), starts)
+        assertEquals(1L, store.writes)
+        assertEquals(1L, monitor.snapshot()!!.missedDeadlines)
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals(listOf(0L, 4_500L), starts)
+        assertTrue(engine.stop())
+        assertEquals(2L, store.writes)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun selectedCadenceIsPersistedAndRemainsFixedUntilNextStart() = runTest {
+        val store = FakeStore()
+        val intervals = mutableListOf<Long>()
+        val storage = object : RecordingPersistence by store {
+            override suspend fun begin(prepared: RecordingPreparation, intervalMs: Long): Long {
+                intervals += intervalMs
+                return store.begin()
+            }
+        }
+        val sensor = FakeSource()
+        val monitor = RecorderOverheadMonitor()
+        val engine = NativeRecorderEngine(sensor, storage, backgroundScope,
+            monotonicNowMs = { testScheduler.currentTime }, overhead = monitor)
+        assertTrue(engine.start(3_000L))
+        runCurrent()
+        assertFalse(engine.start(2_000L))
+        advanceTimeBy(2_999L)
+        runCurrent()
+        assertEquals(1, sensor.calls)
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals(2, sensor.calls)
+        assertEquals(listOf(3_000L), intervals)
+        assertEquals(3_000L, monitor.snapshot()!!.intervalMs)
+        assertTrue(engine.stop())
+        store.stopDurable = false
+        assertTrue(engine.start())
+        runCurrent()
+        assertEquals(listOf(3_000L, 2_000L), intervals)
+        assertEquals(2_000L, monitor.snapshot()!!.intervalMs)
+        assertTrue(engine.stop())
+    }
+
+    @Test fun deadlineCountingIncludesExactBoundaryAndAllMissedSlots() {
+        assertEquals(0L, missedSamplingDeadlines(2000L, 1999L, 2000L))
+        assertEquals(1L, missedSamplingDeadlines(2000L, 2000L, 2000L))
+        assertEquals(1L, missedSamplingDeadlines(2000L, 3999L, 2000L))
+        assertEquals(2L, missedSamplingDeadlines(2000L, 4000L, 2000L))
+        assertEquals(4L, missedSamplingDeadlines(2000L, 8001L, 2000L))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test fun slowFailedReadCountsTowardThirtySecondOutageBudget() = runTest {
         val store = FakeStore()
         val source = object : DeviceSampleSource {
