@@ -94,6 +94,9 @@ object DukoMultiRun {
                 add("ONE_OR_MORE_RUNS_NOT_COMPARABLE")
             if (pairs.any { it.contextWarnings.contains("WINDOW_DURATIONS_DIFFER") })
                 add("RECORDING_WINDOWS_DIFFER_IN_LENGTH")
+            if (pairs.any {
+                "CROSS_RUNTIME_COMPARE_DEVICE_SIGNALS_NOT_GAME_PERFORMANCE" in it.contextWarnings
+            }) add("MIXED_RUNTIME_DEVICE_EVIDENCE_ONLY")
             add("NO_FPS_OR_GAME_PERFORMANCE_WINNER")
         }
         return DukoMultiRunReport(

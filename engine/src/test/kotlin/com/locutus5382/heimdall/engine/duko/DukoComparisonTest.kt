@@ -48,6 +48,17 @@ class DukoComparisonTest {
         assertNotNull(report.metrics.getValue(DukoMetric.CPU_LOAD).delta)
     }
 
+    @Test fun edenVersusPeanutsKeepsDeviceDeltasButQualifiesGameInterpretation() {
+        val native = context.copy(emulator = "Peanuts Native 0.1.11")
+        val report = DukoComparison.compare(input(1, 20.0), input(2, 30.0, native))
+        assertEquals(DukoComparisonQuality.CAUTION, report.quality)
+        assertTrue("CROSS_RUNTIME_COMPARE_DEVICE_SIGNALS_NOT_GAME_PERFORMANCE" in report.contextWarnings)
+        assertEquals(10.0, report.metrics.getValue(DukoMetric.CPU_LOAD).delta!!, 1e-9)
+        val many = DukoMultiRun.compare(listOf(input(1, 20.0),
+            input(2, 30.0, native), input(3, 25.0, native)))
+        assertTrue("MIXED_RUNTIME_DEVICE_EVIDENCE_ONLY" in many.warnings)
+    }
+
     @Test fun differentGameOrInterruptedSessionBlocksNumericalComparison() {
         val changed = context.copy(game = "Metroid")
         for (b in listOf(input(2, 30.0, changed),
