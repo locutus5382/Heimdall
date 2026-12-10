@@ -102,6 +102,27 @@ class HudModelsTest {
             })
     }
 
+    @Test fun busiestCoreUsesOnlyActualValidSourceSamples() {
+        val x = sample(10L).copy(cpuCoreLoadPercent = mapOf(
+            7 to 91.0, 3 to 42.0, 0 to 11.0
+        ))
+        assertEquals(7, busiestObservedCpuCore(x)?.first)
+        assertEquals(91.0, busiestObservedCpuCore(x)?.second!!, 0.001)
+        assertNull(busiestObservedCpuCore(sample(10L)))
+        assertNull(busiestObservedCpuCore(sample(10L).copy(
+            cpuCoreLoadPercent = mapOf(3 to Double.NaN, 7 to -1.0, 2 to 200.0)
+        )))
+        assertEquals(2, busiestObservedCpuCore(sample(10L).copy(
+            cpuCoreLoadPercent = mapOf(7 to 78.0, 2 to 78.0)
+        ))?.first)
+        // The extra metric is opt-in. The original eight-slot default is stable.
+        assertFalse(HudMetric.BUSIEST_CORE in HudMetric.defaults)
+        val reduced = requireNotNull(HudProfile().withMetricToggled(HudMetric.GPU_CLOCK))
+        val selected = requireNotNull(reduced.withMetricToggled(HudMetric.BUSIEST_CORE))
+        assertTrue(HudMetric.BUSIEST_CORE in selected.selectedMetrics())
+        assertEquals(8, selected.selectedMetrics().size)
+    }
+
     @Test fun ringIsBoundedAndDeduplicatesSameTimestamp() {
         val h = HudTelemetryHistory(3)
         h.add(7, sample(100))
