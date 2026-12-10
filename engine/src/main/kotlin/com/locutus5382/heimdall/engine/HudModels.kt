@@ -36,7 +36,8 @@ enum class HudMetric(val token: String, val title: String) {
     GPU_LOAD("gpul", "GPU utilization"),
     THERMAL_HEADROOM("thermh", "Thermal headroom"),
     BATTERY_CURRENT("bati", "Battery current"),
-    BATTERY_POWER("power", "Battery discharge (W)");
+    BATTERY_POWER("power", "Battery discharge (W)"),
+    BUSIEST_CORE("corepeak", "Busiest sampled CPU core");
 
     companion object {
         val defaultOrder = listOf(
