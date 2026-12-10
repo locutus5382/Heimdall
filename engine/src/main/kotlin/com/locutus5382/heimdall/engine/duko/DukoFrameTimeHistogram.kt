@@ -15,12 +15,20 @@ package com.locutus5382.heimdall.engine.duko
  * the authenticity of the source. Never feed OS refresh or per-second FPS
  * averages to this per-frame histogram.
  */
+/** Disjoint whole-millisecond buckets; null upper limit denotes an open tail. */
+data class DukoFrameTimeBand(
+    val lowerMs: Int,
+    val upperExclusiveMs: Int?,
+    val frames: Long,
+)
+
 data class DukoFrameTimeBounds(
     val measuredGuestFrames: Long,
     val medianUpperMs: Int,
     val p95UpperMs: Int,
     val p99UpperMs: Int,
     val p999UpperMs: Int,
+    val bands: List<DukoFrameTimeBand> = emptyList(),
 ) {
     /** OPEN_TAIL_MARKER = an open-ended lower bound (250 ms OR LONGER), not a precise percentile. */
     fun formatUpperBound(upperMs: Int): String =
@@ -28,7 +36,8 @@ data class DukoFrameTimeBounds(
         else "<${upperMs} ms"
 }
 
-/** Accepts 1..251 bins: Xendroid trims trailing zero buckets on export.\n * Indices 0..249 represent [n, n+1) ms; bucket 250 means >=250 ms. */
+/** Accepts 1..251 bins: Xendroid trims trailing zero buckets on export.
+ * Indices 0..249 represent [n, n+1) ms; bucket 250 means >=250 ms. */
 object DukoFrameTimeHistogram {
     const val OPEN_TAIL_MS = 250
     const val REQUIRED_BIN_COUNT = OPEN_TAIL_MS + 1
@@ -38,7 +47,8 @@ object DukoFrameTimeHistogram {
 
     /**
      * No invented FPS or percentile from one-second averages.
-     * Null means invalid, empty, overflowed or inadequately supported evidence.\n     * Trailing zero buckets may be omitted by Xendroid's frameDeltas().
+     * Null means invalid, empty, overflowed or inadequately supported evidence.
+     * Trailing zero buckets may be omitted by Xendroid's frameDeltas().
      * This is intentionally a bounded, pure-engine operation.
      */
     fun analyze(perFrameBins: List<Long>): DukoFrameTimeBounds? {
@@ -66,12 +76,25 @@ object DukoFrameTimeHistogram {
             return if (bucket >= OPEN_TAIL_MS) OPEN_TAIL_MARKER else bucket + 1
         }
 
+        // Coarse, non-overlapping interval bands, not inferred stutter events.
+        val edges = intArrayOf(0, 16, 33, 50, 100, 250, 251)
+        val bands = (0 until edges.lastIndex).map { index ->
+            val start = edges[index]
+            val end = edges[index + 1]
+            var frames = 0L
+            for (bucket in start until minOf(end, perFrameBins.size)) {
+                frames += perFrameBins[bucket]
+            }
+            DukoFrameTimeBand(start, end.takeUnless { it == REQUIRED_BIN_COUNT }, frames)
+        }
+
         return DukoFrameTimeBounds(
             measuredGuestFrames = count,
             medianUpperMs = upper(1, 2),
             p95UpperMs = upper(95, 100),
             p99UpperMs = upper(99, 100),
             p999UpperMs = upper(999, 1000),
+            bands = bands,
         )
     }
 }

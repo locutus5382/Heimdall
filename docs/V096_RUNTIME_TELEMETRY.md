@@ -58,3 +58,13 @@ user-supplied/unverified and remain transient rather than joining a
 Heimdall SQLite session. No live FPS, 1% low, clock synchronization, runtime
 control or cross-app reads are implemented. The import format is a
 documented Xendroid+ convention, not a standardized telemetry protocol.
+
+## External frame-time distribution
+
+The import panel now displays disjoint measured interval counts and shares in
+0–<16, 16–<33, 33–<50, 50–<100, 100–<250 and ≥250 ms bands. These are descriptive
+interval groups, not counts of consecutive stutter events or FPS targets.
+Quantiles use exact integer nearest-rank arithmetic; [249,250) and ≥250 ms
+are distinguishable. Small samples (<1,000 intervals) qualify the P99.9 estimate.
+The report remains transient, unauthenticated, not time-aligned, and independent
+of device recording. No new sensor sampling or database changes.

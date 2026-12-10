@@ -48,6 +48,21 @@ class DukoFrameTimeHistogramTest {
         assertEquals(18, result.p99UpperMs)
     }
 
+    @Test fun distributionPreservesEveryFrameAtExactBandEdges() {
+        val result = DukoFrameTimeHistogram.analyze(
+            bins(0 to 1L, 15 to 2L, 16 to 3L, 32 to 4L, 33 to 5L,
+                49 to 6L, 50 to 7L, 99 to 8L, 100 to 9L, 249 to 10L, 250 to 11L)
+        )!!
+        assertEquals(listOf(3L, 7L, 11L, 15L, 19L, 11L), result.bands.map { it.frames })
+        assertEquals(result.measuredGuestFrames, result.bands.sumOf { it.frames })
+        assertNull(result.bands.last().upperExclusiveMs)
+    }
+
+    @Test fun trimmedHistogramPreservesEmptySlowBands() {
+        val result = DukoFrameTimeHistogram.analyze(List(17) { if (it == 16) 30L else 0L })!!
+        assertEquals(listOf(0L, 30L, 0L, 0L, 0L, 0L), result.bands.map { it.frames })
+    }
+
     @Test fun invalidShapesAndNegativeCountsAreUnknownNotZeros() {
         assertNull(DukoFrameTimeHistogram.analyze(emptyList()))
         assertNull(DukoFrameTimeHistogram.analyze(List(252) { 100L }))
