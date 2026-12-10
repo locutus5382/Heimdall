@@ -100,6 +100,7 @@ internal fun V2ComposeHudStudio() {
             gpuClockMHz = 601L,
             cpuTemperatureC = 41.3,
             gpuTemperatureC = 38.9,
+            cpuCoreLoadPercent = mapOf(0 to 17.0, 3 to 45.0, 7 to 91.0),
         )
     }
     val preview = remember {
