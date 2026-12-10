@@ -90,7 +90,7 @@ class V2SignalInspectionAndroidTest {
                 )
             }
         }
-        compose.onNodeWithText("+00:00  /  START • DECLARED SETUP")
+        compose.onNodeWithText("+00:00  /  START • CONTEXT UNKNOWN")
             .performScrollTo().performClick()
         compose.runOnIdle { assertEquals(500L, selected) }
         compose.onNodeWithText("UNKNOWN / NOT AUTO-VERIFIED", substring = true)
