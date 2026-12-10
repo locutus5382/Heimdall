@@ -83,6 +83,10 @@ private fun clock(value: Long?): String =
 
 private fun reading(item: HudMetric, sample: DeviceSample?): Pair<String, String> = when (item) {
     HudMetric.CPU_LOAD -> "CPU LOAD" to percent(sample?.cpuLoadPercent)
+    HudMetric.BUSIEST_CORE -> "BUSY CORE" to (
+        sample?.busiestObservedCore()?.let { (id, value) ->
+            "C" + id + " " + percent(value)
+        } ?: "—")
     HudMetric.GPU_LOAD -> "GPU LOAD" to percent(sample?.gpuLoadPercent)
     HudMetric.CPU_CLOCK -> "CPU CLOCK" to clock(sample?.cpuClockMHz)
     HudMetric.GPU_CLOCK -> "GPU CLOCK" to clock(sample?.gpuClockMHz)
