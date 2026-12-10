@@ -171,6 +171,7 @@ internal fun V2CorePressureSpotlight(report: DukoFoundationReport) {
 internal fun V2PerformanceContextTimeline(
     report: DukoFoundationReport,
     context: DukoSessionContext?,
+    sessionStartMs: Long = report.window.startMs,
     onInspectAt: (Long) -> Unit,
 ) {
     val marked = context?.sanitized()
@@ -198,8 +199,14 @@ internal fun V2PerformanceContextTimeline(
             "limit changes have their own timestamps. Mid-run fan/profile " +
             "changes are not independently detected.",
             color = V2Palette.muted, fontSize = 11.sp)
-        OutlinedButton(onClick = { onInspectAt(report.window.startMs) }) {
-            Text("+00:00  /  START • DECLARED SETUP", fontSize = 11.sp)
+        val sessionStartVisible = sessionStartMs in
+            report.window.startMs..report.window.endMs
+        OutlinedButton(
+            enabled = sessionStartVisible,
+            onClick = { onInspectAt(sessionStartMs) },
+        ) {
+            Text(if (sessionStartVisible) "+00:00  /  START • DECLARED SETUP"
+                else "RUN START OUTSIDE SELECTED RANGE", fontSize = 11.sp)
         }
         Text(if (labels.isEmpty()) "No performance/fan/driver context was recorded."
             else labels.joinToString("   ·   "),
