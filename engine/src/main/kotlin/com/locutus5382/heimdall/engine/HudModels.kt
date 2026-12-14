@@ -170,16 +170,19 @@ class HudTelemetryHistory(private val limit: Int = 36) {
     private val points = ArrayDeque<Point>()
     private var sessionId: Long? = null
     private var lastTimeMs: Long = Long.MIN_VALUE
+    private var cachedSnapshot: List<Point>? = null
 
     fun add(id: Long, sample: DeviceSample?) {
         if (id != sessionId) {
             points.clear()
+            cachedSnapshot = null
             lastTimeMs = Long.MIN_VALUE
             sessionId = id
         }
         val timestamp = sample?.observedElapsedMs ?: sample?.observedAtMs
         if (sample == null || timestamp == null || timestamp <= lastTimeMs) return
         lastTimeMs = timestamp
+        cachedSnapshot = null
         if (points.size == limit) points.removeFirst()
         points.addLast(
             Point(
@@ -193,11 +196,13 @@ class HudTelemetryHistory(private val limit: Int = 36) {
 
     fun clear() {
         points.clear()
+        cachedSnapshot = null
         sessionId = null
         lastTimeMs = Long.MIN_VALUE
     }
 
-    fun snapshot(): List<Point> = points.toList()
+    fun snapshot(): List<Point> = cachedSnapshot ?: java.util.Collections.unmodifiableList(points.toList())
+        .also { cachedSnapshot = it }
 }
 
 /** Whole-window alpha for touch-through; panel opacity is an independent visual setting. */

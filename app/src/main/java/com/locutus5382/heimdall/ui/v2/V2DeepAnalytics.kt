@@ -11,6 +11,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -146,6 +151,7 @@ internal fun V2ClocksDashboard(report: DukoFoundationReport) {
         listOfNotNull(report.timelines["GPU CLOCK"]?.let {
             V2Trace(it, V2Palette.violet)
         }))
+    V2PolicyClockDashboard(report)
     if (report.cpuPolicyResidency.isEmpty()) V2Surface {
         Text("CPU policy residency unavailable.", color = V2Palette.muted)
     }
@@ -268,4 +274,52 @@ internal fun V2ThermalExtras(report: DukoFoundationReport) {
             Text(it.replace('_', ' '), color = V2Palette.subtle, fontSize = 10.sp)
         }
     }
+}
+
+/** All three traces come from persisted samples of the same selected window. */
+@Composable
+private fun V2PolicyClockDashboard(report: DukoFoundationReport) {
+    val policies = report.policyClockTraces
+    if (policies.isEmpty()) {
+        V2Surface { Text("No recorded CPU policy clocks or ceilings.", color = V2Palette.muted) }
+        return
+    }
+    var selected by rememberSaveable(report.sessionId, report.window.startMs, report.window.endMs) {
+        mutableStateOf(policies.first().policyId)
+    }
+    val policy = policies.firstOrNull { it.policyId == selected } ?: policies.first()
+    val cores = report.cpuPolicyResidency.firstOrNull { it.policyId == policy.policyId }?.relatedCores.orEmpty()
+    V2Surface {
+        Text("CPU POLICY / FREQUENCY AND CEILINGS", color = V2Palette.cyan,
+            fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            policies.forEach { p ->
+                FilterChip(selected = p.policyId == policy.policyId, onClick = { selected = p.policyId },
+                    label = { Text(p.policyId) })
+            }
+        }
+        Text(policy.policyId + " · cores " + cores.joinToString().ifEmpty { "unknown" },
+            color = V2Palette.text, fontSize = 12.sp)
+        val rows = listOf(Triple("CURRENT", policy.current, V2Palette.cyan),
+            Triple("PERMITTED MAX", policy.ceiling, V2Palette.violet),
+            Triple("HARDWARE MAX", policy.hardware, V2Palette.amber))
+        val scale = rows.mapNotNull { it.second.maximum }.maxOrNull()?.takeIf { it > 0 }
+        rows.forEach { (label, signal, tint) ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(label, color = tint, fontSize = 11.sp)
+                Text(signal.arithmeticMean?.let { formatV2Number(it, 0) + " MHz mean" } ?: "—",
+                    color = V2Palette.text, fontSize = 11.sp)
+            }
+            if (scale != null && signal.arithmeticMean != null)
+                V2PercentBar(signal.arithmeticMean?.let { it * 100.0 / scale }, tint)
+            Text(signal.samples.toString() + " observed samples", color = V2Palette.muted, fontSize = 10.sp)
+        }
+        Text("Bars share a scale within this policy. They describe recorded means, not simultaneous clocks. A ceiling is not proof of thermal throttling or a tuner.",
+            color = V2Palette.muted, fontSize = 11.sp)
+    }
+    V2RecordedTrace("POLICY CLOCK / CEILING / HARDWARE MAX (MHz)",
+        listOf(V2Trace(policy.current, V2Palette.cyan), V2Trace(policy.ceiling, V2Palette.violet),
+            V2Trace(policy.hardware, V2Palette.amber)).filter { it.signal.samples > 0 },
+        defaultShowExtrema = true)
 }

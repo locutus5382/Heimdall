@@ -171,10 +171,11 @@ internal class ComposeHudOverlay(context: Context) :
             sessionId = recording?.sessionId ?: 0L,
             elapsedMs = recording?.let {
                 (now - (it.startedElapsedMs ?: now)).coerceAtLeast(0L)
-            } ?: 0L,
+            }?.let { it / 1000L * 1000L } ?: 0L,
             persistedSamples = recording?.persistedSamples ?: 0L,
             sample = fresh,
-            history = if (recording != null && currentProfile.showGraph) history.snapshot() else emptyList(),
+            history = if (recording != null && currentProfile.showGraph && !minimized.value)
+                history.snapshot() else emptyList(),
             intervalMs = recording?.intervalMs ?: 3_000L,
             alert = if (recording != null) safety.visibleStateAt(now).primary else null,
             phase = when (status) {

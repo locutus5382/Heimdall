@@ -53,3 +53,7 @@ Release checksum reference: https://gradle.org/release-checksums/.
 
 ## Sentinel / Horizon identity
 Original Heimdall-specific vector interpretation of the approved Horizon winged guardian concept (option 05); no third-party icon pack or font incorporated in the mark.
+
+## Peanuts Native reference
+
+The session-report v1 consumer and presentation are independently implemented against the documented format and the observed producer behavior. Reference: igawa6/peanuts-native commit a5ff1590ba4fad0fc6ee1cd441515acfa7c36e8c, peanuts-docs/development/SESSION-REPORT.md, Session.java and GameStats.java. No upstream source copied in this batch. The separate pre-existing licensing release blockers remain.

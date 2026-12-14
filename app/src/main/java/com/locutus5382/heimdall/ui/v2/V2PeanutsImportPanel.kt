@@ -154,7 +154,7 @@ private fun PeanutsSummary(run: PeanutsImportedRun, label: String, tint: Color) 
         run.settings?.let { Text("Reported settings: " + it, color = V2Palette.muted, fontSize = 11.sp) }
         Text("FPS HISTORY / RETAINED POINT ORDER", color = tint, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
         PeanutsHistory(run.fpsHistory, tint)
-        Text("Compressed minimum FPS per retained stretch; up to 120 points, history may omit early play. No exact timestamps or raw frame intervals. Null points remain gaps; a compressed stretch can conceal internal gaps.",
+        Text("Reported FPS samples or compressed minima per retained stretch; up to 120 points, history may omit early play. No exact timestamps or raw frame intervals. Null points remain gaps; a compressed stretch can conceal internal gaps.",
             color = V2Palette.muted, fontSize = 11.sp)
         Text("1% low is the runtime's histogram-derived estimate (open tail ≥100 ms). Stutters use its own >50 ms and >2.5× median rule; power/energy are its battery estimates.",
             color = V2Palette.amber, fontSize = 11.sp)
@@ -193,6 +193,12 @@ private fun PeanutsComparison(a: PeanutsImportedRun, b: PeanutsImportedRun) {
         Text("PEANUTS A/B / REPORTED VALUES", color = V2Palette.cyan, fontWeight = FontWeight.Bold)
         Text(if (sameTitle) "Same declared title; scene, settings and coverage remain unverified."
             else "Different or unknown titles. Deltas suppressed.", color = V2Palette.amber, fontSize = 11.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("METRIC", Modifier.weight(1.6f), color = V2Palette.muted, fontSize = 10.sp)
+            Text("A", Modifier.weight(1f), color = V2Palette.cyan, fontSize = 10.sp)
+            Text("B", Modifier.weight(1f), color = V2Palette.violet, fontSize = 10.sp)
+            Text("B−A", Modifier.weight(1f), color = V2Palette.amber, fontSize = 10.sp)
+        }
         val metrics = listOf(Triple("Average FPS", a.fpsAverage, b.fpsAverage),
             Triple("Reported 1% low", a.reportedLow1, b.reportedLow1),
             Triple("Average battery W", a.wattsAverage, b.wattsAverage),

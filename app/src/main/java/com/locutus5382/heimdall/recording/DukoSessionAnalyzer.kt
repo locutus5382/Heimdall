@@ -32,6 +32,8 @@ import com.locutus5382.heimdall.engine.duko.CpuPolicyTopology
 import com.locutus5382.heimdall.engine.duko.CoreActivityAccumulator
 import com.locutus5382.heimdall.engine.duko.CoreActivityReport
 import com.locutus5382.heimdall.engine.duko.FrequencyCapTimeline
+import com.locutus5382.heimdall.engine.duko.PolicyClockTraces
+import com.locutus5382.heimdall.engine.duko.PolicyClockTraceAccumulator
 import com.locutus5382.heimdall.engine.duko.FrequencyCapTimelineAccumulator
 import com.locutus5382.heimdall.engine.duko.TimedSignalAccumulator
 import com.locutus5382.heimdall.engine.duko.TimedSignalSummary
@@ -77,6 +79,7 @@ data class DukoFoundationReport(
     val insights: DukoInsightReport? = null,
     val analysisVersion: Int = 5,
     val thermalPressure: ThermalPressureReport? = null,
+    val policyClockTraces: List<PolicyClockTraces> = emptyList(),
 )
 
 internal class DukoSessionAnalyzer(
@@ -174,6 +177,7 @@ internal class DukoSessionAnalyzer(
             val frequencyCaps = FrequencyCapTimelineAccumulator(window, cadence)
             val minuteAnalysis = DukoMinuteAccumulator(window, cadence)
             val policyResidency = CpuPolicyResidencyAccumulator(window, policies, cadence)
+            val policyClocks = PolicyClockTraceAccumulator(window, cadence)
             val eventTimeline = DukoEventAccumulator(window, cadence)
             val thermalPressure = ThermalPressureAccumulator(window)
             // Fixed-size real-data plot buckets. Each selected interval gets
@@ -280,8 +284,9 @@ internal class DukoSessionAnalyzer(
                         if (c.isNull(22)) null else c.getDouble(22),
                         if (c.isNull(23)) null else c.getLong(23),
                         activeLimits, hardwareLimits)
-                    policyResidency.accept(t,
-                        policyMap(if (c.isNull(20)) null else c.getString(20)))
+                    val currentClocks = policyMap(if (c.isNull(20)) null else c.getString(20))
+                    policyResidency.accept(t, currentClocks)
+                    policyClocks.accept(t, currentClocks, activeLimits, hardwareLimits)
                     fun signal(index: Int): Double? =
                         if (c.isNull(index)) null else c.getDouble(index)
                             .takeIf { it.isFinite() }
@@ -418,6 +423,7 @@ internal class DukoSessionAnalyzer(
                 thermalPressure = thermalPressure.result(),
                 minuteAnalysis = minuteReport,
                 cpuPolicyResidency = policyResidency.result(),
+                policyClockTraces = policyClocks.result(),
                 events = eventReport,
                 insights = insightReport,
                 timelines = timelines.mapValues { (_, a) -> a.result() },

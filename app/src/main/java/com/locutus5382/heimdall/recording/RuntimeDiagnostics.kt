@@ -121,6 +121,7 @@ class RuntimeDiagnostics(context: Context) {
         }.ifEmpty { "unavailable" })
         line("GPU clock path", catalog.gpuClockNodes.firstOrNull()?.absolutePath)
         line("GPU clock MHz", catalog.gpuClockMHz())
+        line("GPU reported max_gpuclk MHz (diagnostic reference)", catalog.gpuHardwareReferenceMHz())
         line("GPU utilization source", catalog.gpuBusyNodes.firstOrNull()?.absolutePath)
         line("GPU utilization %", catalog.gpuUtilization())
         line("Readable thermal zones", catalog.thermalZones.size)
@@ -188,6 +189,14 @@ class RuntimeDiagnostics(context: Context) {
                     .getMemoryInfo(it)
             }
         }.getOrNull()
+        val selfStatus = runCatching { File("/proc/self/status").useLines { rows ->
+            rows.filter { it.startsWith("RssAnon:") || it.startsWith("RssShmem:") || it.startsWith("RssFile:") }
+                .mapNotNull { row -> row.substringAfter(':').trim().removeSuffix("kB").trim().toLongOrNull()
+                    ?.takeIf { it >= 0 }?.let { row.substringBefore(':') to it } }.toMap()
+        } }.getOrNull()
+        line("Heimdall anonymous RSS KiB", selfStatus?.get("RssAnon"))
+        line("Heimdall shared RSS KiB", selfStatus?.get("RssShmem"))
+        line("Heimdall file-backed RSS KiB", selfStatus?.get("RssFile"))
         line("System available RAM MiB (on demand)",
             systemMemory?.availMem?.div(1024L * 1024L))
         line("System low-memory threshold MiB",

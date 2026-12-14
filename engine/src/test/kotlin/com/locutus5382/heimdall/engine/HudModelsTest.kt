@@ -172,6 +172,19 @@ class HudModelsTest {
         assertEquals(listOf(HudMetric.GPU_LOAD, HudMetric.CPU_LOAD), p.selectedMetrics())
     }
 
+    @Test fun snapshotsReuseIdentityUntilRealSampleChanges() {
+        val history = HudTelemetryHistory(4)
+        history.add(1, sample(100))
+        val first = history.snapshot()
+        history.add(1, sample(100))
+        assertSame(first, history.snapshot())
+        history.add(1, sample(101))
+        assertNotSame(first, history.snapshot())
+        assertEquals(1, first.size)
+        history.clear()
+        assertTrue(history.snapshot().isEmpty())
+    }
+
     @Test fun noDuplicatePointWhenHudRepaintsSameSample() {
         val h = HudTelemetryHistory(8)
         repeat(20) { h.add(9, sample(500L)) }

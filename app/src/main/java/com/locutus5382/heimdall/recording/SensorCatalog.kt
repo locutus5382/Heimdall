@@ -111,6 +111,8 @@ internal class SensorCatalog private constructor(private val app: Context) {
         staticCeilings.value(elapsedRealtimeMs)
 
     fun gpuClockMHz(): Long? = gpuClockNodes.firstNotNullOfOrNull(::gpuMHz)
+    // Explicit vendor maximum node, diagnostics only; never confuse with dynamic max_freq.
+    fun gpuHardwareReferenceMHz(): Long? = gpuMHz(File("/sys/class/kgsl/kgsl-3d0/max_gpuclk"))
     fun gpuUtilization(): Double? =
         gpuBusyNodes.firstNotNullOfOrNull { parseBusy(readLine(it)) }
     fun cpuTemperatureC(): Double? = cpuTemperatureNode?.let { temperature(it.file) }
@@ -164,6 +166,9 @@ internal class SensorCatalog private constructor(private val app: Context) {
                     ?: Int.MAX_VALUE }
                 .mapNotNull { dir ->
                     val type = readLine(File(dir, "type")) ?: return@mapNotNull null
+                    if (type.contains("trip", ignoreCase = true) ||
+                        readLine(File(dir, "mode"))?.equals("disabled", ignoreCase = true) == true)
+                        return@mapNotNull null
                     ThermalNode(type, File(dir, "temp"))
                 }
             fun relevant(type: String): Boolean {

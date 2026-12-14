@@ -6,7 +6,7 @@ does **not** estimate FPS, modify device frequencies, require root or upload dat
 
 **Consolidated local QA branch:** [`qa/v097-mac-local`](https://github.com/locutus5382/Heimdall/tree/qa/v097-mac-local)  
 **Application ID:** `com.locutus5382.heimdall`  
-**Current source version:** `0.9.9-horizon-audit-qa` (versionCode 29)  
+**Current source version:** `0.9.10-runtime-evidence-qa` (versionCode 30)  
 **Status as of 14 December 2026:** Odin QA candidate, **not** a public release or an
 Odin 2 Portal hardware-verified release.
 
@@ -38,6 +38,12 @@ The approved Horizon variation (option 05) is Heimdall's app mark: a smooth helm
 Quick Settings tiles use related vector artwork; the application shell
 uses the colored mark in landscape and portrait. Cyan and ice-blue on
 deep charcoal are the primary colors. No bitmap or animation is required.
+
+## Peanuts Native integration / Build 30
+
+Analyze → External report accepts user-selected Peanuts session-report v1 JSON (64 KiB, 120 history points maximum) or the existing Xendroid ZIP. Peanuts A/B shows reported scalar values and qualified descriptive deltas; mixed-source review shows distinct FPS versus guest-interval evidence without converting or ranking. Imported reports are transient, unauthenticated, not merged into device runs, and not live FPS. The retained FPS history uses point order, not invented timestamps. See docs/PEANUTS_REFERENCE.md.
+
+CPU policy charts use existing stored current/ceiling/hardware clocks, without a new sampler or SQLite migration. History snapshots are reused until a real sample changes and not materialized for the minimized HUD. Diagnostics additionally report readable GPU max_gpuclk and Heimdall-only RSS categories. No new Android permissions.
 
 ## Product
 
