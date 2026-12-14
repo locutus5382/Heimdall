@@ -37,7 +37,21 @@ enum class HudMetric(val token: String, val title: String) {
     THERMAL_HEADROOM("thermh", "Thermal headroom"),
     BATTERY_CURRENT("bati", "Battery current"),
     BATTERY_POWER("power", "Battery discharge (W)"),
-    BUSIEST_CORE("corepeak", "Busiest sampled CPU core");
+    BUSIEST_CORE("corepeak", "Busiest sampled CPU core"),
+    CPU_PSI("cpupsi", "CPU pressure (10s avg)"),
+    MEMORY_PSI("mempsi", "Memory pressure (10s avg)"),
+    MEMORY_FULL_PSI("memfull", "Full memory pressure (10s avg)"),
+    BATTERY_VOLTAGE("batv", "Battery voltage"),
+    THERMAL_STATUS("therms", "Android thermal status"),
+    ELAPSED("elapsed", "Recording time"),
+    SAMPLE_COUNT("samples", "Saved samples"),
+    CORE_0("core0", "CPU core 0"), CORE_1("core1", "CPU core 1"),
+    CORE_2("core2", "CPU core 2"), CORE_3("core3", "CPU core 3"),
+    CORE_4("core4", "CPU core 4"), CORE_5("core5", "CPU core 5"),
+    CORE_6("core6", "CPU core 6"), CORE_7("core7", "CPU core 7");
+
+    val coreIndex: Int? get() = token.takeIf { it.startsWith("core") }
+        ?.removePrefix("core")?.toIntOrNull()
 
     companion object {
         val defaultOrder = listOf(
@@ -79,10 +93,11 @@ data class HudProfile(
     val metricOrder: List<HudMetric> = HudMetric.parseOrder(null),
     val categoryColors: Boolean = true,
     val showGraph: Boolean = false,
+    val showLabels: Boolean = true,
 ) {
     fun sanitized(): HudProfile = copy(
         scale = scale.takeIf { it.isFinite() }?.coerceIn(0.85f, 1.25f) ?: 1f,
-        opacity = opacity.takeIf { it.isFinite() }?.coerceIn(0.18f, 0.95f) ?: 0.76f,
+        opacity = opacity.takeIf { it.isFinite() }?.coerceIn(0f, 0.95f) ?: 0.76f,
         textScale = textScale.takeIf { it.isFinite() }?.coerceIn(0.75f, 1.55f) ?: 1f,
         metrics = metrics.ifEmpty { HudMetric.defaults },
         metricOrder = (metricOrder.distinct() + HudMetric.entries).distinct(),

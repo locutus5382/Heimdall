@@ -22,7 +22,8 @@ class HudProfileStore(context: Context) {
         textScale = prefs.getFloat("hud_text_scale_v1", 1f),
         metricOrder = HudMetric.parseOrder(prefs.getString("hud_metric_order_v1", null)),
         categoryColors = prefs.getBoolean("hud_category_colors_v1", true),
-        showGraph = prefs.getBoolean("hud_show_graph_v1", false)
+        showGraph = prefs.getBoolean("hud_show_graph_v1", false),
+        showLabels = prefs.getBoolean("hud_show_labels_v1", true)
     ).sanitized()
 
     fun save(profile: HudProfile) {
@@ -37,11 +38,48 @@ class HudProfileStore(context: Context) {
             .putBoolean("hud_locked_v2", valid.locked)
             .putBoolean("hud_category_colors_v1", valid.categoryColors)
             .putBoolean("hud_show_graph_v1", valid.showGraph)
+            .putBoolean("hud_show_labels_v1", valid.showLabels)
             .putString("hud_dock_v3", valid.dock.token)
             .putString("hud_metrics_v2",
                 HudMetric.entries.filter { it in valid.metrics }
                     .joinToString(",") { it.token })
             .apply()
+    }
+
+    // Slots persist appearance only; never restore touch-through or move the window.
+    private val slots = context.applicationContext.getSharedPreferences(
+        "heimdall_hud_slots_v1", Context.MODE_PRIVATE)
+
+    fun hasSlot(slot: Int): Boolean = slot in 1..3 && slots.contains("slot_$slot")
+
+    fun saveSlot(slot: Int, profile: HudProfile) {
+        require(slot in 1..3)
+        val p = profile.sanitized()
+        val json = org.json.JSONObject()
+            .put("layout", p.layout.token).put("scale", p.scale.toDouble())
+            .put("opacity", p.opacity.toDouble()).put("text", p.textScale.toDouble())
+            .put("metrics", p.selectedMetrics().joinToString(",") { it.token })
+            .put("dock", p.dock.token).put("colors", p.categoryColors)
+            .put("graph", p.showGraph).put("labels", p.showLabels)
+        slots.edit().putString("slot_$slot", json.toString()).apply()
+    }
+
+    fun loadSlot(slot: Int): HudProfile? {
+        require(slot in 1..3)
+        val raw = slots.getString("slot_$slot", null) ?: return null
+        return runCatching {
+            val j = org.json.JSONObject(raw)
+            val order = j.getString("metrics")
+            val metrics = HudMetric.parse(order)
+            require(metrics.isNotEmpty())
+            read().copy(layout = HudLayout.from(j.getString("layout")),
+                scale = j.getDouble("scale").toFloat(), opacity = j.getDouble("opacity").toFloat(),
+                textScale = j.getDouble("text").toFloat(), metrics = metrics,
+                metricOrder = HudMetric.parseOrder(order), dock = HudDock.from(j.optString("dock")),
+                categoryColors = j.optBoolean("colors", true),
+                showGraph = j.optBoolean("graph", false), showLabels = j.optBoolean("labels", true))
+                .sanitized()
+        }.getOrNull()
     }
 
     fun saveLayout(layout: HudLayout) {

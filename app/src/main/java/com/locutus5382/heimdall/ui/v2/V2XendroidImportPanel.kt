@@ -88,7 +88,7 @@ internal fun V2XendroidImportPanel() {
                             "application/octet-stream"))
                     }, modifier = Modifier.weight(1f)) {
                         Text(if (comparison == null) "ADD REPORT B" else "REPLACE B",
-                            color = V2Palette.cyan)
+                            color = V2Palette.violet)
                     }
                     if (comparison != null) {
                         OutlinedButton(enabled = !loading, onClick = {
@@ -166,6 +166,17 @@ internal fun V2XendroidImportPanel() {
                             ?: "≥${left.lowerMs} ms"
                         comparisonRow(label, share(left.frames, frame.measuredGuestFrames),
                             share(right.frames, b.measuredGuestFrames))
+                        val aShare = left.frames.toDouble() / frame.measuredGuestFrames
+                        val bShare = right.frames.toDouble() / b.measuredGuestFrames
+                        listOf(aShare to V2Palette.cyan, bShare to V2Palette.violet).forEach { (ratio, tint) ->
+                            Box(Modifier.fillMaxWidth().height(4.dp).background(V2Palette.border)) {
+                                if (ratio > 0) Box(Modifier.fillMaxWidth(ratio.toFloat().coerceIn(0f, 1f))
+                                    .height(4.dp).background(tint))
+                            }
+                        }
+                        val pp = (bShare - aShare) * 100
+                        Text(String.format(Locale.ROOT, "B−A: %+.2f pp", pp),
+                            color = V2Palette.amber, fontSize = 10.sp)
                     }
                     if (b.measuredGuestFrames < 1000L) {
                         Text("Report B has fewer than 1,000 intervals; P99.9 is coarse.",
@@ -188,6 +199,6 @@ private fun comparisonRow(label: String, a: String, right: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, Modifier.weight(1f), color = V2Palette.muted, fontSize = 11.sp)
         Text(a, Modifier.weight(1f), color = V2Palette.cyan, fontSize = 11.sp)
-        Text(right, Modifier.weight(1f), color = V2Palette.text, fontSize = 11.sp)
+        Text(right, Modifier.weight(1f), color = V2Palette.violet, fontSize = 11.sp)
     }
 }

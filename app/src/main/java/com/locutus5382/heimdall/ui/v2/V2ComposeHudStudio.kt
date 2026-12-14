@@ -39,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.locutus5382.heimdall.engine.DeviceSample
 import com.locutus5382.heimdall.engine.HudLayout
 import com.locutus5382.heimdall.engine.HudMetric
+import com.locutus5382.heimdall.engine.HudMetricPreset
 import com.locutus5382.heimdall.engine.HudProfile
 import com.locutus5382.heimdall.engine.HudTelemetryHistory
 import com.locutus5382.heimdall.recording.HudProfileStore
@@ -111,6 +112,8 @@ internal fun V2ComposeHudStudio() {
             })
     }
 
+    var slotRevision by remember { mutableStateOf(0) }
+    var confirmSlot by remember { mutableStateOf<Int?>(null) }
     V2Surface {
         Text("HUD STUDIO  /  REAL COMPOSE COMPONENTS",
             color = V2Palette.cyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
@@ -121,7 +124,7 @@ internal fun V2ComposeHudStudio() {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             maxItemsInEachRow = 3) {
-            listOf(HudLayout.PILL, HudLayout.CARD, HudLayout.RIBBON).forEach { layout ->
+            listOf(HudLayout.PILL, HudLayout.SPINE, HudLayout.RIBBON).forEach { layout ->
                 OutlinedButton(onClick = { store.saveLayout(layout) }) {
                     Text(when (layout) {
                         HudLayout.PILL -> "GRID 2×4"
@@ -146,6 +149,38 @@ internal fun V2ComposeHudStudio() {
             }
             OutlinedButton(onClick = { store.save(config.copy(showGraph = !config.showGraph)); config = store.read() }) {
                 Text(if (config.showGraph) "CPU GRAPH ON" else "CPU GRAPH OFF")
+            }
+        }
+        OutlinedButton(onClick = { store.save(config.copy(showLabels = !config.showLabels)); config = store.read() }) {
+            Text(if (config.showLabels) "METRIC LABELS ON" else "METRIC LABELS OFF")
+        }
+        Text("SAVED HUD PROFILES", color = V2Palette.cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+        val occupied = remember(slotRevision) { (1..3).filter(store::hasSlot) }
+        (1..3).forEach { slot ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Profile $slot" + if (slot in occupied) " · saved" else " · empty",
+                    Modifier.weight(1f), color = V2Palette.muted, fontSize = 11.sp)
+                OutlinedButton(enabled = slot in occupied, onClick = {
+                    store.loadSlot(slot)?.let { store.save(it); config = store.read() }
+                    confirmSlot = null
+                }) { Text("LOAD") }
+                OutlinedButton(onClick = {
+                    if (slot in occupied && confirmSlot != slot) confirmSlot = slot
+                    else {
+                        store.saveSlot(slot, config)
+                        slotRevision++
+                        confirmSlot = null
+                    }
+                }) { Text(if (confirmSlot == slot) "REPLACE?" else "SAVE") }
+            }
+        }
+        Text("METRIC PRESETS", color = V2Palette.cyan, fontSize = 11.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            HudMetricPreset.entries.forEach { preset ->
+                OutlinedButton(onClick = { store.save(preset.applyTo(config)); config = store.read() }) {
+                    Text(preset.title, fontSize = 10.sp)
+                }
             }
         }
         Text("CUSTOMIZE / METRICS", color = V2Palette.cyan,
@@ -251,7 +286,7 @@ internal fun V2ComposeHudStudio() {
             value = config.opacity,
             onValueChange = { config = config.copy(opacity = it) },
             onValueChangeFinished = { store.save(config) },
-            valueRange = .18f.. .95f,
+            valueRange = 0f.. .95f,
             modifier = Modifier.fillMaxWidth(),
         )
         Text("Battery draw is battery discharge, not system/game power. " +

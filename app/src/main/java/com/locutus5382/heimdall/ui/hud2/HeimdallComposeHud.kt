@@ -83,7 +83,9 @@ private fun temperature(value: Double?, battery: Boolean): String =
 private fun clock(value: Long?): String =
     value?.takeIf { it > 0L }?.let { it.toString() + "MHz" } ?: "—"
 
-private fun reading(item: HudMetric, sample: DeviceSample?): Pair<String, String> = when (item) {
+private fun reading(item: HudMetric, state: Hud2Snapshot): Pair<String, String> {
+    val sample = state.sample
+    return when (item) {
     HudMetric.CPU_LOAD -> "CPU LOAD" to percent(sample?.cpuLoadPercent)
     HudMetric.BUSIEST_CORE -> "BUSY CORE" to (
         sample?.busiestObservedCore()?.let { (id, value) ->
@@ -105,6 +107,11 @@ private fun reading(item: HudMetric, sample: DeviceSample?): Pair<String, String
         sample?.thermalHeadroom?.takeIf { it.isFinite() && it in 0.0..10.0 }, 2)
     HudMetric.BATTERY_POWER -> "BAT DRAW" to batteryDischargeW(sample)
         ?.let { number(it, 1) + " W" }.orEmpty().ifEmpty { "—" }
+    else -> extendedHudReadout(item, sample,
+        state.elapsedMs.takeIf { state.phase == Hud2Phase.RECORDING },
+        state.persistedSamples.takeIf { state.phase == Hud2Phase.RECORDING })
+        .let { it.label to it.value }
+    }
 }
 
 /** Battery discharge only, never total system/game power. */
@@ -118,10 +125,11 @@ internal fun batteryDischargeW(s: DeviceSample?): Double? {
 }
 
 private fun metricTint(item: HudMetric, profile: HudProfile): Color = if (!profile.categoryColors) Ink.white else when (item) {
-    HudMetric.GPU_LOAD, HudMetric.GPU_CLOCK, HudMetric.FREE_MEMORY -> Ink.violet
-    HudMetric.CPU_TEMP, HudMetric.GPU_TEMP, HudMetric.BATTERY_TEMP, HudMetric.THERMAL_HEADROOM -> Ink.amber
+    HudMetric.GPU_LOAD, HudMetric.GPU_CLOCK, HudMetric.FREE_MEMORY,
+    HudMetric.MEMORY_PSI, HudMetric.MEMORY_FULL_PSI -> Ink.violet
+    HudMetric.CPU_TEMP, HudMetric.GPU_TEMP, HudMetric.BATTERY_TEMP, HudMetric.THERMAL_HEADROOM, HudMetric.THERMAL_STATUS -> Ink.amber
     HudMetric.CPU_LOAD, HudMetric.CPU_CLOCK, HudMetric.BUSIEST_CORE -> Ink.cyan
-    else -> Ink.white
+    else -> if (item.coreIndex != null || item == HudMetric.CPU_PSI) Ink.cyan else Ink.white
 }
 
 private fun slots(profile: HudProfile): List<HudMetric> =
@@ -210,8 +218,8 @@ fun HeimdallHud2(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     group.forEach { metric ->
                         Box(Modifier.weight(1f)) {
-                            HudValue(metric, state.sample, metricTint(metric, p),
-                                false, p.textScale)
+                            HudValue(metric, state, metricTint(metric, p),
+                                false, p.textScale, p.showLabels)
                         }
                     }
                     repeat(4 - group.size) { Spacer(Modifier.weight(1f)) }
@@ -222,19 +230,20 @@ fun HeimdallHud2(
                     horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     group.forEach { metric ->
                         Box(Modifier.weight(1f)) {
-                            HudValue(metric, state.sample, metricTint(metric, p),
-                                false, p.textScale)
+                            HudValue(metric, state, metricTint(metric, p),
+                                false, p.textScale, p.showLabels)
                         }
                     }
                     repeat((if (width >= 590 && p.textScale <= 1.05f) 8 else 4) - group.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
             HudLayout.CARD, HudLayout.SPINE -> values.forEach { metric ->
-                val (name, value) = reading(metric, state.sample)
+                val (name, value) = reading(metric, state)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, color = Ink.muted, fontSize = (8f * p.textScale).sp,
+                    if (p.showLabels) Text(name, color = Ink.muted, fontSize = (8f * p.textScale).sp,
                         modifier = Modifier.weight(1f), maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
+                    if (!p.showLabels) Spacer(Modifier.weight(1f))
                     Text(value, color = metricTint(metric, p), fontWeight = FontWeight.SemiBold,
                         fontSize = (10f * p.textScale).sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
@@ -409,11 +418,11 @@ private fun TouchLockIcon(tint: Color) {
 }
 
 @Composable
-private fun HudValue(item: HudMetric, sample: DeviceSample?, tint: Color,
-    large: Boolean, fontScale: Float = 1f) {
-    val (name, result) = reading(item, sample)
+private fun HudValue(item: HudMetric, state: Hud2Snapshot, tint: Color,
+    large: Boolean, fontScale: Float = 1f, showLabels: Boolean = true) {
+    val (name, result) = reading(item, state)
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(name, fontSize = (8f * fontScale).sp, color = Ink.muted, maxLines = 1)
+        if (showLabels) Text(name, fontSize = (8f * fontScale).sp, color = Ink.muted, maxLines = 1)
         Text(result, color = tint, fontWeight = FontWeight.SemiBold,
             fontSize = ((if (large) 16f else 12f) * fontScale).sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis)

@@ -37,6 +37,7 @@ data class HudRenderState(
             thermal: ThermalIndicatorState = ThermalIndicatorState.NOMINAL,
             saving: Boolean = false,
             alert: HudSafetyAlert? = null,
+            persistedSamples: Long? = null,
         ): HudRenderState {
             val seconds = (elapsedMillis.coerceAtLeast(0L) / 1000L)
             val time = if (seconds >= 3600L)
@@ -115,6 +116,7 @@ data class HudRenderState(
                         HudReadout(key, "BAT DRAW",
                             draw?.let { String.format(Locale.US, "%.1f W", it) } ?: "—", null)
                     }
+                    else -> extendedHudReadout(key, sample, elapsedMillis, persistedSamples)
                 }
             }
             return HudRenderState(sessionId, time,
