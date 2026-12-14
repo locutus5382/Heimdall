@@ -313,3 +313,7 @@ upstream licensing obligations and the source review above.
 The single-run charts now retain the same zoomed viewport while the cursor moves inside it. A cursor outside the visible range pans the shared viewport only as far as necessary; explicit pan controls are available beside the common zoom selector. The analysis tabs remain visible, changing sections returns the body to its start, and alternate trace strokes distinguish signals without color alone. Live detailed load bars are optional. No database or recording engine changes.
 
 Obsidian HUD Studio also includes a user-triggered bright-game preset (85% panel opacity, white values, shadow) that retains the selected metrics, layout and lock state. Continuous chart paths preserve dashed strokes across adjacent observed segments; missing intervals remain unconnected.
+
+### Obsidian final quality pass
+
+Tools has persistent navigation and a Display page for opt-in immersive fullscreen (off by default; edge swipe reveals Android system bars). Runs are newest-first with explicit timestamps and terminal states. Custom run, sampling and analysis controls expose a visible controller-focus ring. Single-run and A/B paths cache geometry by recorded evidence, viewport, axis and measured plot size; cursor-only repaints reuse paths. No change to recorder, overlay permission, database or saved measurements. Actual frame-time/CPU benefit and hardware visual acceptance remain local QA gates.

@@ -270,7 +270,7 @@ private fun V2SamplingMode(state: DashboardUiState) {
             Column(Modifier.weight(1f).heightIn(min = 60.dp)
                 .background(if (selected) V2Palette.selection else V2Palette.background, RoundedCornerShape(8.dp))
                 .border(1.dp, if (selected) V2Palette.cyan else V2Palette.divider, RoundedCornerShape(8.dp))
-                .selectable(selected = selected, enabled = canChange, role = Role.RadioButton,
+                .v2FocusOutline().selectable(selected = selected, enabled = canChange, role = Role.RadioButton,
                     onClick = { store.setIntervalMs(ms); interval = ms })
                 .padding(horizontal = 4.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -415,7 +415,7 @@ internal fun V2RunsScreen(
     val shown = remember(state.history, query, filter) {
         val term = query.trim().removePrefix("#")
         val dateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-        state.history.filter { run ->
+        state.history.sortedByDescending { it.startedAtMs }.filter { run ->
             val matches = when (filter) {
                 "Completed" -> run.reason == "COMPLETED"
                 "Interrupted" -> run.reason != "COMPLETED"
@@ -426,8 +426,8 @@ internal fun V2RunsScreen(
                 dateFormat.format(Date(run.startedAtMs)).contains(term, ignoreCase = true))
         }
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             V2PageTitle("LOCAL ARCHIVE", "Runs", "Open saved recordings and inspect the original measurements")
         }
@@ -475,18 +475,17 @@ private fun V2RunRow(s: SavedSession, onSelect: () -> Unit) {
     Row(Modifier.fillMaxWidth()
         .background(V2Palette.panel, RoundedCornerShape(11.dp))
         .border(1.dp, V2Palette.divider, RoundedCornerShape(11.dp))
-        .clickable(onClick = onSelect).padding(14.dp),
+        .v2FocusOutline().clickable(onClick = onSelect).padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(15.dp)) {
-        Text("#" + s.id, color = V2Palette.amber, fontWeight = FontWeight.Bold,
+        Text("#" + s.id, color = V2Palette.text, fontWeight = FontWeight.Bold,
             fontSize = 16.sp)
         Column(Modifier.weight(1f)) {
             Text(formatV2Time(s.endedAtMs - s.startedAtMs) + " · " + s.samples + " samples" +
                 (s.sampleIntervalMs?.let { " · " + formatV2Number(it / 1000.0, 0) + "s cadence" } ?: ""),
                 color = V2Palette.text, fontSize = 13.sp)
             Text(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                .format(Date(s.startedAtMs)) +
-                if (s.reason == "INTERRUPTED") "  •  interrupted" else "",
+                .format(Date(s.startedAtMs)) + " · " + s.reason.replace('_', ' ').lowercase(Locale.ROOT),
                 color = V2Palette.muted, fontSize = 11.sp)
         }
         Text("ANALYZE  ›", color = V2Palette.cyan, fontSize = 12.sp)

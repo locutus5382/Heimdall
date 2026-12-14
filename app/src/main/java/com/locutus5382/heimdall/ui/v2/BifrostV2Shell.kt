@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.composed
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -244,4 +245,13 @@ private fun V2NavGlyph(tab: BifrostV2Destination, ink: Color, dimension: Int) {
             }
         }
     }
+}
+
+/** A visible non-color-only focus ring for custom D-pad targets. The
+ * consuming clickable/selectable still owns focus and activation. */
+internal fun Modifier.v2FocusOutline(): Modifier = composed {
+    var focused by remember { mutableStateOf(false) }
+    this.onFocusChanged { focused = it.isFocused }
+        .border(if (focused) 2.dp else 0.dp,
+            if (focused) V2Palette.text else Color.Transparent, RoundedCornerShape(8.dp))
 }

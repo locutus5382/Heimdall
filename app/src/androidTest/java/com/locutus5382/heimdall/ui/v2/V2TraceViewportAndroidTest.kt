@@ -12,6 +12,18 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class V2TraceViewportAndroidTest {
+    @Test fun cursorRepaintsReuseGeometryUntilSizeChanges() {
+        val cache = V2TracePathCache()
+        var builds = 0
+        fun build(): androidx.compose.ui.graphics.Path { builds++; return androidx.compose.ui.graphics.Path() }
+        val size = androidx.compose.ui.geometry.Size(300f, 120f)
+        val first = cache.get(size, ::build)
+        assertSame(first, cache.get(size, ::build))
+        assertEquals(1, builds)
+        assertNotSame(first, cache.get(androidx.compose.ui.geometry.Size(301f, 120f), ::build))
+        assertEquals(2, builds)
+    }
+
     @Test fun oneTimesViewportIsTheUnmodifiedAnalyzedRun() {
         val window = DukoWindow(100_000L, 220_000L)
         assertEquals(window, traceViewport(window, 1, .9f))

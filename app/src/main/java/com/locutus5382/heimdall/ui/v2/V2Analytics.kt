@@ -336,7 +336,7 @@ private fun V2AnalysisChip(text: String, isSelected: Boolean, onClick: () -> Uni
         .background(if (isSelected) V2Palette.selection else V2Palette.panel,
             RoundedCornerShape(9.dp))
         .border(1.dp, if (isSelected) V2Palette.cyan else V2Palette.divider, RoundedCornerShape(9.dp))
-        .selectable(selected = isSelected, role = Role.Tab, onClick = onClick)
+        .v2FocusOutline().selectable(selected = isSelected, role = Role.Tab, onClick = onClick)
         .padding(horizontal = 10.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center) {
         Text(text, color = if (isSelected) V2Palette.text else V2Palette.muted,

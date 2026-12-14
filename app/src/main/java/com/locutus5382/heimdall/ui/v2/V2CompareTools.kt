@@ -206,7 +206,7 @@ internal fun V2CompareScreen(
                         val selected = traceMetric != null && selectedTrace == traceMetric
                         Row(Modifier.fillMaxWidth()
                             .background(if (selected) V2Palette.selection else Color.Transparent, RoundedCornerShape(6.dp))
-                            .selectable(selected = selected, enabled = traceMetric != null, role = Role.Tab,
+                            .v2FocusOutline().selectable(selected = selected, enabled = traceMetric != null, role = Role.Tab,
                                 onClick = { selectedTraceName = traceMetric?.name })
                             .padding(horizontal = 4.dp, vertical = 5.dp)) {
                             Column(Modifier.weight(1.8f)) {
@@ -485,22 +485,27 @@ private fun V2RunSelectButton(label: String, selected: Boolean, accent: Color, o
 }
 
 @Composable
-internal fun V2ToolsScreen(model: DiagnosticsViewModel) {
+internal fun V2ToolsScreen(model: DiagnosticsViewModel, immersive: Boolean = false,
+    onImmersiveChange: ((Boolean) -> Unit)? = null) {
     val state by model.ui.collectAsStateWithLifecycle()
     var section by rememberSaveable { mutableStateOf("Diagnostics") }
     val exportPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain")
     ) { uri -> model.onExportResult(uri) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-        .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
         V2PageTitle("LOCAL DEVICE UTILITIES", "Tools",
             "Local controls and read-only device diagnostics")
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            listOf("Diagnostics", "ClusterTune", "HUD Studio").forEach { label ->
+            (listOf("Diagnostics", "ClusterTune", "HUD Studio") +
+                if (onImmersiveChange != null) listOf("Display") else emptyList()).forEach { label ->
                 FilterChip(selected = section == label, onClick = { section = label }, label = { Text(label) })
             }
         }
+        val toolScroll = rememberScrollState()
+        LaunchedEffect(section) { toolScroll.scrollTo(0) }
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(toolScroll),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (section == "Diagnostics") {
         V2Surface {
             Text("BUILD ID", color = V2Palette.cyan,
@@ -543,8 +548,22 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel) {
         }
         } else if (section == "ClusterTune") {
             V2ClusterTuneCard()
+        } else if (section == "Display" && onImmersiveChange != null) {
+            V2Surface {
+                Text("DISPLAY / SCREEN SPACE", color = V2Palette.text, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Immersive fullscreen", color = V2Palette.text)
+                        Text("Hide system bars inside Heimdall. Swipe from the edge to reveal them.",
+                            color = V2Palette.muted, fontSize = 11.sp)
+                    }
+                    androidx.compose.material3.Switch(checked = immersive, onCheckedChange = onImmersiveChange)
+                }
+                Text("Off by default. Does not change the in-game HUD or recording settings.", color = V2Palette.muted, fontSize = 10.sp)
+            }
         } else {
             V2ComposeHudStudio()
+        }
         }
     }
 }

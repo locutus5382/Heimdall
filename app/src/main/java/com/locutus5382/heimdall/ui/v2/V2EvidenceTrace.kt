@@ -157,6 +157,7 @@ internal fun V2RecordedTrace(
             val high = range.endInclusive
             val span = max(0.01, high - low)
             val axisUnit = shown.firstOrNull()?.signal?.unit.orEmpty()
+            val pathCaches = remember(shown, viewport, low, high) { shown.associateWith { V2TracePathCache() } }
 
             // Values are above the plot, where the cursor is inspected.
             // If readings are absent at that point, display — rather than
@@ -243,22 +244,24 @@ internal fun V2RecordedTrace(
                                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(
                                     6.dp.toPx(), 5.dp.toPx())))
                         }
-                        val path = androidx.compose.ui.graphics.Path()
-                        var lastJoined = -1
-                        points.forEachIndexed { index, point ->
-                            if (index == 0 || !point.value.isFinite() ||
-                                !point.continuousFromPrevious) return@forEachIndexed
-                            val prior = points[index - 1]
-                            if (prior.value.isFinite() &&
-                                point.elapsedMs > prior.elapsedMs &&
-                                prior.elapsedMs in viewport.startMs..viewport.endMs &&
-                                point.elapsedMs in viewport.startMs..viewport.endMs) {
-                                val from = position(prior.elapsedMs, prior.value)
-                                val to = position(point.elapsedMs, point.value)
-                                if (lastJoined != index - 1) path.moveTo(from.x, from.y)
-                                path.lineTo(to.x, to.y)
-                                lastJoined = index
+                        val path = requireNotNull(pathCaches[trace]).get(size) {
+                            val geometry = androidx.compose.ui.graphics.Path()
+                            var lastJoined = -1
+                            points.forEachIndexed { index, point ->
+                                if (index == 0 || !point.value.isFinite() ||
+                                    !point.continuousFromPrevious) return@forEachIndexed
+                                val prior = points[index - 1]
+                                if (prior.value.isFinite() && point.elapsedMs > prior.elapsedMs &&
+                                    prior.elapsedMs in viewport.startMs..viewport.endMs &&
+                                    point.elapsedMs in viewport.startMs..viewport.endMs) {
+                                    val from = position(prior.elapsedMs, prior.value)
+                                    val to = position(point.elapsedMs, point.value)
+                                    if (lastJoined != index - 1) geometry.moveTo(from.x, from.y)
+                                    geometry.lineTo(to.x, to.y)
+                                    lastJoined = index
+                                }
                             }
+                            geometry
                         }
                         drawPath(path, trace.color, style = Stroke(width = 1.5.dp.toPx(),
                             cap = StrokeCap.Round, pathEffect = if (dashed) secondaryDash else null))
@@ -398,4 +401,16 @@ internal fun v2ObservedAxis(values: List<Double>): ClosedFloatingPointRange<Doub
     if (high > low) return low..high
     val margin = max(0.5, kotlin.math.abs(low) * 0.02)
     return (low - margin)..(high + margin)
+}
+
+/** Owned by a single chart/evidence/viewport key. Cursor-only repaints reuse
+ * geometry. A measured size change invalidates it. No global cache. */
+internal class V2TracePathCache {
+    private var measured: androidx.compose.ui.geometry.Size? = null
+    private var path: androidx.compose.ui.graphics.Path? = null
+    fun get(size: androidx.compose.ui.geometry.Size, build: () -> androidx.compose.ui.graphics.Path): androidx.compose.ui.graphics.Path {
+        val existing = path
+        if (measured == size && existing != null) return existing
+        return build().also { path = it; measured = size }
+    }
 }

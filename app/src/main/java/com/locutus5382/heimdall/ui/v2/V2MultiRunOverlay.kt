@@ -295,6 +295,8 @@ private fun AbTimelineLane(title: String, unit: String,
         alignedReading(run, points, elapsed, max(4_000L, run.window.durationMs / 150L + 2_000L))
     val ap = at(a, pa)
     val bp = at(b, pb)
+    val aGeometry = remember(a.window, pa, duration, low, high) { V2TracePathCache() }
+    val bGeometry = remember(b.window, pb, duration, low, high) { V2TracePathCache() }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Column(Modifier.height(chartHeight), verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.End) {
@@ -315,20 +317,24 @@ private fun AbTimelineLane(title: String, unit: String,
                     val y = ((point.value - low) / (high - low)).coerceIn(0.0, 1.0)
                     return Offset((x * size.width).toFloat(), ((1.0 - y) * size.height).toFloat())
                 }
-                val path = androidx.compose.ui.graphics.Path()
-                var lastJoined = -1
-                for (i in 1 until points.size) {
-                    val p = points[i - 1]
-                    val q = points[i]
-                    if (p.value.isFinite() && q.value.isFinite() && q.continuousFromPrevious &&
-                        p.elapsedMs >= run.window.startMs && q.elapsedMs <= run.window.endMs &&
-                        q.elapsedMs > p.elapsedMs) {
-                        val from = coordinate(p)
-                        val to = coordinate(q)
-                        if (lastJoined != i - 1) path.moveTo(from.x, from.y)
-                        path.lineTo(to.x, to.y)
-                        lastJoined = i
+                val cache = if (run.sessionId == a.sessionId) aGeometry else bGeometry
+                val path = cache.get(size) {
+                    val geometry = androidx.compose.ui.graphics.Path()
+                    var lastJoined = -1
+                    for (i in 1 until points.size) {
+                        val p = points[i - 1]
+                        val q = points[i]
+                        if (p.value.isFinite() && q.value.isFinite() && q.continuousFromPrevious &&
+                            p.elapsedMs >= run.window.startMs && q.elapsedMs <= run.window.endMs &&
+                            q.elapsedMs > p.elapsedMs) {
+                            val from = coordinate(p)
+                            val to = coordinate(q)
+                            if (lastJoined != i - 1) geometry.moveTo(from.x, from.y)
+                            geometry.lineTo(to.x, to.y)
+                            lastJoined = i
+                        }
                     }
+                    geometry
                 }
                 drawPath(path, tint, style = androidx.compose.ui.graphics.drawscope.Stroke(
                     width = 1.5.dp.toPx(), pathEffect = if (run.sessionId == b.sessionId) dashed else null))

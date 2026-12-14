@@ -13,6 +13,11 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.locutus5382.heimdall.HeimdallApplication
@@ -40,9 +45,26 @@ class MainActivity : ComponentActivity() {
     private lateinit var compare: CompareScreenViewModel
     private lateinit var multi: DukoMultiRunViewModel
     private lateinit var diagnostics: DiagnosticsViewModel
+    private val displayPrefs by lazy { getSharedPreferences("heimdall_display", MODE_PRIVATE) }
+    private var immersive by mutableStateOf(false)
+
+    private fun applyDisplayMode() {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (immersive) controller.hide(WindowInsetsCompat.Type.systemBars())
+        else controller.show(WindowInsetsCompat.Type.systemBars())
+    }
+
+    private fun setImmersiveMode(enabled: Boolean) {
+        immersive = enabled
+        displayPrefs.edit().putBoolean("immersive", enabled).apply()
+        applyDisplayMode()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        immersive = displayPrefs.getBoolean("immersive", false)
+        applyDisplayMode()
         val graph = (application as HeimdallApplication).graph
         dashboard = ViewModelProvider(this, DashboardViewModel.Factory(graph))
             .get(DashboardViewModel::class.java)
@@ -112,7 +134,8 @@ class MainActivity : ComponentActivity() {
                         )
                         BifrostV2Destination.COMPARE -> V2CompareScreen(
                             compare, multi, finishedId)
-                        BifrostV2Destination.TOOLS -> V2ToolsScreen(diagnostics)
+                        BifrostV2Destination.TOOLS -> V2ToolsScreen(diagnostics,
+                            immersive = immersive, onImmersiveChange = ::setImmersiveMode)
                     }
                 }
             }
@@ -121,6 +144,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        applyDisplayMode()
         AppVisibilityHub.setVisible(true)
         if (::dashboard.isInitialized)
             dashboard.onOverlayPermissionChanged(Settings.canDrawOverlays(this))
