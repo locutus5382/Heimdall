@@ -34,6 +34,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
@@ -57,30 +59,28 @@ internal enum class BifrostV2Destination(val label: String, val short: String) {
 }
 
 internal object V2Palette {
-    // Charcoal instrument-panel design; Heimdall cyan and amber remain the
-    // only prominent accent colors. The references inform composition, not
-    // a change to yellow/green branding or excessive glowing panels.
-    val background = Color(0xFF081219)
-    val rail = Color(0xFF0B171F)
-    val panel = Color(0xFF101E27)
-    val raised = Color(0xFF19303A)
-    val border = Color(0xFF314A57)
-    val divider = Color(0xFF2A3F4A)
-    val text = Color(0xFFF5F7FA)
-    val muted = Color(0xFFA2ADBB)
-    val subtle = Color(0xFF9BAAB8)
-    val cyan = Color(0xFF66D5ED)
-    val amber = Color(0xFFF1B262)
-    val violet = Color(0xFFBD9BFF)
-    val coral = Color(0xFFFF7382)
-    val teal = Color(0xFF55CDB8)
-
-    val surfaceGlow: Brush = Brush.linearGradient(
-        listOf(Color(0xFF1B323F), Color(0xFF14232D), panel)
-    )
-    val quietGlow: Brush = Brush.linearGradient(
-        listOf(Color(0xFF14242D), Color(0xFF101C24), Color(0xFF0D181F))
-    )
+    // Obsidian: neutral surfaces; only evidence and actions receive color.
+    val background = Color(0xFF101114)
+    val rail = Color(0xFF141518)
+    val panel = Color(0xFF191B20)
+    val raised = Color(0xFF25272D)
+    val border = Color(0xFF484B52)
+    val divider = Color(0xFF33363D)
+    val text = Color(0xFFF5F6F8)
+    val muted = Color(0xFFC0C3CA)
+    val subtle = Color(0xFFA9ADB5)
+    val orange = Color(0xFFFF873D)
+    val cobalt = Color(0xFF82A2FF)
+    val yellow = Color(0xFFFFD65A)
+    val coral = Color(0xFFFF747F)
+    val teal = Color(0xFFD4D7DD)
+    val selection = Color(0xFF493021)
+    // Compatibility aliases for existing data-lane call sites.
+    val cyan = orange
+    val violet = cobalt
+    val amber = yellow
+    val surfaceGlow: Brush = Brush.linearGradient(listOf(panel, panel))
+    val quietGlow: Brush = Brush.linearGradient(listOf(panel, panel))
 }
 
 @Composable
@@ -178,12 +178,14 @@ private fun V2DestinationChip(
     short: Boolean,
     onClick: () -> Unit,
 ) {
+    var focused by remember { mutableStateOf(false) }
     Box(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .background(if (selected) V2Palette.raised else Color.Transparent,
+        Modifier.fillMaxWidth().heightIn(min = 44.dp)
+            .background(if (selected) V2Palette.selection else Color.Transparent,
                 RoundedCornerShape(11.dp))
-            .border(1.dp, if (selected) V2Palette.border else Color.Transparent,
+            .border(if (focused) 2.dp else 1.dp, if (focused) V2Palette.text else if (selected) V2Palette.orange else Color.Transparent,
                 RoundedCornerShape(11.dp))
+            .onFocusChanged { focused = it.isFocused }
             .clickable(role = Role.Tab, onClick = onClick)
             .semantics {
                 this.selected = selected
@@ -192,10 +194,10 @@ private fun V2DestinationChip(
             .padding(horizontal = 3.dp, vertical = if (short) 3.dp else 6.dp),
         contentAlignment = Alignment.Center
     ) {
-        val ink = if (selected) V2Palette.cyan else V2Palette.muted
+        val ink = if (selected) V2Palette.text else V2Palette.muted
         Column(horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            V2NavGlyph(tab, ink, if (short) 16 else 20)
+            V2NavGlyph(tab, if (selected) V2Palette.orange else ink, if (short) 16 else 20)
             Text(tab.label, color = ink, fontSize = if (compact) 11.sp else 10.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1)

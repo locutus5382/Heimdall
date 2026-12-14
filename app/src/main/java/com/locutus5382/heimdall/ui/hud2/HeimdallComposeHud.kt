@@ -58,15 +58,15 @@ data class Hud2Snapshot(
 )
 
 private object Ink {
-    val cyan = Color(0xFF66D5ED)
-    val amber = Color(0xFFF1B262)
-    val violet = Color(0xFFBD9BFF)
-    val coral = Color(0xFFFF7382)
+    val cyan = Color(0xFFFF873D)
+    val amber = Color(0xFFFFD65A)
+    val violet = Color(0xFF82A2FF)
+    val coral = Color(0xFFFF747F)
     val white = Color(0xFFF5F7FA)
-    val muted = Color(0xFFA2ADBB)
+    val muted = Color(0xFFE0E2E7)
     val line = Color(0xFF3A414B)
-    val panel = Color(0xFF181E27)
-    val inner = Color(0xFF0F151C)
+    val panel = Color(0xFF191B20)
+    val inner = Color(0xFF08090B)
 }
 
 private fun number(value: Double?, decimals: Int = 0): String =
@@ -132,7 +132,7 @@ internal fun batteryDischargeW(s: DeviceSample?): Double? {
 }
 
 private fun metricTint(item: HudMetric, profile: HudProfile): Color = if (!profile.categoryColors) Ink.white else when (item) {
-    HudMetric.GPU_LOAD, HudMetric.GPU_CLOCK, HudMetric.FREE_MEMORY,
+    HudMetric.GPU_LOAD, HudMetric.GPU_CLOCK,
     HudMetric.MEMORY_PSI, HudMetric.MEMORY_FULL_PSI -> Ink.violet
     HudMetric.CPU_TEMP, HudMetric.GPU_TEMP, HudMetric.BATTERY_TEMP, HudMetric.THERMAL_HEADROOM, HudMetric.THERMAL_STATUS -> Ink.amber
     HudMetric.CPU_LOAD, HudMetric.CPU_CLOCK, HudMetric.BUSIEST_CORE -> Ink.cyan
@@ -175,7 +175,7 @@ fun HeimdallHud2(
     val width = fit.widthDp
     val compact = p.locked && p.compactLocked
     val textStyle = remember(p.textShadow) {
-        TextStyle(shadow = if (p.textShadow) Shadow(Color.Black, Offset(1f, 1f), 3f) else null)
+        TextStyle(shadow = if (p.textShadow) Shadow(Color.Black, Offset(1.5f, 1.5f), 4f) else null)
     }
     Column(
         Modifier.width(width.dp)

@@ -54,7 +54,7 @@ internal fun PrecisionCanvasReadouts(items: List<PrecisionReadout>, fit: HudFitP
     labels: Boolean, shadow: Boolean, demo: Boolean) {
     val labelPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        color = android.graphics.Color.rgb(162, 173, 187)
+        color = android.graphics.Color.rgb(224, 226, 231)
     } }
     val valuePaint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
@@ -80,7 +80,7 @@ internal fun PrecisionCanvasReadouts(items: List<PrecisionReadout>, fit: HudFitP
                     paint.textSize *= (maxWidth.coerceAtLeast(1f) / measured)
                 commands += PrecisionTextCommand(value, string, paint.textSize, x, baseline, align, argb)
             }
-            val labelColor = android.graphics.Color.rgb(162, 173, 187)
+            val labelColor = android.graphics.Color.rgb(224, 226, 231)
             items.forEachIndexed { index, item ->
                 val x = (index % fit.columns) * cell + 2.dp.toPx()
                 val y = (index / fit.columns) * rowHeight
@@ -98,7 +98,7 @@ internal fun PrecisionCanvasReadouts(items: List<PrecisionReadout>, fit: HudFitP
                         usable, Paint.Align.LEFT, item.tint.toArgb())
                 }
             }
-            val radius = 2.dp.toPx()
+            val radius = 3.dp.toPx()
             val offset = 1.dp.toPx()
             for (paint in listOf(labelPaint, valuePaint)) {
                 if (shadow) paint.setShadowLayer(radius, offset, offset, android.graphics.Color.BLACK)

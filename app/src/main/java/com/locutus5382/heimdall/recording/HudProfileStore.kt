@@ -16,7 +16,7 @@ class HudProfileStore(context: Context) {
     fun read(): HudProfile = HudProfile(
         layout = HudLayout.from(prefs.getString("hud_layout_v2", "ribbon")),
         scale = prefs.getFloat("hud_scale_v2", 1f),
-        opacity = prefs.getFloat("hud_opacity_v2", .76f),
+        opacity = prefs.getFloat("hud_opacity_v2", .85f),
         locked = prefs.getBoolean("hud_locked_v2", false),
         metrics = HudMetric.parse(prefs.getString("hud_metrics_v2", null)),
         dock = HudDock.from(prefs.getString("hud_dock_v3", null)),
