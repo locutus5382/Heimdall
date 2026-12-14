@@ -26,7 +26,14 @@ class DukoStatisticsAccumulator(
     private val maxContinuousGapMs = max(
         expectedCadenceMs + 1_000L, expectedCadenceMs * 2L
     )
-    private val values = ArrayList<Double>()
+    // Primitive storage preserves exact order statistics without one boxed
+    // Double object per valid metric per tick.
+    private var values = DoubleArray(128)
+    private var valueCount = 0
+    private fun appendValue(value: Double) {
+        if (valueCount == values.size) values = values.copyOf(values.size * 2)
+        values[valueCount++] = value
+    }
     private var unverifiedSources = false
     private var previous: DukoObservation? = null
     private var precedingTime: Long? = null
@@ -65,7 +72,7 @@ class DukoStatisticsAccumulator(
         precedingTime = row.elapsedMs
         if (!currentValid) missing++ else {
             val v = requireNotNull(row.value)
-            values.add(v)
+            appendValue(v)
             if (minValue == null || v < minValue!!) { minValue = v; minAt = row.elapsedMs }
             if (maxValue == null || v > maxValue!!) { maxValue = v; maxAt = row.elapsedMs }
         }
@@ -95,12 +102,19 @@ class DukoStatisticsAccumulator(
     fun finish(): DukoMetricAnalysis {
         // Sort the retained scalar values in place; avoid a second O(n)
         // Double list at the finalization peak of a large-session analysis.
-        values.sort()
-        val n = values.size
-        val average = if (n == 0) null else values.average()
+        val n = valueCount
+        java.util.Arrays.sort(values, 0, n)
+        var sum = 0.0
+        for (i in 0 until n) sum += values[i]
+        val average = if (n == 0) null else sum / n.toDouble()
         val stdDev = if (n < 2) null else {
             val avg = requireNotNull(average)
-            sqrt(values.sumOf { (it - avg) * (it - avg) } / (n - 1).toDouble())
+            var squared = 0.0
+            for (i in 0 until n) {
+                val d = values[i] - avg
+                squared += d * d
+            }
+            sqrt(squared / (n - 1).toDouble())
         }
         fun percentile(p: Double): Double? = if (n == 0) null else
             values[(ceil(n * p).toInt() - 1).coerceIn(0, n - 1)]
@@ -132,8 +146,8 @@ class DukoStatisticsAccumulator(
             validSamples = n, invalidOrMissingRows = missing,
             outOfOrderRows = reversed, sourceTransitions = sourceSwitches,
             coveredMs = coverageMs, longestGapMs = longestGap,
-            coverage = coverage, minimum = values.firstOrNull(),
-            maximum = values.lastOrNull(),
+            coverage = coverage, minimum = if (n == 0) null else values[0],
+            maximum = if (n == 0) null else values[n - 1],
             p5 = percentile(0.05), median = if (n == 0) null else
                 if (n % 2 == 0) (values[n / 2 - 1] + values[n / 2]) / 2.0
                 else values[n / 2],

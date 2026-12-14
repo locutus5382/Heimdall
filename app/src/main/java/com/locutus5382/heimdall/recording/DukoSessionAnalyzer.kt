@@ -45,6 +45,8 @@ import com.locutus5382.heimdall.engine.duko.DukoEventTimeline
 import com.locutus5382.heimdall.engine.duko.DukoIntelligentAnalysis
 import com.locutus5382.heimdall.engine.duko.DukoInsightReport
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -157,13 +159,14 @@ internal class DukoSessionAnalyzer(
                 DukoWindow(recorded.first, recorded.second)
             }
             val cadence = session.second.coerceIn(250L, 60_000L)
+            val policyIdPattern = Regex("policy[0-9]+")
             val policies = linkedMapOf<String, Set<Int>>()
             snapshotJson?.optJSONArray("cpuPolicies")?.let { array ->
                 for (i in 0 until array.length()) {
                     val p = array.optJSONObject(i) ?: continue
                     val id = p.optString("id")
                     val cores = CpuPolicyTopology.parse(p.optString("relatedCpus"))
-                    if (id.matches(Regex("policy[0-9]+")) && cores.isNotEmpty())
+                    if (id.matches(policyIdPattern) && cores.isNotEmpty())
                         policies[id] = cores
                 }
             }
@@ -195,7 +198,7 @@ internal class DukoSessionAnalyzer(
                 raw?.take(5000)?.split("|")?.take(128)?.mapNotNull { item ->
                     val pair = item.split('=', limit = 2)
                     if (pair.size != 2 ||
-                        !pair[0].matches(Regex("policy[0-9]+"))) null
+                        !pair[0].matches(policyIdPattern)) null
                     else pair[1].toLongOrNull()?.takeIf { it > 0L }
                         ?.let { pair[0] to it }
                 }?.toMap().orEmpty()
@@ -238,6 +241,7 @@ internal class DukoSessionAnalyzer(
                     selectedWindow.startMs.toString(),
                     selectedWindow.endMs.toString()
                 )
+            val analysisContext = currentCoroutineContext()
             database.rawQuery(
                 """SELECT elapsed_ms,cpu_load_pct,gpu_load_pct,cpu_clock_mhz,
                           gpu_clock_mhz,battery_temp_c,battery_pct,
@@ -251,7 +255,9 @@ internal class DukoSessionAnalyzer(
                    FROM $selectedFrom WHERE session_id=?$selectedSql ORDER BY id""",
                 selectedArgs
             ).use { c ->
+                var rowsSeen = 0
                 while (c.moveToNext()) {
+                    if ((rowsSeen++ and 127) == 0) analysisContext.ensureActive()
                     if (c.isNull(0)) continue // Legacy row, no valid elapsed clock
                     val t = c.getLong(0)
                     if (t < 0) continue
@@ -364,7 +370,9 @@ internal class DukoSessionAnalyzer(
                     }
                 }
             }
+            analysisContext.ensureActive()
             val reports = accumulators.mapValues { (_, accumulator) ->
+                analysisContext.ensureActive()
                 accumulator.finish()
             }
             val outcome = when (session.first) {

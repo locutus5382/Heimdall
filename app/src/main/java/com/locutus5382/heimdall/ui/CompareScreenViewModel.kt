@@ -13,6 +13,7 @@ import com.locutus5382.heimdall.recording.DukoVisualRenderer
 import com.locutus5382.heimdall.engine.duko.DukoWindow
 import com.locutus5382.heimdall.recording.SavedSession
 import com.locutus5382.heimdall.recording.SessionArchive
+import com.locutus5382.heimdall.recording.DukoFoundationReport
 import com.locutus5382.heimdall.ui.v2.V2RunTracePreview
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -23,11 +24,23 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal data class AbComparisonResult(
+    val report: DukoComparisonReport,
+    val traces: List<V2RunTracePreview>? = null,
+)
+
+private fun DukoFoundationReport.toAbTrace(): V2RunTracePreview =
+    V2RunTracePreview(sessionId, window, timelines["CPU LOAD"]?.trace.orEmpty(),
+        timelines["GPU LOAD"]?.trace.orEmpty(), timelines["CPU TEMP"]?.trace.orEmpty(),
+        timelines["GPU TEMP"]?.trace.orEmpty())
+
 internal interface ComparisonDataSource {
     suspend fun recent(): List<SavedSession>
     suspend fun recent(limit: Int): List<SavedSession> = recent()
     suspend fun bounds(id: Long): DukoWindow?
     suspend fun compare(a: Long, b: Long, wa: DukoWindow, wb: DukoWindow): DukoComparisonReport?
+    suspend fun compareWithTraces(a: Long, b: Long, wa: DukoWindow, wb: DukoWindow): AbComparisonResult? =
+        compare(a, b, wa, wb)?.let { AbComparisonResult(it) }
     suspend fun traces(runs: List<Pair<Long, DukoWindow>>): List<V2RunTracePreview> = emptyList()
     suspend fun write(uri: Uri, payload: String)
     suspend fun writeVisual(
@@ -45,14 +58,17 @@ internal class ComparisonRepository(context: Context) : ComparisonDataSource {
     override suspend fun compare(a: Long, b: Long, wa: DukoWindow, wb: DukoWindow): DukoComparisonReport? =
         archive.dukoCompare(a, b, wa, wb)
 
+    override suspend fun compareWithTraces(a: Long, b: Long, wa: DukoWindow, wb: DukoWindow): AbComparisonResult? {
+        val previews = ArrayList<V2RunTracePreview>(2)
+        val report = archive.dukoCompare(a, b, wa, wb) { previews.add(it.toAbTrace()) }
+            ?: return null
+        return AbComparisonResult(report, previews.toList())
+    }
+
     override suspend fun traces(runs: List<Pair<Long, DukoWindow>>): List<V2RunTracePreview> =
         withContext(Dispatchers.IO) {
             runs.take(2).mapNotNull { (id, window) ->
-                archive.dukoFoundation(id, window)?.let { report ->
-                    V2RunTracePreview(id, window, report.timelines["CPU LOAD"]?.trace.orEmpty(),
-                        report.timelines["GPU LOAD"]?.trace.orEmpty(), report.timelines["CPU TEMP"]?.trace.orEmpty(),
-                        report.timelines["GPU TEMP"]?.trace.orEmpty())
-                }
+                archive.dukoFoundation(id, window)?.toAbTrace()
             }
         }
 
@@ -265,9 +281,13 @@ internal class CompareScreenViewModel(private val repo: ComparisonDataSource) : 
                     if (generation == ticket) mutable.update { it.copy(
                         issue = "Invalid analysis window: check recorded bounds and start/end seconds.") }
                 } else {
-                    val report = repo.compare(a, b, wa, wb)
+                    val result = repo.compareWithTraces(a, b, wa, wb)
+                    val report = result?.report
                     if (generation == ticket) mutable.update { it.copy(
                         report = report,
+                        traceOverlays = result?.traces?.takeIf { previews ->
+                            previews.map { it.sessionId to it.window } == listOf(a to wa, b to wb)
+                        },
                         selectedWindows = if (report == null) null else wa to wb,
                         issue = if (report == null)
                             "Selected windows have insufficient monotonic evidence." else null

@@ -123,8 +123,6 @@ internal fun V2CompareScreen(
                 state.issue?.let { Text(it, color = V2Palette.coral) }
             }
             state.report?.let { result ->
-                // The user explicitly requested a comparison. Load its bounded visual traces once.
-                LaunchedEffect(result.sessionA, result.sessionB, state.selectedWindows) { model.loadTraces() }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.weight(1f)) { V2CompareRunCard("RUN A", state.sessions.firstOrNull { it.id == result.sessionA }, V2Palette.cyan) }
                     Box(Modifier.weight(1f)) { V2CompareRunCard("RUN B", state.sessions.firstOrNull { it.id == result.sessionB }, V2Palette.violet) }
@@ -210,7 +208,7 @@ internal fun V2CompareScreen(
                         fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     OutlinedButton(enabled = !state.tracesBusy && state.traceOverlays == null && !state.busy,
                         onClick = model::loadTraces) {
-                        Text(if (state.tracesBusy) "READING TRACES…" else "LOAD A/B TIMELINES")
+                        Text(if (state.tracesBusy) "READING TRACES…" else "RETRY / LOAD A/B TIMELINES")
                     }
                     state.tracesIssue?.let { Text(it, color = V2Palette.amber, fontSize = 11.sp) }
                 }

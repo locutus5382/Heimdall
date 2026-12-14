@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import com.locutus5382.heimdall.engine.MetricStatistics
 import com.locutus5382.heimdall.engine.duko.DukoWindow
+import com.locutus5382.heimdall.engine.duko.DukoMetric
 import com.locutus5382.heimdall.engine.duko.DukoComparison
 import com.locutus5382.heimdall.engine.duko.DukoComparisonInput
 import com.locutus5382.heimdall.engine.duko.DukoComparisonReport
@@ -181,30 +182,30 @@ class SessionArchive(
         sessionB: Long,
         windowA: DukoWindow? = null,
         windowB: DukoWindow? = null,
+        onRunAnalyzed: ((DukoFoundationReport) -> Unit)? = null,
     ): DukoComparisonReport? = withContext(Dispatchers.IO) {
         require(sessionA > 0L && sessionB > 0L && sessionA != sessionB) {
             "TWO_DISTINCT_SESSIONS_REQUIRED"
         }
         val analyzer = DukoSessionAnalyzer(app, databaseName)
-        val a = analyzer.analyze(sessionA, windowA) ?: return@withContext null
-        val b = analyzer.analyze(sessionB, windowB) ?: return@withContext null
         val contexts = DukoSessionContextStore(app, databaseName)
-        DukoComparison.compare(
-            DukoComparisonInput(
-                sessionId = sessionA,
-                window = a.window,
-                outcome = a.integrity.outcome,
-                context = contexts.get(sessionA),
-                metrics = a.integrity.metrics,
-            ),
-            DukoComparisonInput(
-                sessionId = sessionB,
-                window = b.window,
-                outcome = b.integrity.outcome,
-                context = contexts.get(sessionB),
-                metrics = b.integrity.metrics,
-            ),
-        )
+        // Extract small immutable inputs and chart previews before scanning the next
+        // run. Never retain two complete foundation reports to render a comparison.
+        suspend fun input(id: Long, window: DukoWindow?): DukoComparisonInput? {
+            val report = analyzer.analyze(id, window) ?: return null
+            onRunAnalyzed?.invoke(report)
+            return DukoComparisonInput(
+                sessionId = id,
+                window = report.window,
+                outcome = report.integrity.outcome,
+                context = contexts.get(id),
+                metrics = report.integrity.metrics +
+                    (DukoMetric.BATTERY_DISCHARGE_POWER to report.energy.statistics),
+            )
+        }
+        val a = input(sessionA, windowA) ?: return@withContext null
+        val b = input(sessionB, windowB) ?: return@withContext null
+        DukoComparison.compare(a, b)
     }
 
     /**
@@ -234,7 +235,8 @@ class SessionArchive(
                 window = report.window,
                 outcome = report.integrity.outcome,
                 context = contexts.get(sessionId),
-                metrics = report.integrity.metrics,
+                metrics = report.integrity.metrics +
+                    (DukoMetric.BATTERY_DISCHARGE_POWER to report.energy.statistics),
             )
         }
         DukoMultiRun.compare(inputs)
