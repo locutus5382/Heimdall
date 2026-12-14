@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -32,6 +33,8 @@ internal data class V2SharedTimeCursor(
     val onChange: (Float) -> Unit,
     val zoom: Int = 1,
     val onZoom: (Int) -> Unit = {},
+    val viewportStart: Float? = null,
+    val onPan: (Int) -> Unit = {},
 )
 
 internal val LocalV2SharedTimeCursor = compositionLocalOf<V2SharedTimeCursor?> { null }
@@ -74,20 +77,42 @@ internal fun V2TimeExplorerToolbar(
     }
 
     V2Surface {
-        Row(Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("TIME EXPLORER  /  SHARED CURSOR",
-                color = V2Palette.cyan, fontWeight = FontWeight.Bold,
-                fontSize = 11.sp)
-            Text("+" + formatV2Time(currentMs - window.startMs) +
-                " / " + formatV2Time(window.durationMs),
-                color = V2Palette.text, fontSize = 11.sp)
-        }
-        // Optional expanded inspection values; chart headers already show cursor readings.
         var detailOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-        androidx.compose.material3.TextButton(onClick = { detailOpen = !detailOpen }) {
-            Text(if (detailOpen) "HIDE CURSOR DETAILS" else "CURSOR DETAILS", fontSize = 10.sp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("TIME EXPLORER · +" + formatV2Time(currentMs - window.startMs) +
+                " / " + formatV2Time(window.durationMs), color = V2Palette.text,
+                fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+            androidx.compose.material3.TextButton(onClick = { detailOpen = !detailOpen }) {
+                Text(if (detailOpen) "HIDE DETAILS" else "DETAILS", fontSize = 10.sp)
+            }
         }
+        val factor = shared?.zoom ?: 1
+        val start = shared?.viewportStart ?: traceStartAroundCursor(fraction, factor)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (shared != null) {
+                listOf(1, 2, 4, 8).forEach { z ->
+                    androidx.compose.material3.FilterChip(selected = factor == z,
+                        onClick = { shared.onZoom(z) }, label = { Text(if (z == 1) "Full" else "${z}×", fontSize = 11.sp) })
+                }
+                if (factor > 1) {
+                    OutlinedButton(enabled = start > 0f, onClick = { shared.onPan(-1) }) { Text("◀ PAN", fontSize = 10.sp) }
+                    OutlinedButton(enabled = start < 1f - 1f / factor, onClick = { shared.onPan(1) }) { Text("PAN ▶", fontSize = 10.sp) }
+                }
+            }
+            val previous = recordedStep(allTimes, currentMs, -1)
+            val next = recordedStep(allTimes, currentMs, +1)
+            OutlinedButton(enabled = previous != null, onClick = { previous?.let { onFractionChange(windowFractionForTime(window, it)) } }) {
+                Text("← PREV READING", fontSize = 10.sp)
+            }
+            OutlinedButton(enabled = next != null, onClick = { next?.let { onFractionChange(windowFractionForTime(window, it)) } }) {
+                Text("NEXT READING →", fontSize = 10.sp)
+            }
+        }
+        Slider(value = fraction, onValueChange = { onFractionChange(it.coerceIn(0f, 1f)) },
+            valueRange = 0f..1f, modifier = Modifier.fillMaxWidth())
         if (detailOpen) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -108,28 +133,7 @@ internal fun V2TimeExplorerToolbar(
             }
         }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            listOf(1, 2, 4, 8).forEach { factor ->
-                androidx.compose.material3.FilterChip(selected = (shared?.zoom ?: 1) == factor,
-                    onClick = { shared?.onZoom?.invoke(factor) }, label = { Text(if (factor == 1) "Full" else "${factor}×") })
-            }
-            val previous = recordedStep(allTimes, currentMs, -1)
-            val next = recordedStep(allTimes, currentMs, +1)
-            OutlinedButton(enabled = previous != null, onClick = { previous?.let { onFractionChange(windowFractionForTime(window, it)) } }) {
-                Text("← PREV READING", fontSize = 10.sp)
-            }
-            OutlinedButton(enabled = next != null, onClick = { next?.let { onFractionChange(windowFractionForTime(window, it)) } }) {
-                Text("NEXT READING →", fontSize = 10.sp)
-            }
-        }
-        Slider(
-            value = fraction,
-            onValueChange = { onFractionChange(it.coerceIn(0f, 1f)) },
-            valueRange = 0f..1f,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Text("One time cursor drives all chart lanes. Measurements are " +
-            "bucket averages from original sensor evidence; gaps remain unknown.",
+        if (detailOpen) Text("One cursor and viewport drive all chart lanes. Values are recorded bucket aggregates; gaps remain unknown.",
             color = V2Palette.muted, fontSize = 10.sp)
     }
 }

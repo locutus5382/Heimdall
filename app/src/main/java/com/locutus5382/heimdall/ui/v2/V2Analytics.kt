@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -100,13 +101,14 @@ internal fun V2AnalyticsScreen(
                 }
 
         }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+        val bodyScroll = rememberScrollState()
+        LaunchedEffect(section, selectedId, showExternalReport) { bodyScroll.scrollTo(0) }
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(bodyScroll),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (showExternalReport) {
             V2ExternalReportPanel()
         } else {
         if (state.history.isNotEmpty()) {
-            Text("RECORDING", color = V2Palette.muted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 (listOfNotNull(selected) + state.history).distinctBy { it.id }.take(12).sortedByDescending { it.startedAtMs }.forEach { run ->
@@ -158,21 +160,33 @@ internal fun V2AnalyticsScreen(
                 selectedId, report.window.startMs, report.window.endMs
             ) { mutableFloatStateOf(0f) }
             var sharedZoom by rememberSaveable(selectedId, report.window.startMs, report.window.endMs) { androidx.compose.runtime.mutableIntStateOf(1) }
+            var viewportStart by rememberSaveable(selectedId, report.window.startMs, report.window.endMs) { mutableFloatStateOf(0f) }
+            val moveSharedCursor: (Float) -> Unit = { requested ->
+                val value = requested.coerceIn(0f, 1f)
+                viewportStart = traceStartKeepingCursor(viewportStart, value, sharedZoom)
+                timeFraction = value
+            }
             CompositionLocalProvider(
                 LocalV2SharedTimeCursor provides V2SharedTimeCursor(
                     fraction = timeFraction,
-                    onChange = { timeFraction = it },
+                    onChange = moveSharedCursor,
                     zoom = sharedZoom,
-                    onZoom = { sharedZoom = it },
+                    onZoom = { factor ->
+                        sharedZoom = factor.coerceIn(1, 8)
+                        viewportStart = traceStartAroundCursor(timeFraction, sharedZoom)
+                    },
+                    viewportStart = viewportStart,
+                    onPan = { direction ->
+                        viewportStart = tracePanStart(viewportStart, sharedZoom, direction)
+                        timeFraction = timeFraction.coerceIn(viewportStart, viewportStart + 1f / sharedZoom)
+                    },
                 )
             ) {
                 when (V2AnalysisSection.entries.firstOrNull { it.name == section }
                     ?: V2AnalysisSection.RESULTS) {
                     V2AnalysisSection.RESULTS -> {
                         V2ResultsHero(report, selected, fullRun = state.analysisWindow == null)
-                        V2TimeExplorerToolbar(report, timeFraction) {
-                            timeFraction = it
-                        }
+                        V2TimeExplorerToolbar(report, timeFraction, moveSharedCursor)
                         val loadChart: @Composable () -> Unit = {
                             V2RecordedTrace(
                             title = "PERFORMANCE OVER TIME  /  CPU & GPU LOAD",
@@ -228,9 +242,7 @@ internal fun V2AnalyticsScreen(
                         V2ResultsEvidenceSummary(report)
                     }
                     V2AnalysisSection.EXPLORE -> {
-                        V2TimeExplorerToolbar(report, timeFraction) {
-                            timeFraction = it
-                        }
+                        V2TimeExplorerToolbar(report, timeFraction, moveSharedCursor)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             V2ExploreLane.entries.forEach { lane ->
@@ -268,7 +280,7 @@ internal fun V2AnalyticsScreen(
                         }
                     }
                     V2AnalysisSection.HARDWARE -> {
-                        V2TimeExplorerToolbar(report, timeFraction) { timeFraction = it }
+                        V2TimeExplorerToolbar(report, timeFraction, moveSharedCursor)
                         V2CpuBottleneckInspector(report)
                         V2CoreDashboard(report)
                         V2ClocksDashboard(report)
@@ -293,8 +305,8 @@ internal fun V2AnalyticsScreen(
                                 onInspectAt = { timestamp ->
                                     // The event and the chart refer to the
                                     // same analyzed monotonic time window.
-                                    timeFraction = windowFractionForTime(
-                                        report.window, timestamp)
+                                    moveSharedCursor(windowFractionForTime(
+                                        report.window, timestamp))
                                     section = V2AnalysisSection.RESULTS.name
                                 }
                             ) { model.selectAnalysisWindow(selectedId, it) }
@@ -325,7 +337,7 @@ private fun V2AnalysisChip(text: String, isSelected: Boolean, onClick: () -> Uni
             RoundedCornerShape(9.dp))
         .border(1.dp, if (isSelected) V2Palette.cyan else V2Palette.divider, RoundedCornerShape(9.dp))
         .selectable(selected = isSelected, role = Role.Tab, onClick = onClick)
-        .padding(horizontal = 13.dp, vertical = 11.dp),
+        .padding(horizontal = 10.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center) {
         Text(text, color = if (isSelected) V2Palette.text else V2Palette.muted,
             fontSize = 12.sp)

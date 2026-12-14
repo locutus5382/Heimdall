@@ -167,7 +167,11 @@ internal fun V2LiveScreen(
                 V2LiveHudEntry(compact = true) { hudSettingsOpen = true }
             }
             V2LiveMetrics(latest)
-            V2LoadSignals(latest)
+            var extraSignals by rememberSaveable { mutableStateOf(false) }
+            androidx.compose.material3.TextButton(onClick = { extraSignals = !extraSignals }) {
+                Text(if (extraSignals) "HIDE LOAD DETAILS" else "SHOW LOAD DETAILS", fontSize = 11.sp)
+            }
+            if (extraSignals) V2LoadSignals(latest)
             V2TestContextCard(state, onAnalyze, onRuns, onTools)
         }
     }

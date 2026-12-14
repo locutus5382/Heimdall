@@ -101,15 +101,12 @@ internal fun V2ResultsHero(report: DukoFoundationReport,
             ?.warmingSlopeCPerMinute
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text("CPU max " + formatV2Number(cpuTemp?.maximum) + "°C",
-                color = V2Palette.text, fontSize = 11.sp)
             Text("GPU max " + formatV2Number(gpuTemp?.maximum) + "°C",
-                color = V2Palette.text, fontSize = 11.sp)
+                color = V2Palette.amber, fontSize = 11.sp)
             Text("CPU trend " + formatV2Number(cpuTrend) + "°C/min",
                 color = V2Palette.text, fontSize = 11.sp)
         }
-        Text("Recorded device measurements, not a standardized benchmark. " +
-            "No FPS, game-only power or invented thermal headroom.",
+        Text("Device evidence · not a standardized benchmark or game FPS.",
             color = V2Palette.subtle, fontSize = 10.sp)
     }
 }

@@ -21,6 +21,17 @@ class V2TimeExplorerAndroidTest {
         assertEquals(.5f, windowFractionForTime(window, 120_000L), .00001f)
     }
 
+    @Test fun sharedViewportDoesNotRecenterWhenScrubbingInsideIt() {
+        assertEquals(.25f, traceStartKeepingCursor(.25f, .31f, 4), .00001f)
+        assertEquals(.25f, traceStartKeepingCursor(.25f, .49f, 4), .00001f)
+        assertEquals(.55f, traceStartKeepingCursor(.25f, .80f, 4), .00001f)
+        assertEquals(.10f, traceStartKeepingCursor(.25f, .10f, 4), .00001f)
+        assertEquals(0f, traceStartKeepingCursor(.5f, .99f, 1), .00001f)
+        assertEquals(.375f, tracePanStart(.25f, 4, 1), .00001f)
+        assertEquals(.75f, tracePanStart(.70f, 4, 1), .00001f)
+        assertEquals(0f, tracePanStart(.10f, 4, -1), .00001f)
+    }
+
     @Test fun observedSteppingCannotCreateInventedTime() {
         val actuallyObserved = listOf(2_000L, 4_000L, 8_000L, 10_000L)
         assertEquals(8_000L, recordedStep(actuallyObserved, 5_000L, +1))

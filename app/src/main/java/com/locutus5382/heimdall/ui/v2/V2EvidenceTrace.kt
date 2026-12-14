@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -75,7 +76,7 @@ internal fun V2RecordedTrace(
     defaultShowExtrema: Boolean = false,
 ) {
     V2Surface {
-        Text(title, color = V2Palette.cyan, fontWeight = FontWeight.Bold,
+        Text(title, color = V2Palette.text, fontWeight = FontWeight.Bold,
             fontSize = 12.sp)
         if (traces.isEmpty() || traces.none { it.signal.trace.isNotEmpty() }) {
             Text("No recorded trace. A missing sensor is not zero.",
@@ -103,6 +104,7 @@ internal fun V2RecordedTrace(
                 if (sharedCursor != null) sharedCursor.onChange(fraction)
                 else localFraction = fraction
             }
+            val latestMoveCursor by rememberUpdatedState(moveCursor)
             val cursorTime = windowTimeForFraction(shownWindow, cursorFraction)
             var zoom by rememberSaveable(title, shownWindow.startMs, shownWindow.endMs) {
                 mutableIntStateOf(1)
@@ -111,7 +113,7 @@ internal fun V2RecordedTrace(
                 mutableFloatStateOf(0f)
             }
             val viewport = if (sharedCursor != null) traceViewport(shownWindow, sharedCursor.zoom,
-                traceStartAroundCursor(cursorFraction, sharedCursor.zoom)) else traceViewport(shownWindow, zoom, zoomStart)
+                sharedCursor.viewportStart ?: traceStartAroundCursor(cursorFraction, sharedCursor.zoom)) else traceViewport(shownWindow, zoom, zoomStart)
             val cursorToleranceMs = max(4_000L,
                 shownWindow.durationMs / 150L + 2_000L)
 
@@ -128,7 +130,7 @@ internal fun V2RecordedTrace(
                                 shownLabels = shownLabels + trace.signal.label
                         },
                         label = {
-                            Text(trace.signal.label, color = if (selected)
+                            Text(trace.signal.label + if (traces.indexOf(trace) % 2 == 1) " · dashed" else "", color = if (selected)
                                 trace.color else V2Palette.muted, fontSize = 10.sp)
                         },
                     )
@@ -194,7 +196,7 @@ internal fun V2RecordedTrace(
                             val clickedAt = traceTimeAtPosition(
                                 viewport, (location.x / size.width.toFloat())
                                     .coerceIn(0f, 1f))
-                            moveCursor(windowFractionForTime(shownWindow, clickedAt))
+                            latestMoveCursor(windowFractionForTime(shownWindow, clickedAt))
                         }
                     }) {
                     for (tick in 0..4) {
@@ -227,7 +229,9 @@ internal fun V2RecordedTrace(
                         val y = ((value - low) / span).coerceIn(0.0, 1.0)
                         return Offset(x, size.height * (1f - y.toFloat()))
                     }
+                    val secondaryDash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 2.dp.toPx()))
                     shown.forEach { trace ->
+                        val dashed = traces.indexOf(trace) % 2 == 1
                         val points = trace.signal.trace
                         val mean = trace.signal.arithmeticMean
                             ?.takeIf { it.isFinite() && it in low..high }
@@ -249,7 +253,8 @@ internal fun V2RecordedTrace(
                                 point.elapsedMs in viewport.startMs..viewport.endMs) {
                                 drawLine(trace.color, position(prior.elapsedMs, prior.value),
                                     position(point.elapsedMs, point.value),
-                                    strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
+                                    strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round,
+                                    pathEffect = if (dashed) secondaryDash else null)
                             }
                         }
                         if (showExtrema) {

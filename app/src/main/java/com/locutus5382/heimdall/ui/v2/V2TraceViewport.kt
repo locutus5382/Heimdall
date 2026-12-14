@@ -38,3 +38,23 @@ internal fun tracePositionAtTime(
     viewport: DukoWindow, timestamp: Long,
 ): Float = ((timestamp - viewport.startMs).toDouble() /
     viewport.durationMs.coerceAtLeast(1L)).toFloat().coerceIn(0f, 1f)
+
+/** Keep an already-visible cursor inside its existing zoom window. Moving
+ * a cursor outside the viewport pans only as far as needed to reveal it. */
+internal fun traceStartKeepingCursor(start: Float, cursor: Float, zoom: Int): Float {
+    val span = 1f / zoom.coerceIn(1, 8)
+    val limit = 1f - span
+    val current = (start.takeIf { it.isFinite() } ?: 0f).coerceIn(0f, limit)
+    val point = (cursor.takeIf { it.isFinite() } ?: 0f).coerceIn(0f, 1f)
+    return when {
+        point < current -> point
+        point > current + span -> point - span
+        else -> current
+    }.coerceIn(0f, limit)
+}
+
+internal fun tracePanStart(start: Float, zoom: Int, direction: Int): Float {
+    val span = 1f / zoom.coerceIn(1, 8)
+    return ((start.takeIf { it.isFinite() } ?: 0f) + direction.coerceIn(-1, 1) * span / 2f)
+        .coerceIn(0f, 1f - span)
+}

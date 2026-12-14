@@ -307,3 +307,7 @@ Private use alone does not resolve source license obligations.
 
 Copyright © 2026 Aleksandar Dukovski. All rights reserved, subject to
 upstream licensing obligations and the source review above.
+
+### Obsidian shared viewport refinement
+
+The single-run charts now retain the same zoomed viewport while the cursor moves inside it. A cursor outside the visible range pans the shared viewport only as far as necessary; explicit pan controls are available beside the common zoom selector. The analysis tabs remain visible, changing sections returns the body to its start, and alternate trace strokes distinguish signals without color alone. Live detailed load bars are optional. No database or recording engine changes.
