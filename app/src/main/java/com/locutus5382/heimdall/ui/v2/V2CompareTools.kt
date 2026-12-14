@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -28,6 +30,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import com.locutus5382.heimdall.engine.duko.DukoMetricDifference
+import com.locutus5382.heimdall.recording.SavedSession
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,7 +85,7 @@ internal fun V2CompareScreen(
             V2Surface {
                 Text("BASELINE A", color = V2Palette.cyan, fontWeight = FontWeight.Bold)
                 V2RunChoiceGroup(abIds, state.a, abVisible, model::selectA)
-                Text("CANDIDATE B", color = V2Palette.cyan, fontWeight = FontWeight.Bold)
+                Text("CANDIDATE B", color = V2Palette.violet, fontWeight = FontWeight.Bold)
                 V2RunChoiceGroup(abIds, state.b, abVisible, model::selectB)
                 V2RunPageControl(
                     visibleCount = abVisible,
@@ -110,6 +115,10 @@ internal fun V2CompareScreen(
                 state.issue?.let { Text(it, color = V2Palette.coral) }
             }
             state.report?.let { result ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.weight(1f)) { V2CompareRunCard("RUN A", state.sessions.firstOrNull { it.id == result.sessionA }, V2Palette.cyan) }
+                    Box(Modifier.weight(1f)) { V2CompareRunCard("RUN B", state.sessions.firstOrNull { it.id == result.sessionB }, V2Palette.violet) }
+                }
                 V2Surface {
                     Text("A #" + result.sessionA + "  →  B #" + result.sessionB +
                         "   /   " + result.quality,
@@ -136,9 +145,9 @@ internal fun V2CompareScreen(
                         Text("METRIC", Modifier.weight(1.8f),
                             color = V2Palette.subtle, fontSize = 10.sp)
                         Text("BASELINE A", Modifier.weight(1f),
-                            color = V2Palette.subtle, fontSize = 10.sp)
+                            color = V2Palette.cyan, fontSize = 10.sp)
                         Text("CANDIDATE B", Modifier.weight(1f),
-                            color = V2Palette.subtle, fontSize = 10.sp)
+                            color = V2Palette.violet, fontSize = 10.sp)
                         Text("DELTA", Modifier.weight(.9f),
                             color = V2Palette.subtle, fontSize = 10.sp)
                     }
@@ -159,19 +168,34 @@ internal fun V2CompareScreen(
                                 item.metric.unit.symbol,
                                 Modifier.weight(1f),
                                 color = V2Palette.text, fontSize = 12.sp)
-                            Text(if (item.delta == null) "—"
-                                else formatV2Number(item.delta) +
-                                    item.metric.unit.symbol,
-                                Modifier.weight(.9f),
-                                color = if (item.delta == null)
-                                    V2Palette.muted else V2Palette.amber,
-                                fontSize = 12.sp)
+                            Column(Modifier.weight(.9f)) {
+                                val delta = item.delta
+                                val unit = if (item.metric.unit.symbol == "%") " pp" else " " + item.metric.unit.symbol
+                                Text(if (delta == null) "—" else signedV2(delta) + unit,
+                                    color = if (delta == null) V2Palette.muted else V2Palette.amber,
+                                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                if (delta != null) item.percentChange?.takeIf { it.isFinite() }?.let {
+                                    Text(signedV2(it) + "% rel.", color = V2Palette.muted, fontSize = 10.sp)
+                                }
+                            }
                         }
+                        V2MetricPairBars(item)
                     }
                     Text("— = insufficient or noncomparable recorded evidence. " +
                         "Units are shown next to each qualified value.",
                         color = V2Palette.subtle, fontSize = 10.sp)
                 }
+                V2Surface {
+                    Text("RUN COMPARISON / RECORDED TRACES", color = V2Palette.cyan,
+                        fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    OutlinedButton(enabled = !state.tracesBusy && state.traceOverlays == null && !state.busy,
+                        onClick = model::loadTraces) {
+                        Text(if (state.tracesBusy) "READING TRACES…" else if (state.traceOverlays != null)
+                            "TRACES LOADED" else "SHOW A/B TIMELINES")
+                    }
+                    state.tracesIssue?.let { Text(it, color = V2Palette.amber, fontSize = 11.sp) }
+                }
+                state.traceOverlays?.let { V2MultiRunOverlay(it, result.sessionA) }
                 V2Surface {
                     Text("DUKO COMPARISON REPORT / OFFLINE EXPORT",
                         color = V2Palette.cyan, fontWeight = FontWeight.Bold)
@@ -438,5 +462,40 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel) {
         }
         V2ClusterTuneCard()
         V2ComposeHudStudio()
+    }
+}
+
+private fun signedV2(value: Double): String =
+    (if (value > 0) "+" else "") + formatV2Number(value)
+
+@Composable
+private fun V2CompareRunCard(label: String, run: SavedSession?, accent: Color) {
+    V2Surface {
+        Text(label, color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(run?.let { "Session #" + it.id } ?: "—", color = V2Palette.text, fontSize = 14.sp)
+        Text("Duration " + (run?.let { formatV2Time((it.endedAtMs - it.startedAtMs).coerceAtLeast(0L)) } ?: "—"),
+            color = V2Palette.muted, fontSize = 11.sp)
+        Text("Cadence " + (run?.sampleIntervalMs?.let { formatV2Number(it / 1000.0, 0) + "s" } ?: "—") +
+            "  ·  Samples " + (run?.samples?.toString() ?: "—"),
+            color = V2Palette.muted, fontSize = 11.sp)
+    }
+}
+
+/** Per-metric common nonnegative scale; never compare lengths between different units. */
+@Composable
+private fun V2MetricPairBars(metric: DukoMetricDifference) {
+    val a = metric.aMean?.takeIf { it.isFinite() && it >= 0.0 }
+    val b = metric.bMean?.takeIf { it.isFinite() && it >= 0.0 }
+    if (metric.delta == null || a == null || b == null) return
+    val scale = if (metric.metric.unit.symbol == "%") maxOf(100.0, a, b) else maxOf(a, b)
+    if (scale <= 0.0) return
+    Column(Modifier.fillMaxWidth().padding(bottom = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        listOf(a to V2Palette.cyan, b to V2Palette.violet).forEach { (value, tint) ->
+            Box(Modifier.fillMaxWidth().height(4.dp).background(V2Palette.border, RoundedCornerShape(2.dp))) {
+                if (value > 0.0) Box(Modifier.fillMaxWidth((value / scale).toFloat().coerceIn(0f, 1f))
+                    .height(4.dp).background(tint, RoundedCornerShape(2.dp)))
+            }
+        }
     }
 }

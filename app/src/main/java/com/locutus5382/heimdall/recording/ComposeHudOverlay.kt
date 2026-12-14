@@ -106,6 +106,7 @@ internal class ComposeHudOverlay(context: Context) :
             publishWindowState()
             return
         }
+        val currentProfile = store.read()
         val recording = status as? RecorderStatus.Recording
         val now = SystemClock.elapsedRealtime()
         if (recording == null) {
@@ -126,7 +127,8 @@ internal class ComposeHudOverlay(context: Context) :
                 startTapGate.reset()
                 stopRequested = false
             }
-            history.add(recording.sessionId, recording.last)
+            if (currentProfile.showGraph) history.add(recording.sessionId, recording.last)
+            else history.clear()
             val timestamp = recording.last?.observedElapsedMs
             if (timestamp != null && timestamp > lastAlertSampleElapsedMs) {
                 lastAlertSampleElapsedMs = timestamp
@@ -144,7 +146,8 @@ internal class ComposeHudOverlay(context: Context) :
             } ?: 0L,
             persistedSamples = recording?.persistedSamples ?: 0L,
             sample = fresh,
-            history = if (recording != null) history.snapshot() else emptyList(),
+            history = if (recording != null && currentProfile.showGraph) history.snapshot() else emptyList(),
+            intervalMs = recording?.intervalMs ?: 3_000L,
             alert = if (recording != null) safety.visibleStateAt(now).primary else null,
             phase = when (status) {
                 RecorderStatus.Idle -> Hud2Phase.READY
@@ -155,7 +158,7 @@ internal class ComposeHudOverlay(context: Context) :
                 is RecorderStatus.NeedsAttention -> Hud2Phase.NEEDS_ATTENTION
             }
         )
-        profile.value = store.read()
+        profile.value = currentProfile
         positionLocked.value = store.positionLocked()
         minimized.value = store.minimized()
         if (detachmentPending) {

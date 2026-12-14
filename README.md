@@ -81,6 +81,13 @@ Thermal-headroom API limits and all other source-specific restrictions remain.
 Results display actual saved cadence and two synchronized load/temperature
 charts side by side when width permits. No synthetic resolution or live FPS.
 
+A/B results include separate cyan/violet session cards, signed B−A absolute
+and relative changes, paired metric bars and optional elapsed-time traces.
+The two selected windows are read only on demand. No frame alignment or
+causal winner inference. HUD defaults to Ribbon on new profiles, uses
+category colors or white values, and offers an optional bounded CPU graph
+(default off). Existing profile settings remain readable.
+
 ## v0.9.7 local integration QA
 
 - Consolidates the v0.9.6 feature stack onto one Mac QA branch, preserving

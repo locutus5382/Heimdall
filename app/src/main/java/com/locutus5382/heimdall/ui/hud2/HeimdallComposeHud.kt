@@ -47,11 +47,13 @@ data class Hud2Snapshot(
     val history: List<HudTelemetryHistory.Point> = emptyList(),
     val alert: HudSafetyAlert? = null,
     val phase: Hud2Phase = Hud2Phase.READY,
+    val intervalMs: Long = 2_000L,
 )
 
 private object Ink {
     val cyan = Color(0xFF66D5ED)
     val amber = Color(0xFFF1B262)
+    val violet = Color(0xFFBD9BFF)
     val coral = Color(0xFFFF7382)
     val white = Color(0xFFF5F7FA)
     val muted = Color(0xFFA2ADBB)
@@ -115,6 +117,13 @@ internal fun batteryDischargeW(s: DeviceSample?): Double? {
     return watts.takeIf { it.isFinite() && it in 0.0..80.0 }
 }
 
+private fun metricTint(item: HudMetric, profile: HudProfile): Color = if (!profile.categoryColors) Ink.white else when (item) {
+    HudMetric.GPU_LOAD, HudMetric.GPU_CLOCK, HudMetric.FREE_MEMORY -> Ink.violet
+    HudMetric.CPU_TEMP, HudMetric.GPU_TEMP, HudMetric.BATTERY_TEMP, HudMetric.THERMAL_HEADROOM -> Ink.amber
+    HudMetric.CPU_LOAD, HudMetric.CPU_CLOCK, HudMetric.BUSIEST_CORE -> Ink.cyan
+    else -> Ink.white
+}
+
 private fun slots(profile: HudProfile): List<HudMetric> =
     profile.selectedMetrics()
 
@@ -146,8 +155,8 @@ fun HeimdallHud2(
     // Always fit the available screen in portrait as well as landscape.
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val desiredWidth = when (p.layout) {
-        HudLayout.PILL -> 316
-        HudLayout.RIBBON -> 562
+        HudLayout.PILL -> 400
+        HudLayout.RIBBON -> 640
         HudLayout.CARD, HudLayout.SPINE -> 225
     }
     val width = (desiredWidth * p.scale).roundToInt()
@@ -196,28 +205,28 @@ fun HeimdallHud2(
         // Information density is the primary goal: eight actual slots in every
         // approved layout, without decorative charts or oversized cards.
         when (p.layout) {
-            HudLayout.PILL -> values.chunked(2).forEach { group ->
+            HudLayout.PILL -> values.chunked(4).forEach { group ->
                 Row(Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     group.forEach { metric ->
                         Box(Modifier.weight(1f)) {
-                            HudValue(metric, state.sample, Ink.white,
-                                false, p.textScale)
-                        }
-                    }
-                    if (group.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-            HudLayout.RIBBON -> values.chunked(4).forEach { group ->
-                Row(Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    group.forEach { metric ->
-                        Box(Modifier.weight(1f)) {
-                            HudValue(metric, state.sample, Ink.white,
+                            HudValue(metric, state.sample, metricTint(metric, p),
                                 false, p.textScale)
                         }
                     }
                     repeat(4 - group.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            HudLayout.RIBBON -> values.chunked(if (width >= 590 && p.textScale <= 1.05f) 8 else 4).forEach { group ->
+                Row(Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    group.forEach { metric ->
+                        Box(Modifier.weight(1f)) {
+                            HudValue(metric, state.sample, metricTint(metric, p),
+                                false, p.textScale)
+                        }
+                    }
+                    repeat((if (width >= 590 && p.textScale <= 1.05f) 8 else 4) - group.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
             HudLayout.CARD, HudLayout.SPINE -> values.forEach { metric ->
@@ -226,7 +235,7 @@ fun HeimdallHud2(
                     Text(name, color = Ink.muted, fontSize = (8f * p.textScale).sp,
                         modifier = Modifier.weight(1f), maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
-                    Text(value, color = Ink.white, fontWeight = FontWeight.SemiBold,
+                    Text(value, color = metricTint(metric, p), fontWeight = FontWeight.SemiBold,
                         fontSize = (10f * p.textScale).sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
                 }
@@ -235,6 +244,7 @@ fun HeimdallHud2(
             }
         }
 
+        if (p.showGraph && state.history.size >= 2) HudHistory(state.history, p.opacity, state.intervalMs)
         state.alert?.let { alert ->
             Text(alert.shortLabel, color = Ink.coral, fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 1,
@@ -412,7 +422,7 @@ private fun HudValue(item: HudMetric, sample: DeviceSample?, tint: Color,
 
 /** Genuine bounded samples. Discontinuities and missing readings stay gaps. */
 @Composable
-private fun HudHistory(history: List<HudTelemetryHistory.Point>, panelOpacity: Float) {
+private fun HudHistory(history: List<HudTelemetryHistory.Point>, panelOpacity: Float, intervalMs: Long) {
     val points = history.takeLast(60)
     Canvas(Modifier.fillMaxWidth().height(27.dp)
         .background(Ink.inner.copy(alpha = panelOpacity), RoundedCornerShape(6.dp))) {
@@ -427,7 +437,7 @@ private fun HudHistory(history: List<HudTelemetryHistory.Point>, panelOpacity: F
             val aLoad = a.cpuLoad
             val bLoad = b.cpuLoad
             if (aLoad == null || bLoad == null ||
-                b.timeMs - a.timeMs > 5_000L) continue
+                b.timeMs - a.timeMs > RecordingCadence.readingFreshnessMs(intervalMs)) continue
             drawLine(Ink.cyan,
                 Offset(((a.timeMs - first) / span).coerceIn(0f, 1f) * size.width,
                     size.height * (1f - (aLoad / 100.0).toFloat())),

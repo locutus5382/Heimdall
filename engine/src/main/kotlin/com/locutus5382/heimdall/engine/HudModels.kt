@@ -69,7 +69,7 @@ enum class HudDock(val token: String) {
 }
 
 data class HudProfile(
-    val layout: HudLayout = HudLayout.PILL,
+    val layout: HudLayout = HudLayout.RIBBON,
     val scale: Float = 1f,
     val opacity: Float = 0.76f,
     val locked: Boolean = false,
@@ -77,6 +77,8 @@ data class HudProfile(
     val dock: HudDock = HudDock.AUTO,
     val textScale: Float = 1f,
     val metricOrder: List<HudMetric> = HudMetric.parseOrder(null),
+    val categoryColors: Boolean = true,
+    val showGraph: Boolean = false,
 ) {
     fun sanitized(): HudProfile = copy(
         scale = scale.takeIf { it.isFinite() }?.coerceIn(0.85f, 1.25f) ?: 1f,

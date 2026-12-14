@@ -13,6 +13,7 @@ import com.locutus5382.heimdall.recording.DukoVisualRenderer
 import com.locutus5382.heimdall.engine.duko.DukoWindow
 import com.locutus5382.heimdall.recording.SavedSession
 import com.locutus5382.heimdall.recording.SessionArchive
+import com.locutus5382.heimdall.ui.v2.V2RunTracePreview
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +28,7 @@ internal interface ComparisonDataSource {
     suspend fun recent(limit: Int): List<SavedSession> = recent()
     suspend fun bounds(id: Long): DukoWindow?
     suspend fun compare(a: Long, b: Long, wa: DukoWindow, wb: DukoWindow): DukoComparisonReport?
+    suspend fun traces(runs: List<Pair<Long, DukoWindow>>): List<V2RunTracePreview> = emptyList()
     suspend fun write(uri: Uri, payload: String)
     suspend fun writeVisual(
         uri: Uri, document: DukoVisualDocument, format: DukoVisualRenderer.Format,
@@ -42,6 +44,17 @@ internal class ComparisonRepository(context: Context) : ComparisonDataSource {
     override suspend fun bounds(id: Long): DukoWindow? = archive.dukoMonotonicBounds(id)
     override suspend fun compare(a: Long, b: Long, wa: DukoWindow, wb: DukoWindow): DukoComparisonReport? =
         archive.dukoCompare(a, b, wa, wb)
+
+    override suspend fun traces(runs: List<Pair<Long, DukoWindow>>): List<V2RunTracePreview> =
+        withContext(Dispatchers.IO) {
+            runs.take(2).mapNotNull { (id, window) ->
+                archive.dukoFoundation(id, window)?.let { report ->
+                    V2RunTracePreview(id, window, report.timelines["CPU LOAD"]?.trace.orEmpty(),
+                        report.timelines["GPU LOAD"]?.trace.orEmpty(), report.timelines["CPU TEMP"]?.trace.orEmpty(),
+                        report.timelines["GPU TEMP"]?.trace.orEmpty())
+                }
+            }
+        }
 
     override suspend fun writeVisual(
         uri: Uri, document: DukoVisualDocument, format: DukoVisualRenderer.Format,
@@ -76,6 +89,9 @@ internal data class CompareUiState(
     val endB: String = "",
     val report: DukoComparisonReport? = null,
     val selectedWindows: Pair<DukoWindow, DukoWindow>? = null,
+    val traceOverlays: List<V2RunTracePreview>? = null,
+    val tracesBusy: Boolean = false,
+    val tracesIssue: String? = null,
     val busy: Boolean = false,
     val issue: String? = null,
     val exportStatus: String? = null,
@@ -97,6 +113,7 @@ internal class CompareScreenViewModel(private val repo: ComparisonDataSource) : 
     private var refreshKey: Long? = null
     private var listJob: Job? = null
     private var compareJob: Job? = null
+    private var traceJob: Job? = null
     private var generation = 0L
     private var historyLimit = 20
     private var linkedBaselineId: Long? = null
@@ -126,8 +143,9 @@ internal class CompareScreenViewModel(private val repo: ComparisonDataSource) : 
             mutable.value.pendingVisual != null || mutable.value.visualWriting) return
         generation++
         compareJob?.cancel()
+        traceJob?.cancel()
         mutable.update { it.copy(busy = false, report = null,
-            selectedWindows = null,
+            selectedWindows = null, traceOverlays = null, tracesBusy = false, tracesIssue = null,
             exportStatus = "Saved runs refreshed. Recompare to inspect current evidence.") }
         refresh(refreshKey ?: 0L, force = true)
     }
@@ -166,7 +184,9 @@ internal class CompareScreenViewModel(private val repo: ComparisonDataSource) : 
                         a = s.a?.takeIf { it in ids },
                         b = s.b?.takeIf { it in ids },
                         report = if (bothValid) s.report else null,
-                        selectedWindows = if (bothValid) s.selectedWindows else null)
+                        selectedWindows = if (bothValid) s.selectedWindows else null,
+                        traceOverlays = if (bothValid) s.traceOverlays else null,
+                        tracesBusy = bothValid && s.tracesBusy)
                 }
             } catch (cancel: CancellationException) { throw cancel }
             catch (e: Exception) {
@@ -179,8 +199,9 @@ internal class CompareScreenViewModel(private val repo: ComparisonDataSource) : 
     private fun changeDraft(change: (CompareUiState) -> CompareUiState) {
         generation++
         compareJob?.cancel()
+        traceJob?.cancel()
         mutable.update {
-            change(it).copy(report = null, selectedWindows = null,
+            change(it).copy(report = null, selectedWindows = null, traceOverlays = null, tracesBusy = false, tracesIssue = null,
                 busy = false, issue = null, exportStatus = null)
         }
     }
@@ -221,10 +242,11 @@ internal class CompareScreenViewModel(private val repo: ComparisonDataSource) : 
         generation++
         val ticket = generation
         compareJob?.cancel()
+        traceJob?.cancel()
         // Lock synchronously: a second touch must not start another analysis
         // while the first coroutine is waiting for bounds/database IO.
         mutable.update { it.copy(busy = true, issue = null,
-            report = null, selectedWindows = null) }
+            report = null, selectedWindows = null, traceOverlays = null, tracesBusy = false, tracesIssue = null) }
         compareJob = viewModelScope.launch {
             try {
                 val boundsA = repo.bounds(a)
@@ -257,6 +279,32 @@ internal class CompareScreenViewModel(private val repo: ComparisonDataSource) : 
                     issue = "Comparison unavailable: ${e.javaClass.simpleName}") }
             } finally {
                 if (generation == ticket) mutable.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    fun loadTraces() {
+        val state = mutable.value
+        val report = state.report ?: return
+        val windows = state.selectedWindows ?: return
+        if (state.busy || state.tracesBusy || state.traceOverlays != null) return
+        val ticket = generation
+        val requests = listOf(report.sessionA to windows.first, report.sessionB to windows.second)
+        mutable.update { it.copy(tracesBusy = true, tracesIssue = null) }
+        traceJob = viewModelScope.launch {
+            try {
+                val traces = repo.traces(requests)
+                if (generation == ticket && mutable.value.report === report) {
+                    if (traces.map { it.sessionId to it.window } == requests)
+                        mutable.update { it.copy(traceOverlays = traces) }
+                    else mutable.update { it.copy(tracesIssue = "One or both recorded traces are unavailable.") }
+                }
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (error: Exception) {
+                if (generation == ticket && mutable.value.report === report)
+                    mutable.update { it.copy(tracesIssue = "Trace read failed: " + error.javaClass.simpleName) }
+            } finally {
+                if (generation == ticket) mutable.update { it.copy(tracesBusy = false) }
             }
         }
     }

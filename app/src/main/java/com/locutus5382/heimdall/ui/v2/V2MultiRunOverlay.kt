@@ -38,6 +38,8 @@ internal data class V2RunTracePreview(
     val window: DukoWindow,
     val cpuLoad: List<TimelinePoint>,
     val gpuLoad: List<TimelinePoint>,
+    val cpuTemp: List<TimelinePoint> = emptyList(),
+    val gpuTemp: List<TimelinePoint> = emptyList(),
 )
 
 /** Compare at elapsed time from each selected window's beginning, not raw
@@ -60,12 +62,22 @@ internal fun V2MultiRunOverlay(
 ) {
     if (runs.size < 2) return
     val capped = runs.take(6)
-    val colors = listOf(V2Palette.cyan, V2Palette.amber, V2Palette.teal,
+    val colors = listOf(V2Palette.cyan, V2Palette.violet, V2Palette.teal,
         V2Palette.coral, Color(0xFFA8B5F1), V2Palette.muted)
     val maxDuration = capped.maxOf { it.window.durationMs }.coerceAtLeast(1L)
     var metric by rememberSaveable { mutableStateOf("CPU") }
     var cursor by rememberSaveable { mutableFloatStateOf(0f) }
     val observedElapsed = (maxDuration * cursor.toDouble()).toLong()
+    fun points(run: V2RunTracePreview): List<TimelinePoint> = when (metric) {
+        "GPU" -> run.gpuLoad
+        "CPU TEMP" -> run.cpuTemp
+        "GPU TEMP" -> run.gpuTemp
+        else -> run.cpuLoad
+    }
+    val temp = metric.endsWith("TEMP")
+    val unit = if (temp) "°C" else "%"
+    val scaleMax = if (temp) 150.0 else 100.0
+    val scaleMin = if (temp) -30.0 else 0.0
 
     V2Surface {
         Text("OVERLAID RECORDED TRACES  /  ELAPSED TIME",
@@ -74,7 +86,7 @@ internal fun V2MultiRunOverlay(
         Text("Start-aligned selected windows, not synchronized gameplay frames. " +
             "A difference between curves is not a benchmark score or winner.",
             color = V2Palette.muted, fontSize = 11.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { metric = "CPU" }) {
                 Text(if (metric == "CPU") "● CPU LOAD" else "CPU LOAD",
                     fontSize = 11.sp)
@@ -82,6 +94,12 @@ internal fun V2MultiRunOverlay(
             OutlinedButton(onClick = { metric = "GPU" }) {
                 Text(if (metric == "GPU") "● GPU LOAD" else "GPU LOAD",
                     fontSize = 11.sp)
+            }
+            if (capped.any { it.cpuTemp.isNotEmpty() }) OutlinedButton(onClick = { metric = "CPU TEMP" }) {
+                Text(if (metric == "CPU TEMP") "● CPU TEMP" else "CPU TEMP", fontSize = 11.sp)
+            }
+            if (capped.any { it.gpuTemp.isNotEmpty() }) OutlinedButton(onClick = { metric = "GPU TEMP" }) {
+                Text(if (metric == "GPU TEMP") "● GPU TEMP" else "GPU TEMP", fontSize = 11.sp)
             }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -102,13 +120,13 @@ internal fun V2MultiRunOverlay(
                     strokeWidth = .7.dp.toPx())
             }
             capped.forEachIndexed { runIndex, run ->
-                val trace = if (metric == "CPU") run.cpuLoad else run.gpuLoad
+                val trace = points(run)
                 val color = colors[runIndex]
                 fun chartPoint(p: TimelinePoint): Offset {
                     val elapsed = (p.elapsedMs - run.window.startMs).coerceAtLeast(0L)
                     val x = elapsed.toDouble() / maxDuration.toDouble()
                     return Offset((x * size.width).toFloat(),
-                        size.height * (1f - (p.value / 100.0)
+                        size.height * (1f - ((p.value - scaleMin) / (scaleMax - scaleMin))
                             .coerceIn(0.0, 1.0).toFloat()))
                 }
                 trace.forEachIndexed { index, point ->
@@ -143,18 +161,18 @@ internal fun V2MultiRunOverlay(
         }
         Slider(value = cursor, onValueChange = { cursor = it },
             valueRange = 0f..1f, modifier = Modifier.fillMaxWidth())
-        Text("AT +" + formatV2Time(observedElapsed) + "  /  " + metric + " LOAD",
+        Text("AT +" + formatV2Time(observedElapsed) + "  /  " + metric + (if (temp) "" else " LOAD"),
             color = V2Palette.text, fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             capped.forEachIndexed { index, run ->
-                val points = if (metric == "CPU") run.cpuLoad else run.gpuLoad
+                val points = points(run)
                 val toleranceMs = max(4_000L,
                     run.window.durationMs / 150L + 2_000L)
                 val point = alignedReading(run, points, observedElapsed, toleranceMs)
                 Text("#" + run.sessionId + " " +
-                    (point?.let { formatV2Number(it.value) + "%" } ?: "—"),
+                    (point?.let { formatV2Number(it.value) + unit } ?: "—"),
                     color = colors[index], fontSize = 11.sp)
             }
         }

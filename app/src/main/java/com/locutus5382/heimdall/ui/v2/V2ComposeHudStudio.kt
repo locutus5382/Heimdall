@@ -114,7 +114,7 @@ internal fun V2ComposeHudStudio() {
     V2Surface {
         Text("HUD STUDIO  /  REAL COMPOSE COMPONENTS",
             color = V2Palette.cyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        Text("Eight measured slots, no decorative graphs. Preview uses DEMO " +
+        Text("Eight measured slots, optional CPU history. Preview uses DEMO " +
             "data; wide ribbons scroll only in this preview.",
             color = V2Palette.muted, fontSize = 11.sp)
         FlowRow(Modifier.fillMaxWidth(),
@@ -126,7 +126,7 @@ internal fun V2ComposeHudStudio() {
                     Text(when (layout) {
                         HudLayout.PILL -> "GRID 2×4"
                         HudLayout.CARD -> "VERTICAL"
-                        HudLayout.RIBBON -> "RIBBON 2×4"
+                        HudLayout.RIBBON -> "RIBBON"
                         HudLayout.SPINE -> "VERTICAL"
                     }, color = if (config.layout == layout)
                         V2Palette.cyan else V2Palette.muted, fontSize = 10.sp)
@@ -139,6 +139,14 @@ internal fun V2ComposeHudStudio() {
             .padding(13.dp)) {
             HeimdallHud2(preview, config,
                 positionLocked = positionLocked, demo = true)
+        }
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { store.save(config.copy(categoryColors = !config.categoryColors)); config = store.read() }) {
+                Text(if (config.categoryColors) "CATEGORY COLORS" else "WHITE VALUES")
+            }
+            OutlinedButton(onClick = { store.save(config.copy(showGraph = !config.showGraph)); config = store.read() }) {
+                Text(if (config.showGraph) "CPU GRAPH ON" else "CPU GRAPH OFF")
+            }
         }
         Text("CUSTOMIZE / METRICS", color = V2Palette.cyan,
             fontWeight = FontWeight.SemiBold, fontSize = 11.sp)

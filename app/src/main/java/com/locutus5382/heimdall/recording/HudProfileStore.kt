@@ -13,14 +13,16 @@ class HudProfileStore(context: Context) {
         .getSharedPreferences("heimdall_ui_v1", Context.MODE_PRIVATE)
 
     fun read(): HudProfile = HudProfile(
-        layout = HudLayout.from(prefs.getString("hud_layout_v2", "pill")),
+        layout = HudLayout.from(prefs.getString("hud_layout_v2", "ribbon")),
         scale = prefs.getFloat("hud_scale_v2", 1f),
         opacity = prefs.getFloat("hud_opacity_v2", .76f),
         locked = prefs.getBoolean("hud_locked_v2", false),
         metrics = HudMetric.parse(prefs.getString("hud_metrics_v2", null)),
         dock = HudDock.from(prefs.getString("hud_dock_v3", null)),
         textScale = prefs.getFloat("hud_text_scale_v1", 1f),
-        metricOrder = HudMetric.parseOrder(prefs.getString("hud_metric_order_v1", null))
+        metricOrder = HudMetric.parseOrder(prefs.getString("hud_metric_order_v1", null)),
+        categoryColors = prefs.getBoolean("hud_category_colors_v1", true),
+        showGraph = prefs.getBoolean("hud_show_graph_v1", false)
     ).sanitized()
 
     fun save(profile: HudProfile) {
@@ -33,6 +35,8 @@ class HudProfileStore(context: Context) {
             .putString("hud_metric_order_v1",
                 valid.metricOrder.joinToString(",") { it.token })
             .putBoolean("hud_locked_v2", valid.locked)
+            .putBoolean("hud_category_colors_v1", valid.categoryColors)
+            .putBoolean("hud_show_graph_v1", valid.showGraph)
             .putString("hud_dock_v3", valid.dock.token)
             .putString("hud_metrics_v2",
                 HudMetric.entries.filter { it in valid.metrics }
