@@ -93,7 +93,7 @@ internal fun V2AnalyticsScreen(
                 showExternalReport
             ) { showExternalReport = !showExternalReport }
         }
-        if (showExternalReport) V2XendroidImportPanel()
+        if (showExternalReport) V2ExternalReportPanel()
         if (state.history.isNotEmpty()) {
             Text("RECORDING", color = V2Palette.muted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
