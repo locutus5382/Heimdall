@@ -31,9 +31,9 @@ this issue. Read [NOTICE.md](NOTICE.md),
 [licensing release gates](docs/OPEN_SOURCE_COMPLIANCE.md) and
 [source provenance](docs/SOURCE_PROVENANCE.md).
 
-## Brand identity — Sentinel
+## Brand identity — Sentinel / Horizon
 
-The approved winged guardian is Heimdall's app mark. The Android launcher
+The approved Horizon variation (option 05) is Heimdall's app mark: a smooth helmet, angular wings, segmented halo and rising horizon. The Android launcher
 (normal and round adaptive icons), Android themed icon, notification and
 Quick Settings tiles use related vector artwork; the application shell
 uses the colored mark in landscape and portrait. Cyan and ice-blue on

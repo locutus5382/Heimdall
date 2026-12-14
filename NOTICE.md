@@ -51,5 +51,5 @@ Unmodified gradlew, gradlew.bat and gradle-wrapper.jar from the official v8.11.1
 upstream license and notices: `gradle/wrapper/UPSTREAM-LICENSE.txt`.
 Release checksum reference: https://gradle.org/release-checksums/.
 
-## Sentinel identity
-Original Heimdall-specific vector interpretation of the approved winged guardian concept; no third-party icon pack or font incorporated in the mark.
+## Sentinel / Horizon identity
+Original Heimdall-specific vector interpretation of the approved Horizon winged guardian concept (option 05); no third-party icon pack or font incorporated in the mark.
