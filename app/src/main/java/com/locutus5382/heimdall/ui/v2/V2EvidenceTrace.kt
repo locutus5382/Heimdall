@@ -243,6 +243,8 @@ internal fun V2RecordedTrace(
                                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(
                                     6.dp.toPx(), 5.dp.toPx())))
                         }
+                        val path = androidx.compose.ui.graphics.Path()
+                        var lastJoined = -1
                         points.forEachIndexed { index, point ->
                             if (index == 0 || !point.value.isFinite() ||
                                 !point.continuousFromPrevious) return@forEachIndexed
@@ -251,12 +253,15 @@ internal fun V2RecordedTrace(
                                 point.elapsedMs > prior.elapsedMs &&
                                 prior.elapsedMs in viewport.startMs..viewport.endMs &&
                                 point.elapsedMs in viewport.startMs..viewport.endMs) {
-                                drawLine(trace.color, position(prior.elapsedMs, prior.value),
-                                    position(point.elapsedMs, point.value),
-                                    strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round,
-                                    pathEffect = if (dashed) secondaryDash else null)
+                                val from = position(prior.elapsedMs, prior.value)
+                                val to = position(point.elapsedMs, point.value)
+                                if (lastJoined != index - 1) path.moveTo(from.x, from.y)
+                                path.lineTo(to.x, to.y)
+                                lastJoined = index
                             }
                         }
+                        drawPath(path, trace.color, style = Stroke(width = 1.5.dp.toPx(),
+                            cap = StrokeCap.Round, pathEffect = if (dashed) secondaryDash else null))
                         if (showExtrema) {
                             listOfNotNull(
                                 trace.signal.minAtMs?.let { t ->

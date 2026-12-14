@@ -219,6 +219,12 @@ internal fun V2ComposeHudStudio() {
         Slider(value = config.scale, onValueChange = { config = config.copy(scale = it) },
             onValueChangeFinished = { store.save(config) }, valueRange = .85f..1.25f,
             modifier = Modifier.fillMaxWidth())
+        OutlinedButton(onClick = {
+            store.save(config.copy(opacity = .85f, textShadow = true, categoryColors = false))
+            config = store.read()
+        }) { Text("HIGH CONTRAST · BRIGHT GAMES", fontSize = 11.sp) }
+        Text("Sets a dark 85% panel, white values and text shadow. Android may cap touch-through opacity.",
+            color = V2Palette.muted, fontSize = 10.sp)
         Text("PANEL OPACITY / " + (config.opacity * 100).toInt() + "%",
             color = V2Palette.cyan,
             fontWeight = FontWeight.SemiBold, fontSize = 11.sp)

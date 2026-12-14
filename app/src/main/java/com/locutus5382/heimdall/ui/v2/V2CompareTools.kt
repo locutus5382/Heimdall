@@ -141,7 +141,7 @@ internal fun V2CompareScreen(
                 state.issue?.let { Text(it, color = V2Palette.coral) }
             }
             state.report?.let { result ->
-                var selectedTraceName by rememberSaveable(result.sessionA, result.sessionB, state.selectedWindows?.first?.startMs, state.selectedWindows?.second?.startMs) { mutableStateOf<String?>(null) }
+                var selectedTraceName by rememberSaveable(result.sessionA, result.sessionB, state.selectedWindows?.first?.startMs, state.selectedWindows?.first?.endMs, state.selectedWindows?.second?.startMs, state.selectedWindows?.second?.endMs) { mutableStateOf<String?>(null) }
                 val selectedTrace = V2AbTraceMetric.entries.firstOrNull { it.name == selectedTraceName }
                 LaunchedEffect(result.sessionA, result.sessionB, state.selectedWindows) { model.loadTraces() }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

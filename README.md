@@ -311,3 +311,5 @@ upstream licensing obligations and the source review above.
 ### Obsidian shared viewport refinement
 
 The single-run charts now retain the same zoomed viewport while the cursor moves inside it. A cursor outside the visible range pans the shared viewport only as far as necessary; explicit pan controls are available beside the common zoom selector. The analysis tabs remain visible, changing sections returns the body to its start, and alternate trace strokes distinguish signals without color alone. Live detailed load bars are optional. No database or recording engine changes.
+
+Obsidian HUD Studio also includes a user-triggered bright-game preset (85% panel opacity, white values, shadow) that retains the selected metrics, layout and lock state. Continuous chart paths preserve dashed strokes across adjacent observed segments; missing intervals remain unconnected.

@@ -315,16 +315,23 @@ private fun AbTimelineLane(title: String, unit: String,
                     val y = ((point.value - low) / (high - low)).coerceIn(0.0, 1.0)
                     return Offset((x * size.width).toFloat(), ((1.0 - y) * size.height).toFloat())
                 }
+                val path = androidx.compose.ui.graphics.Path()
+                var lastJoined = -1
                 for (i in 1 until points.size) {
                     val p = points[i - 1]
                     val q = points[i]
                     if (p.value.isFinite() && q.value.isFinite() && q.continuousFromPrevious &&
                         p.elapsedMs >= run.window.startMs && q.elapsedMs <= run.window.endMs &&
                         q.elapsedMs > p.elapsedMs) {
-                        drawLine(tint, coordinate(p), coordinate(q), strokeWidth = 1.5.dp.toPx(),
-                            pathEffect = if (run.sessionId == b.sessionId) dashed else null)
+                        val from = coordinate(p)
+                        val to = coordinate(q)
+                        if (lastJoined != i - 1) path.moveTo(from.x, from.y)
+                        path.lineTo(to.x, to.y)
+                        lastJoined = i
                     }
                 }
+                drawPath(path, tint, style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = 1.5.dp.toPx(), pathEffect = if (run.sessionId == b.sessionId) dashed else null))
                 if (nearby != null) drawCircle(tint, radius = 3.dp.toPx(), center = coordinate(nearby))
             }
             drawRun(a, pa, ap, V2Palette.cyan)

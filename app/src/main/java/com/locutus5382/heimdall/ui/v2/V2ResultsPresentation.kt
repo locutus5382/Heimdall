@@ -106,7 +106,7 @@ internal fun V2ResultsHero(report: DukoFoundationReport,
             Text("CPU trend " + formatV2Number(cpuTrend) + "°C/min",
                 color = V2Palette.text, fontSize = 11.sp)
         }
-        Text("Device evidence · not a standardized benchmark or game FPS.",
+        Text("Device evidence · not a standardized benchmark. No FPS or game-only power.",
             color = V2Palette.subtle, fontSize = 10.sp)
     }
 }
