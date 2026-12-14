@@ -6,7 +6,7 @@ does **not** estimate FPS, modify device frequencies, require root or upload dat
 
 **Consolidated local QA branch:** [`qa/v097-mac-local`](https://github.com/locutus5382/Heimdall/tree/qa/v097-mac-local)  
 **Application ID:** `com.locutus5382.heimdall`  
-**Current source version:** `0.9.10-runtime-evidence-qa` (versionCode 30)  
+**Current source version:** `0.9.11-hud-precision-qa` (versionCode 31)  
 **Status as of 14 December 2026:** Odin QA candidate, **not** a public release or an
 Odin 2 Portal hardware-verified release.
 
@@ -38,6 +38,30 @@ The approved Horizon variation (option 05) is Heimdall's app mark: a smooth helm
 Quick Settings tiles use related vector artwork; the application shell
 uses the colored mark in landscape and portrait. Cyan and ice-blue on
 deep charcoal are the primary colors. No bitmap or animation is required.
+
+## HUD Precision / Build 31
+
+The existing Compose overlay owner and recorder remain the default. The
+Ribbon becomes compact when locked, with short inline labels where space
+permits; Instrument Table uses fixed, right-aligned monospace readouts.
+Width/row planning considers the display size, selection, font scale and
+available height. Extremely small or unusual windows still require visual QA.
+Six persistent anchors plus free drag are available; minimizing does not
+replace the full HUD position. Minimal (3), Standard (6), Full (8) and Custom
+density options are separate from Gaming/Thermal/Pressure/Core presets.
+CPU policy IDs 0–7 have current/ceiling/restriction readings, not assumed
+cluster names. Unavailable policies remain unknown. Battery time is an
+instantaneous qualified remaining-charge/current estimate, never a promise
+of remaining gameplay. Optional shadow, locked preview and collapsed
+custom metrics are available.
+
+Experimental Canvas readouts replace only the locked metric block, not
+the Compose host, controls, graph, safety alerts or independent unlock chip.
+Reused paints and cached text placement avoid repeated measurement during
+draws. Diagnostics report CPU-side draw-dispatch counters/time for each path,
+not GPU time or a performance benchmark. Default remains Compose; compare
+equal-duration controlled runs on Odin with PSS, CPU time and recorder timing.
+No new permissions, database changes or sampler.
 
 ## Peanuts Native integration / Build 30
 

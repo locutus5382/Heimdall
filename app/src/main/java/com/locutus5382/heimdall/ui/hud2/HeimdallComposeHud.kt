@@ -174,8 +174,9 @@ fun HeimdallHud2(
     }
     val width = fit.widthDp
     val compact = p.locked && p.compactLocked
-    val shadow = if (p.textShadow) Shadow(Color.Black, Offset(1f, 1f), 3f) else null
-    val textStyle = TextStyle(shadow = shadow)
+    val textStyle = remember(p.textShadow) {
+        TextStyle(shadow = if (p.textShadow) Shadow(Color.Black, Offset(1f, 1f), 3f) else null)
+    }
     Column(
         Modifier.width(width.dp)
             .clip(RoundedCornerShape(7.dp))
@@ -270,7 +271,7 @@ fun HeimdallHud2(
 
         if (p.showGraph && state.history.size >= 2) HudHistory(state.history, p.opacity, state.intervalMs)
         state.alert?.let { alert ->
-            Text(alert.shortLabel, color = Ink.coral, fontSize = 10.sp,
+            Text(alert.shortLabel, color = Ink.coral, fontSize = (10f * fit.fontScale).sp, style = textStyle,
                 fontWeight = FontWeight.SemiBold, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
         }

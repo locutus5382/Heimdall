@@ -71,7 +71,7 @@ private fun policyHudReading(metric: HudMetric, sample: DeviceSample?): Pair<Str
  * Only accepted discharge current, explicit unplugged/discharging state and
  * plausible remaining charge are eligible. No rated-capacity assumptions. */
 fun estimatedBatteryMinutes(sample: DeviceSample?): Long? {
-    if (sample?.batteryPlugged != false || sample.batteryStatus != 3) return null
+    if (sample == null || sample.batteryPlugged != false || sample.batteryStatus != 3) return null
     val current = sample.batteryCurrentUa ?: return null
     val charge = sample.batteryChargeCounterUah ?: return null
     if (current !in -15_000_000L..-100_000L || charge !in 1L..30_000_000L) return null
@@ -90,8 +90,9 @@ enum class HudDensity(val title: String, val metrics: List<HudMetric>?) {
         return profile.copy(metrics = fields.toSet(), metricOrder = (fields + profile.metricOrder).distinct()).sanitized()
     }
     companion object {
-        fun of(profile: HudProfile): HudDensity = entries.firstOrNull {
-            it.metrics == profile.selectedMetrics()
-        } ?: CUSTOM
+        fun of(profile: HudProfile): HudDensity {
+            val selected = profile.selectedMetrics()
+            return entries.firstOrNull { it.metrics == selected } ?: CUSTOM
+        }
     }
 }

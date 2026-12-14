@@ -21,24 +21,31 @@ object HudPrecisionFit {
         val chrome = if (p.locked) 32 else 88
         val graph = if (p.showGraph) 30 else 0
         if (table && chrome + graph + count * 18 * font * system > availableHeight) table = false
-        val preferred = if (table) 240 else if (p.layout == HudLayout.PILL) 400 else 640
-        val width = (preferred * p.scale).roundToInt().coerceIn(1, availableWidth)
-        // Longer labels and units get space based on the selected metric kind.
+        // Stable width depends on selection and requested text size, not actual values.
         val longest = metrics.maxOfOrNull { budget(it) } ?: 8
         val stacked = (longest * 7.7f + 8f) * font * system
-        val inlineWidth = (longest * 7.7f + 34f) * font * system
+        val inlineWidth = (longest * 7.7f + 42f) * font * system
+        val preferred = when {
+            table -> 240
+            p.layout == HudLayout.PILL -> 400
+            compact -> (count * inlineWidth + 16).roundToInt().coerceIn(180, 640)
+            else -> 640
+        }
+        val width = (preferred * p.scale).roundToInt().coerceIn(1, availableWidth)
         val inner = (width - 16).coerceAtLeast(1)
-        val inline = compact && !table && p.layout == HudLayout.RIBBON && inner >= inlineWidth * 2
+        val inline = compact && !table && p.layout == HudLayout.RIBBON && inner >= inlineWidth * minOf(2, count)
         val cell = if (inline) inlineWidth else stacked
         val columns = if (table) 1 else {
-            val maxColumns = if (p.layout == HudLayout.PILL) 4 else 8
-            listOf(8, 4, 2, 1).first { it <= maxColumns && (it == 1 || inner >= cell * it) }
+            val maxColumns = minOf(count, if (p.layout == HudLayout.PILL) 4 else 8)
+            listOf(maxColumns, 4, 2, 1).distinct().first {
+                it <= maxColumns && (it == 1 || inner >= cell * it + 4 * (it - 1))
+            }
         }
         val rows = ceil(count.toDouble() / columns).toInt()
         val rowHeight = if (table || inline || !p.showLabels) 18 else 30
         val heightBudget = (availableHeight - chrome - graph).coerceAtLeast(1)
         font = minOf(font, heightBudget / (rows * rowHeight * system),
-            inner / (columns * cell / p.textScale)).coerceAtLeast(.5f)
+            inner / ((if (table) 2 else columns) * cell / p.textScale)).coerceAtLeast(.5f)
         return HudFitPlan(width, columns, table, inline, font, rows)
     }
 

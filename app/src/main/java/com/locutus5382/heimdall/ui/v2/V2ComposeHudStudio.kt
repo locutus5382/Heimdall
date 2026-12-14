@@ -130,7 +130,8 @@ internal fun V2ComposeHudStudio() {
     var slotRevision by remember { mutableStateOf(0) }
     var confirmSlot by remember { mutableStateOf<Int?>(null) }
     var lightBackdrop by rememberSaveable { mutableStateOf(false) }
-    var customOpen by rememberSaveable { mutableStateOf(true) }
+    var customOpen by rememberSaveable { mutableStateOf(false) }
+    var policiesOpen by rememberSaveable { mutableStateOf(false) }
     var previewLocked by rememberSaveable { mutableStateOf(false) }
     val appearance: @Composable () -> Unit = {
     V2Surface {
@@ -242,7 +243,7 @@ internal fun V2ComposeHudStudio() {
             valueRange = 0f.. .95f,
             modifier = Modifier.fillMaxWidth(),
         )
-        Text("Battery draw is battery discharge, not system/game power. " +
+        Text("Battery draw is battery discharge, not system/game power. Battery time is a charge/current estimate at the observed draw, not a forecast. " +
             "Unavailable readings remain —. Width is limited by the display.",
             color = V2Palette.subtle, fontSize = 10.sp)
     }
@@ -272,8 +273,10 @@ internal fun V2ComposeHudStudio() {
         }
         Text("INFORMATION DENSITY", color = V2Palette.cyan, fontSize = 11.sp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            val activeDensity = HudDensity.of(config)
             HudDensity.entries.forEach { density ->
-                FilterChip(selected = HudDensity.of(config) == density, onClick = {
+                FilterChip(selected = if (density == HudDensity.CUSTOM) customOpen || activeDensity == density
+                    else !customOpen && activeDensity == density, onClick = {
                     if (density == HudDensity.CUSTOM) customOpen = true
                     else { store.save(density.applyTo(config)); config = store.read(); customOpen = false }
                 }, label = { Text(density.title, fontSize = 11.sp) })
@@ -314,8 +317,12 @@ internal fun V2ComposeHudStudio() {
         } }
         listOf("CPU & GPU", "Thermals", "Memory & pressure", "Battery & electrical",
             "Individual CPU cores", "CPU policy clocks & ceilings", "Recording").forEach { group ->
-            Text(group, color = V2Palette.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+            if (group == "CPU policy clocks & ceilings") {
+                OutlinedButton(onClick = { policiesOpen = !policiesOpen }) {
+                    Text(if (policiesOpen) "Hide CPU policy metrics" else "Show CPU policy metrics", fontSize = 11.sp)
+                }
+            } else Text(group, color = V2Palette.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            if (group != "CPU policy clocks & ceilings" || policiesOpen) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 groups[group].orEmpty().forEach { metric ->
                     val selected = metric in selectedMetrics

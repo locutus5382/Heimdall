@@ -76,6 +76,7 @@ class V2HudStudioControlsAndroidTest {
             compose.onNodeWithText("DEMO").assertExists()
             compose.onNodeWithText("Dark scene").performScrollTo().performClick()
             compose.onNodeWithText("TEXT SIZE / 100%").performScrollTo().assertExists()
+            compose.onNodeWithText("CUSTOMIZE METRICS").performScrollTo().performClick()
             compose.onNodeWithText("METRIC ORDER / FIRST EIGHT SHOWN")
                 .performScrollTo().assertIsDisplayed()
             assertEquals(8, store.read().selectedMetrics().size)

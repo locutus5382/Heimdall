@@ -101,8 +101,9 @@ internal class ComposeHudOverlay(context: Context) :
             positionLocked.value = store.positionLocked()
             val wasMinimized = minimized.value
             minimized.value = store.minimized()
+            val previousAnchor = anchor
             anchor = store.anchor()
-            if (wasMinimized && !minimized.value && anchor == HudAnchor.FREE) {
+            if (!minimized.value && anchor == HudAnchor.FREE && (wasMinimized || previousAnchor != anchor)) {
                 params?.let { it.x = dp(store.x()); it.y = dp(store.y()) }
             }
             render(lastStatus, appForeground)

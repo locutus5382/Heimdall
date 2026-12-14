@@ -1,8 +1,11 @@
 package com.locutus5382.heimdall.ui.v2
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
@@ -111,6 +114,19 @@ class Hud2ReadyControlAndroidTest {
         compose.onNodeWithText("BAT DRAW").assertExists()
         // Twelve metrics are available, but this dense layout must show only eight.
         compose.onNodeWithText("HEADROOM").assertDoesNotExist()
+    }
+
+    @Test fun experimentalCanvasOnlyReplacesLockedReadouts() {
+        var locked by androidx.compose.runtime.mutableStateOf(true)
+        compose.setContent {
+            HeimdallHud2(state = Hud2Snapshot(1L, 3000L, 1L, null),
+                profile = HudProfile(locked = locked, canvasReadouts = true))
+        }
+        compose.onNodeWithTag("hud-precision-canvas").assertExists()
+        compose.onNodeWithContentDescription("Start recording").assertDoesNotExist()
+        compose.runOnIdle { locked = false }
+        compose.onNodeWithTag("hud-precision-canvas").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Start recording").assertExists()
     }
 
     @Test fun invalidPercentageReadingsAreUnknown() {
