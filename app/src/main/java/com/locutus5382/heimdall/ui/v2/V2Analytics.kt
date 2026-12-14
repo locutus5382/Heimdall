@@ -215,6 +215,7 @@ internal fun V2AnalyticsScreen(
                                 }
                             }
                         }
+                        V2RunStatisticsPanel(report)
                         V2ResultsEvidenceSummary(report)
                     }
                     V2AnalysisSection.EXPLORE -> {

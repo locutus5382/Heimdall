@@ -41,7 +41,8 @@ class HudModelsTest {
             val actual = HudProfile(opacity = requested).sanitized().opacity
             assertEquals(requested, actual, .001f)
         }
-        assertEquals(.18f, HudProfile(opacity = .15f).sanitized().opacity, .001f)
+        assertEquals(.15f, HudProfile(opacity = .15f).sanitized().opacity, .001f)
+        assertEquals(0f, HudProfile(opacity = -1f).sanitized().opacity, .001f)
         assertEquals(.95f, HudProfile(opacity = .99f).sanitized().opacity, .001f)
     }
 
@@ -100,6 +101,34 @@ class HudModelsTest {
                 assertEquals(HudMetric.BATTERY, subset.first())
                 HudMetric.defaultOrder
             })
+    }
+
+    @Test fun presetsPreservePresentationAndHaveEightDistinctSlots() {
+        val original = HudProfile(opacity = 0f, locked = true, showLabels = false)
+        for (preset in HudMetricPreset.entries) {
+            val changed = preset.applyTo(original)
+            assertEquals(8, changed.selectedMetrics().distinct().size)
+            assertEquals(0f, changed.opacity, .001f)
+            assertTrue(changed.locked)
+            assertFalse(changed.showLabels)
+        }
+        assertEquals((0..7).toList(), HudMetricPreset.CORES.applyTo(original)
+            .selectedMetrics().map { it.coreIndex })
+    }
+
+    @Test fun expandedReadoutsUseOnlyObservedValues() {
+        val s = sample(10).copy(cpuCoreLoadPercent = mapOf(0 to 74.0, 7 to Double.NaN),
+            psiCpuSomeAvg10 = 0.0, psiMemorySomeAvg10 = 1.25, batteryVoltageMv = 4000,
+            thermalStatus = 3)
+        assertEquals("74.0%", extendedHudReadout(HudMetric.CORE_0, s, null, null).value)
+        assertEquals("—", extendedHudReadout(HudMetric.CORE_1, s, null, null).value)
+        assertEquals("—", extendedHudReadout(HudMetric.CORE_7, s, null, null).value)
+        assertEquals("0.0%", extendedHudReadout(HudMetric.CPU_PSI, s, null, null).value)
+        assertEquals("4.00 V", extendedHudReadout(HudMetric.BATTERY_VOLTAGE, s, null, null).value)
+        assertEquals("SEVERE", extendedHudReadout(HudMetric.THERMAL_STATUS, s, null, null).value)
+        assertEquals("01:00:01", extendedHudReadout(HudMetric.ELAPSED, null, 3_601_000L, null).value)
+        assertEquals("0", extendedHudReadout(HudMetric.SAMPLE_COUNT, null, null, 0).value)
+        assertEquals("—", extendedHudReadout(HudMetric.SAMPLE_COUNT, null, null, null).value)
     }
 
     @Test fun ringIsBoundedAndDeduplicatesSameTimestamp() {

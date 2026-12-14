@@ -6,7 +6,7 @@ does **not** estimate FPS, modify device frequencies, require root or upload dat
 
 **Consolidated local QA branch:** [`qa/v097-mac-local`](https://github.com/locutus5382/Heimdall/tree/qa/v097-mac-local)  
 **Application ID:** `com.locutus5382.heimdall`  
-**Current source version:** `0.9.7-mac-local-qa` (versionCode 26)  
+**Current source version:** `0.9.8-horizon-qa` (versionCode 27)  
 **Status as of 14 December 2026:** Odin QA candidate, **not** a public release or an
 Odin 2 Portal hardware-verified release.
 
@@ -87,6 +87,23 @@ On wide displays the matrix is adjacent to a two-lane CPU/GPU load and temperatu
 causal winner inference. HUD defaults to Ribbon on new profiles, uses
 category colors or white values, and offers an optional bounded CPU graph
 (default off). Existing profile settings remain readable.
+
+## HUD profiles and expanded evidence
+
+The production HUD offers individual CPU cores 0–7, CPU and memory PSI
+(10-second averages), battery voltage, Android thermal status, recording time
+and saved-sample count in addition to the prior metrics. All use existing
+recorded samples; unsupported values stay unknown. Four predefined metric
+sets (Gaming, Thermal, Pressure, Eight cores) and three persistent appearance
+slots are available. Loading a profile preserves touch-lock and window
+coordinates. Metric labels and CPU history are optional; zero panel opacity
+is supported. Slots are local-only and do not alter recording settings.
+
+Single-run results include a source-qualified statistics panel with min,
+arithmetic mean, median, P95, max, extrema timestamps and coverage; expanded
+mode includes time-weighted mean, standard deviation and valid sample count.
+Imported Xendroid A/B interval shares now use paired cyan/violet bars and
+percentage-point deltas. Imported evidence remains separate from device runs.
 
 ## v0.9.7 local integration QA
 

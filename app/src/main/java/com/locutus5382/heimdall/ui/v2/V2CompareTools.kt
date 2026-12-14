@@ -151,7 +151,7 @@ internal fun V2CompareScreen(
                         "does not establish a performance winner or same workload.",
                         color = V2Palette.muted, fontSize = 11.sp)
                     Row(Modifier.fillMaxWidth()) {
-                        Text("METRIC", Modifier.weight(1.8f),
+                        Text("MEAN", Modifier.weight(1.8f),
                             color = V2Palette.subtle, fontSize = 10.sp)
                         Text("A", Modifier.weight(1f),
                             color = V2Palette.cyan, fontSize = 10.sp)
@@ -514,7 +514,11 @@ private fun V2MetricPairBars(metric: DukoMetricDifference) {
     val a = metric.aMean?.takeIf { it.isFinite() && it >= 0.0 }
     val b = metric.bMean?.takeIf { it.isFinite() && it >= 0.0 }
     if (metric.delta == null || a == null || b == null) return
-    val scale = if (metric.metric.unit.symbol == "%") maxOf(100.0, a, b) else maxOf(a, b)
+    val scale = when (metric.metric.unit.symbol) {
+        "%" -> maxOf(100.0, a, b)
+        "°C" -> maxOf(100.0, a, b)
+        else -> maxOf(a, b)
+    }
     if (scale <= 0.0) return
     Column(Modifier.fillMaxWidth().padding(bottom = 6.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)) {

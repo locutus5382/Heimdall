@@ -159,7 +159,7 @@ internal fun V2ComposeHudStudio() {
         (1..3).forEach { slot ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Profile $slot" + if (slot in occupied) " · saved" else " · empty",
+                Text("Profile $slot" + (if (slot in occupied) " · saved" else " · empty"),
                     Modifier.weight(1f), color = V2Palette.muted, fontSize = 11.sp)
                 OutlinedButton(enabled = slot in occupied, onClick = {
                     store.loadSlot(slot)?.let { store.save(it); config = store.read() }
@@ -183,6 +183,9 @@ internal fun V2ComposeHudStudio() {
                 }
             }
         }
+        Text("Choose up to eight readings. A missing sensor displays —. " +
+            "PSI is a 10-second average; no live game FPS is claimed.",
+            color = V2Palette.muted, fontSize = 10.sp)
         Text("CUSTOMIZE / METRICS", color = V2Palette.cyan,
             fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
         Text(config.selectedMetrics().size.toString() + " / " +
