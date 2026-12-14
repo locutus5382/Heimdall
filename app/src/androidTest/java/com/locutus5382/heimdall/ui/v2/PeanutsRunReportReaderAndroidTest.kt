@@ -21,6 +21,7 @@ class PeanutsRunReportReaderAndroidTest {
         listOf(sample.replace("\"report\":1", "\"report\":2"),
             sample.replace("58.4", "\"58.4\""), sample + "{}",
             sample.replace("[60,null,42]", "[" + List(121) { "60" }.joinToString(",") + "]"),
+            sample.dropLast(1) + ",\"nested\":" + "[".repeat(200) + "0" + "]".repeat(200) + "}",
             " ".repeat(65537)).forEach {
             try { parse(it); fail("accepted invalid report") } catch (_: IllegalArgumentException) {}
         }

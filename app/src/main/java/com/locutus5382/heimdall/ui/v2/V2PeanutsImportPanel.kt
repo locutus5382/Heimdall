@@ -48,7 +48,7 @@ private fun V2PeanutsImportPanel() {
     var a by remember { mutableStateOf<PeanutsImportedRun?>(null) }
     var b by remember { mutableStateOf<PeanutsImportedRun?>(null) }
     var x by remember { mutableStateOf<XendroidImportedRun?>(null) }
-    var target by remember { mutableStateOf("A") }
+    var target by rememberSaveable { mutableStateOf("A") }
     var busy by remember { mutableStateOf(false) }
     var issue by remember { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->

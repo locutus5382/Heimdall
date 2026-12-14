@@ -32,7 +32,9 @@ internal object PeanutsRunReportReader {
         val root = try {
             val decoder = Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
-            val tokener = JSONTokener(decoder.decode(ByteBuffer.wrap(out.toByteArray())).toString())
+            val text = decoder.decode(ByteBuffer.wrap(out.toByteArray())).toString()
+            checkDepth(text)
+            val tokener = JSONTokener(text)
             val obj = tokener.nextValue() as? JSONObject ?: error("Not an object")
             check(tokener.nextClean() == 0.toChar())
             obj
@@ -82,4 +84,27 @@ internal object PeanutsRunReportReader {
             measurement(root.opt("soc_peak"), "soc_peak", -30.0, 200.0),
             str("settings", 4096), history)
     }
+    /** Android's JSON parser is recursive. Bound nesting before passing any
+     * user-selected document to it, including ignored extension fields. */
+    private fun checkDepth(text: String) {
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (c in text) {
+            if (inString) {
+                if (escaped) escaped = false
+                else if (c == '\\') escaped = true
+                else if (c == '"') inString = false
+            } else when (c) {
+                '"' -> inString = true
+                '{', '[' -> { depth++; require(depth <= 12) }
+                '}', ']' -> { depth--; require(depth >= 0) }
+                // Android JSONTokener accepts single quotes and comments as
+                // extensions; refuse them so this guard matches string syntax.
+                '\'', '/', '#' -> throw IllegalArgumentException("Expected JSON.")
+            }
+        }
+        require(depth == 0 && !inString && !escaped)
+    }
+
 }
