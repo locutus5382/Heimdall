@@ -7,6 +7,8 @@ import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -17,6 +19,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Switch
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -114,11 +118,11 @@ internal fun V2ComposeHudStudio() {
 
     var slotRevision by remember { mutableStateOf(0) }
     var confirmSlot by remember { mutableStateOf<Int?>(null) }
+    val appearance: @Composable () -> Unit = {
     V2Surface {
-        Text("HUD STUDIO  /  REAL COMPOSE COMPONENTS",
+        Text("APPEARANCE / HUD STUDIO",
             color = V2Palette.cyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        Text("Eight measured slots, optional CPU history. Preview uses DEMO " +
-            "data; wide ribbons scroll only in this preview.",
+        Text("Live layout preview · DEMO readings. Changes apply to the real overlay.",
             color = V2Palette.muted, fontSize = 11.sp)
         FlowRow(Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -153,92 +157,6 @@ internal fun V2ComposeHudStudio() {
         }
         OutlinedButton(onClick = { store.save(config.copy(showLabels = !config.showLabels)); config = store.read() }) {
             Text(if (config.showLabels) "METRIC LABELS ON" else "METRIC LABELS OFF")
-        }
-        Text("SAVED HUD PROFILES", color = V2Palette.cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-        val occupied = remember(slotRevision) { (1..3).filter(store::hasSlot) }
-        (1..3).forEach { slot ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Profile $slot" + (if (slot in occupied) " · saved" else " · empty"),
-                    Modifier.weight(1f), color = V2Palette.muted, fontSize = 11.sp)
-                OutlinedButton(enabled = slot in occupied, onClick = {
-                    store.loadSlot(slot)?.let { store.save(it); config = store.read() }
-                    confirmSlot = null
-                }) { Text("LOAD") }
-                OutlinedButton(onClick = {
-                    if (slot in occupied && confirmSlot != slot) confirmSlot = slot
-                    else {
-                        store.saveSlot(slot, config)
-                        slotRevision++
-                        confirmSlot = null
-                    }
-                }) { Text(if (confirmSlot == slot) "REPLACE?" else "SAVE") }
-            }
-        }
-        Text("METRIC PRESETS", color = V2Palette.cyan, fontSize = 11.sp)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            HudMetricPreset.entries.forEach { preset ->
-                OutlinedButton(onClick = { store.save(preset.applyTo(config)); config = store.read() }) {
-                    Text(preset.title, fontSize = 10.sp)
-                }
-            }
-        }
-        Text("Choose up to eight readings. A missing sensor displays —. " +
-            "PSI is a 10-second average; no live game FPS is claimed.",
-            color = V2Palette.muted, fontSize = 10.sp)
-        Text("CUSTOMIZE / METRICS", color = V2Palette.cyan,
-            fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-        Text(config.selectedMetrics().size.toString() + " / " +
-            config.layout.metricLimit() + " visible slots · select or remove below",
-            color = V2Palette.muted, fontSize = 11.sp)
-        // Every metric remains reachable on portrait without a hidden
-        // horizontal swipe. The grid wraps naturally on the Odin in landscape.
-        FlowRow(Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            maxItemsInEachRow = 3) {
-            HudMetric.entries.forEach { metric ->
-                    val selected = metric in config.selectedMetrics()
-                    OutlinedButton(onClick = {
-                        val change = config.withMetricToggled(metric)
-                        if (change == null) {
-                            issue = if (selected) "Keep at least one HUD metric."
-                            else "This layout has " + config.layout.metricLimit() +
-                                " slots. Remove another metric first."
-                        } else {
-                            store.save(change)
-                            config = store.read()
-                            issue = null
-                        }
-                    }) {
-                        Text(metric.title,
-                            color = if (selected) V2Palette.cyan else V2Palette.muted,
-                            fontSize = 10.sp)
-                    }
-            }
-        }
-        OutlinedButton(onClick = {
-            store.save(config.copy(metrics = HudMetric.defaults))
-            config = store.read()
-            issue = null
-        }) { Text("RESTORE DEFAULT METRICS", fontSize = 10.sp) }
-        Text("METRIC ORDER / FIRST EIGHT SHOWN", color = V2Palette.cyan,
-            fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-        config.selectedMetrics().forEachIndexed { index, metric ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text((index + 1).toString() + ". " + metric.title,
-                    modifier = Modifier.weight(1f), color = V2Palette.muted, fontSize = 11.sp)
-                OutlinedButton(enabled = index > 0, onClick = {
-                    store.save(config.moveMetric(metric, -1))
-                    config = store.read()
-                }) { Text("↑") }
-                OutlinedButton(enabled = index < config.selectedMetrics().lastIndex,
-                    onClick = {
-                        store.save(config.moveMetric(metric, 1))
-                        config = store.read()
-                    }) { Text("↓") }
-            }
         }
         Text("TEXT SIZE / " + (config.textScale * 100).toInt() + "%",
             color = V2Palette.cyan, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
@@ -295,6 +213,99 @@ internal fun V2ComposeHudStudio() {
         Text("Battery draw is battery discharge, not system/game power. " +
             "Unavailable readings remain —. Width is limited by the display.",
             color = V2Palette.subtle, fontSize = 10.sp)
+    }
+    }
+    val metrics: @Composable () -> Unit = {
+        V2Surface {
+        Text("SAVED HUD PROFILES", color = V2Palette.cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+        val occupied = remember(slotRevision) { (1..3).filter(store::hasSlot) }
+        (1..3).forEach { slot ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Profile $slot" + (if (slot in occupied) " · saved" else " · empty"),
+                    Modifier.weight(1f), color = V2Palette.muted, fontSize = 11.sp)
+                OutlinedButton(enabled = slot in occupied, onClick = {
+                    store.loadSlot(slot)?.let { store.save(it); config = store.read() }
+                    confirmSlot = null
+                }) { Text("LOAD") }
+                OutlinedButton(onClick = {
+                    if (slot in occupied && confirmSlot != slot) confirmSlot = slot
+                    else {
+                        store.saveSlot(slot, config)
+                        slotRevision++
+                        confirmSlot = null
+                    }
+                }) { Text(if (confirmSlot == slot) "REPLACE?" else "SAVE") }
+            }
+        }
+        Text("METRIC PRESETS", color = V2Palette.cyan, fontSize = 11.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            HudMetricPreset.entries.forEach { preset ->
+                OutlinedButton(onClick = { store.save(preset.applyTo(config)); config = store.read() }) {
+                    Text(preset.title, fontSize = 10.sp)
+                }
+            }
+        }
+        Text("Choose up to eight readings. A missing sensor displays —. " +
+            "PSI is a 10-second average; no live game FPS is claimed.",
+            color = V2Palette.muted, fontSize = 10.sp)
+        Text("CUSTOMIZE / METRICS", color = V2Palette.cyan,
+            fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+        Text(config.selectedMetrics().size.toString() + " / " +
+            config.layout.metricLimit() + " visible slots · select or remove below",
+            color = V2Palette.muted, fontSize = 11.sp)
+        // Every metric remains reachable on portrait without a hidden
+        // horizontal swipe. The grid wraps naturally on the Odin in landscape.
+        FlowRow(Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            maxItemsInEachRow = 3) {
+            HudMetric.entries.forEach { metric ->
+                    val selected = metric in config.selectedMetrics()
+                    FilterChip(selected = selected, onClick = {
+                        val change = config.withMetricToggled(metric)
+                        if (change == null) {
+                            issue = if (selected) "Keep at least one HUD metric."
+                            else "This layout has " + config.layout.metricLimit() +
+                                " slots. Remove another metric first."
+                        } else {
+                            store.save(change)
+                            config = store.read()
+                            issue = null
+                        }
+                    }, label = {
+                        Text(metric.title, fontSize = 11.sp)
+                    })
+            }
+        }
+        OutlinedButton(onClick = {
+            store.save(config.copy(metrics = HudMetric.defaults))
+            config = store.read()
+            issue = null
+        }) { Text("RESTORE DEFAULT METRICS", fontSize = 10.sp) }
+        Text("METRIC ORDER / FIRST EIGHT SHOWN", color = V2Palette.cyan,
+            fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+        config.selectedMetrics().forEachIndexed { index, metric ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text((index + 1).toString() + ". " + metric.title,
+                    modifier = Modifier.weight(1f), color = V2Palette.muted, fontSize = 11.sp)
+                OutlinedButton(enabled = index > 0, onClick = {
+                    store.save(config.moveMetric(metric, -1))
+                    config = store.read()
+                }) { Text("↑") }
+                OutlinedButton(enabled = index < config.selectedMetrics().lastIndex,
+                    onClick = {
+                        store.save(config.moveMetric(metric, 1))
+                        config = store.read()
+                    }) { Text("↓") }
+            }
+        }
+        }
+    }
+    val controls: @Composable () -> Unit = {
+        V2Surface {
+            Text("OVERLAY ACCESS & CONTROLS", color = V2Palette.cyan, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
         // Critical HUD enable/disable and overlay-permission actions must
         // never disappear off-screen behind a horizontal-scroll gesture.
         FlowRow(Modifier.fillMaxWidth(),
@@ -350,5 +361,23 @@ internal fun V2ComposeHudStudio() {
             "TOUCH-THROUGH locks HUD touches with a separate 48dp unlock chip. " +
             "Quick Settings and notification remain independent controls.",
             color = V2Palette.subtle, fontSize = 10.sp)
+        }
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        V2PageTitle("BIFROST / OVERLAY", "HUD Studio", "Configure your in-game instrument panel")
+        controls()
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth >= 640.dp) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.weight(1f)) { appearance() }
+                    Box(Modifier.weight(1f)) { metrics() }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    appearance()
+                    metrics()
+                }
+            }
+        }
     }
 }

@@ -2,6 +2,14 @@ package com.locutus5382.heimdall.ui.v2
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,10 +65,10 @@ internal object V2Palette {
     val panel = Color(0xFF101E27)
     val raised = Color(0xFF19303A)
     val border = Color(0xFF314A57)
-    val divider = Color(0xFF243943)
+    val divider = Color(0xFF2A3F4A)
     val text = Color(0xFFF5F7FA)
     val muted = Color(0xFFA2ADBB)
-    val subtle = Color(0xFF788797)
+    val subtle = Color(0xFF9BAAB8)
     val cyan = Color(0xFF66D5ED)
     val amber = Color(0xFFF1B262)
     val violet = Color(0xFFBD9BFF)
@@ -86,21 +94,29 @@ internal fun BifrostV2Shell(
     BackHandler(enabled = destination != BifrostV2Destination.LIVE) {
         navigate(BifrostV2Destination.LIVE)
     }
+    val stateHolder = rememberSaveableStateHolder()
+    val page: @Composable () -> Unit = {
+        stateHolder.SaveableStateProvider(destination.name) {
+            content(destination, navigate)
+        }
+    }
     BoxWithConstraints(
         Modifier.fillMaxSize().background(V2Palette.background).safeDrawingPadding()
     ) {
         val landscape = maxWidth >= 720.dp || (maxWidth > maxHeight && maxWidth >= 560.dp)
+        val short = maxHeight < 420.dp
         if (landscape) {
             Row(Modifier.fillMaxSize()) {
                 Column(
-                    Modifier.width(94.dp).fillMaxHeight()
+                    Modifier.width(84.dp).fillMaxHeight()
                         .background(V2Palette.rail)
-                        .padding(horizontal = 9.dp, vertical = 13.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 6.dp, vertical = if (short) 6.dp else 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (short) 3.dp else 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
-                        Modifier.width(44.dp).height(44.dp)
+                        Modifier.width(if (short) 34.dp else 44.dp).height(if (short) 34.dp else 44.dp)
                             .background(V2Palette.surfaceGlow, RoundedCornerShape(14.dp))
                             .border(1.dp, V2Palette.border, RoundedCornerShape(14.dp)),
                         contentAlignment = Alignment.Center,
@@ -108,19 +124,19 @@ internal fun BifrostV2Shell(
                         Image(
                             painter = painterResource(R.drawable.ic_heimdall_brand),
                             contentDescription = null,
-                            modifier = Modifier.width(36.dp).height(36.dp),
+                            modifier = Modifier.width(if (short) 30.dp else 36.dp).height(if (short) 30.dp else 36.dp),
                         )
                     }
-                    Text("HEIMDALL", color = V2Palette.muted, fontSize = 9.sp,
+                    if (!short) Text("HEIMDALL", color = V2Palette.muted, fontSize = 9.sp,
                         letterSpacing = 0.8.sp,
-                        modifier = Modifier.padding(bottom = 18.dp))
+                        modifier = Modifier.padding(bottom = 7.dp))
                     BifrostV2Destination.entries.forEach { item ->
                         V2DestinationChip(item, selected = destination == item,
-                            compact = true, onClick = { navigate(item) })
+                            compact = true, short = short, onClick = { navigate(item) })
                     }
                 }
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    content(destination, navigate)
+                    page()
                 }
             }
         } else {
@@ -138,14 +154,14 @@ internal fun BifrostV2Shell(
                         fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
                     Text("  /  OBSERVE", color = V2Palette.muted, fontSize = 10.sp)
                 }
-                Box(Modifier.weight(1f)) { content(destination, navigate) }
+                Box(Modifier.weight(1f)) { page() }
                 Row(Modifier.fillMaxWidth().background(V2Palette.panel)
                     .padding(horizontal = 4.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     BifrostV2Destination.entries.forEach { item ->
                         Box(Modifier.weight(1f)) {
                             V2DestinationChip(item, selected = destination == item,
-                                compact = false, onClick = { navigate(item) })
+                                compact = false, short = false, onClick = { navigate(item) })
                         }
                     }
                 }
@@ -159,6 +175,7 @@ private fun V2DestinationChip(
     tab: BifrostV2Destination,
     selected: Boolean,
     compact: Boolean,
+    short: Boolean,
     onClick: () -> Unit,
 ) {
     Box(
@@ -172,13 +189,57 @@ private fun V2DestinationChip(
                 this.selected = selected
                 contentDescription = "Navigate to " + tab.label
             }
-            .padding(horizontal = if (compact) 7.dp else 3.dp, vertical = 12.dp),
+            .padding(horizontal = 3.dp, vertical = if (short) 3.dp else 6.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(if (compact) tab.label else tab.short,
-            color = if (selected) V2Palette.cyan else V2Palette.muted,
-            fontSize = if (compact) 13.sp else 10.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1)
+        val ink = if (selected) V2Palette.cyan else V2Palette.muted
+        Column(horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            V2NavGlyph(tab, ink, if (short) 16 else 20)
+            Text(tab.label, color = ink, fontSize = if (compact) 11.sp else 10.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1)
+        }
+    }
+}
+
+/** Original lightweight line glyphs; no icon font or third-party assets. */
+@Composable
+private fun V2NavGlyph(tab: BifrostV2Destination, ink: Color, dimension: Int) {
+    Canvas(Modifier.width(dimension.dp).height(dimension.dp)) {
+        fun p(x: Float, y: Float) = Offset(size.width * x, size.height * y)
+        fun line(x: Float, y: Float, a: Float, b: Float) =
+            drawLine(ink, p(x,y), p(a,b), strokeWidth = 1.65.dp.toPx(), cap = StrokeCap.Round)
+        when(tab) {
+            BifrostV2Destination.LIVE -> {
+                line(.05f,.52f,.25f,.52f); line(.25f,.52f,.38f,.18f)
+                line(.38f,.18f,.57f,.82f); line(.57f,.82f,.7f,.42f); line(.7f,.42f,.95f,.42f)
+            }
+            BifrostV2Destination.ANALYZE -> {
+                line(.12f,.1f,.12f,.88f); line(.12f,.88f,.94f,.88f)
+                line(.25f,.69f,.44f,.42f); line(.44f,.42f,.62f,.56f); line(.62f,.56f,.91f,.16f)
+            }
+            BifrostV2Destination.RUNS -> {
+                for (i in 0..2) {
+                    val y=.22f+i*.28f
+                    drawCircle(ink, radius=1.5.dp.toPx(), center=p(.12f,y))
+                    line(.3f,y,.9f,y)
+                }
+            }
+            BifrostV2Destination.COMPARE -> {
+                line(.12f,.87f,.88f,.87f)
+                for ((x,h) in listOf(.2f to .45f,.43f to .72f,.66f to .57f))
+                    drawRect(ink, topLeft=p(x,.87f-h), size=Size(size.width*.14f,size.height*h))
+            }
+            BifrostV2Destination.TOOLS -> {
+                for (i in 0..2) {
+                    val y=.18f+i*.32f
+                    line(.08f,y,.92f,y)
+                    drawCircle(V2Palette.rail, radius=3.dp.toPx(), center=p(if(i==1) .65f else .35f,y))
+                    drawCircle(ink, radius=3.dp.toPx(), center=p(if(i==1) .65f else .35f,y),
+                        style=Stroke(1.3.dp.toPx()))
+                }
+            }
+        }
     }
 }

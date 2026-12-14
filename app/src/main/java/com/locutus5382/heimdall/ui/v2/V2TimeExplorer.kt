@@ -3,6 +3,7 @@ package com.locutus5382.heimdall.ui.v2
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.OutlinedButton
@@ -84,10 +85,15 @@ internal fun V2TimeExplorerToolbar(
                 report.timelines[key]?.let { signal ->
                     val nearby = nearbyRecordedPoint(signal.trace, currentMs,
                         max(4_000L, window.durationMs / 150L + 2_000L))
-                    Text(key + "  " + (nearby?.let {
-                        formatV2Number(it.value) + signal.unit
-                    } ?: "—"), color = V2Palette.text,
-                        fontSize = 11.sp)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(key, color = V2Palette.muted, fontSize = 10.sp)
+                        Text(nearby?.let { formatV2Number(it.value) + signal.unit } ?: "—",
+                            color = when (key) {
+                                "CPU LOAD" -> V2Palette.cyan
+                                "GPU LOAD" -> V2Palette.violet
+                                else -> V2Palette.amber
+                            }, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }

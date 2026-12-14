@@ -3,6 +3,9 @@ package com.locutus5382.heimdall.ui.v2
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -92,9 +95,10 @@ internal fun V2AnalyticsScreen(
         }
         if (showExternalReport) V2XendroidImportPanel()
         if (state.history.isNotEmpty()) {
+            Text("RECORDING", color = V2Palette.muted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                state.history.take(12).forEach { run ->
+                (listOfNotNull(selected) + state.history).distinctBy { it.id }.take(12).forEach { run ->
                     V2AnalysisChip("RUN #" + run.id, run.id == selectedId) {
                         if (selectedId != run.id) model.focusSession(run.id)
                     }
@@ -311,7 +315,8 @@ private fun V2AnalysisChip(text: String, isSelected: Boolean, onClick: () -> Uni
     Box(Modifier.heightIn(min = 44.dp)
         .background(if (isSelected) V2Palette.raised else V2Palette.panel,
             RoundedCornerShape(9.dp))
-        .clickable(onClick = onClick)
+        .border(1.dp, if (isSelected) V2Palette.cyan else V2Palette.divider, RoundedCornerShape(9.dp))
+        .selectable(selected = isSelected, role = Role.Tab, onClick = onClick)
         .padding(horizontal = 13.dp, vertical = 11.dp),
         contentAlignment = Alignment.Center) {
         Text(text, color = if (isSelected) V2Palette.cyan else V2Palette.muted,
@@ -326,7 +331,7 @@ private fun V2Overview(report: DukoFoundationReport) {
         title = "CPU / GPU LOAD   •   RECORDED TIMELINE",
         traces = listOfNotNull(
             report.timelines["CPU LOAD"]?.let { V2Trace(it, V2Palette.cyan) },
-            report.timelines["GPU LOAD"]?.let { V2Trace(it, V2Palette.amber) },
+            report.timelines["GPU LOAD"]?.let { V2Trace(it, V2Palette.violet) },
         ),
         fixedRange = 0.0..100.0,
     )
@@ -435,7 +440,7 @@ private fun V2MinuteTrend(cpu: List<Double?>, gpu: List<Double?>) {
             }
         }
         drawSeries(cpu, V2Palette.cyan)
-        drawSeries(gpu, V2Palette.amber)
+        drawSeries(gpu, V2Palette.violet)
     }
 }
 

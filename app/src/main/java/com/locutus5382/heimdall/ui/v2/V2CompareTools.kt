@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,15 +75,15 @@ internal fun V2CompareScreen(
         V2PageTitle("DUKO / MULTI-SESSION EVIDENCE", "Compare",
             "Descriptive analysis. Different workloads cannot produce a winner.")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = { multiMode = false }) {
-                Text("A/B", color = if (!multiMode) V2Palette.cyan else V2Palette.muted)
-            }
-            OutlinedButton(onClick = { multiMode = true }) {
-                Text("MULTI RUN", color = if (multiMode) V2Palette.cyan else V2Palette.muted)
-            }
+            FilterChip(selected = !multiMode, onClick = { multiMode = false }, label = { Text("A/B") })
+            FilterChip(selected = multiMode, onClick = { multiMode = true }, label = { Text("MULTI RUN") })
         }
         if (!multiMode) {
-            V2Surface {
+            var editRuns by rememberSaveable { mutableStateOf(false) }
+            if (state.report != null) OutlinedButton(onClick = { editRuns = !editRuns }) {
+                Text(if (editRuns) "HIDE RUN SELECTION" else "CHANGE RUNS / WINDOWS")
+            }
+            if (state.report == null || editRuns) V2Surface {
                 Text("BASELINE A", color = V2Palette.cyan, fontWeight = FontWeight.Bold)
                 V2RunChoiceGroup(abIds, state.a, abVisible, model::selectA)
                 Text("CANDIDATE B", color = V2Palette.violet, fontWeight = FontWeight.Bold)
@@ -109,7 +110,7 @@ internal fun V2CompareScreen(
                         Text("B: " + state.presetB.name, color = V2Palette.muted)
                     }
                 }
-                Button(onClick = model::compare, enabled = state.canCompare) {
+                Button(onClick = { editRuns = false; model.compare() }, enabled = state.canCompare, modifier = Modifier.fillMaxWidth()) {
                     Text(if (state.busy) "ANALYZING…" else "COMPARE SELECTED RUNS")
                 }
                 state.issue?.let { Text(it, color = V2Palette.coral) }
@@ -211,7 +212,7 @@ internal fun V2CompareScreen(
                     }
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    if (maxWidth >= 680.dp) {
+                    if (maxWidth >= 580.dp) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Box(Modifier.weight(1.13f)) { matrixPanel() }
                             Box(Modifier.weight(1f)) { timelinePanel() }

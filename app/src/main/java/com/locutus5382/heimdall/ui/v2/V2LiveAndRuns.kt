@@ -3,6 +3,9 @@ package com.locutus5382.heimdall.ui.v2
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -67,7 +70,7 @@ internal fun V2PageTitle(kicker: String, heading: String, detail: String) {
         Text(kicker, color = V2Palette.cyan, fontWeight = FontWeight.SemiBold,
             letterSpacing = 1.35.sp, fontSize = 10.sp)
         Text(heading, color = V2Palette.text, fontWeight = FontWeight.SemiBold,
-            fontSize = 25.sp)
+            fontSize = 24.sp, lineHeight = 29.sp)
         Text(detail, color = V2Palette.muted, fontSize = 11.sp)
     }
 }
@@ -76,10 +79,10 @@ internal fun V2PageTitle(kicker: String, heading: String, detail: String) {
 internal fun V2Surface(content: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxWidth()
-            .background(V2Palette.quietGlow, RoundedCornerShape(16.dp))
-            .border(1.dp, V2Palette.divider, RoundedCornerShape(16.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+            .background(V2Palette.panel, RoundedCornerShape(12.dp))
+            .border(1.dp, V2Palette.divider, RoundedCornerShape(12.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) { content() }
 }
 
@@ -100,8 +103,8 @@ internal fun V2Value(
             Text(label.uppercase(), color = V2Palette.muted,
                 fontSize = 10.sp, maxLines = 1)
         }
-        Text(reading, color = V2Palette.text, fontSize = 23.sp,
-            fontWeight = FontWeight.SemiBold, maxLines = 1,
+        Text(reading, color = V2Palette.text, fontSize = 21.sp, fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Medium, maxLines = 1,
             overflow = TextOverflow.Ellipsis)
         if (caption.isNotEmpty()) Text(caption, color = V2Palette.subtle,
             fontSize = 10.sp, maxLines = 1)
@@ -137,31 +140,31 @@ internal fun V2LiveScreen(
     val recording = state.status as? RecorderStatus.Recording
     val latest = recording?.last
     BoxWithConstraints(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        val wide = maxWidth >= 690.dp
+        val wide = maxWidth >= 570.dp
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 15.dp),
             verticalArrangement = Arrangement.spacedBy(15.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    V2PageTitle("HEIMDALL  /  LOCAL OBSERVATORY", "Overview",
-                        "Live device measurements · no FPS capture or root")
+                    V2PageTitle("BIFROST / LIVE", "Live observatory",
+                        "Device telemetry and recording controls")
                 }
                 Box(Modifier.background(V2Palette.panel, RoundedCornerShape(25.dp))
                     .border(1.dp, V2Palette.border, RoundedCornerShape(25.dp))
                     .padding(horizontal = 11.dp, vertical = 7.dp)) {
-                    Text("●  LOCAL", color = V2Palette.teal, fontSize = 10.sp,
+                    Text("●  LOCAL", color = V2Palette.cyan, fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold)
                 }
             }
             if (wide) {
                 Row(Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Column(Modifier.width(315.dp),
+                    Column(Modifier.weight(.88f),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         V2RecorderCard(state, recording, onStart, onStop)
                         V2LiveHudEntry { hudSettingsOpen = true }
                         V2TestContextCard(state, onAnalyze, onRuns, onTools)
                     }
-                    Column(Modifier.weight(1f),
+                    Column(Modifier.weight(1.12f),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         V2LiveMetrics(latest)
                         V2LoadSignals(latest)
@@ -195,8 +198,9 @@ private fun V2RecorderCard(
             RecorderStatus.Idle -> "READY"
         }
         val accent = when (state.status) {
-            is RecorderStatus.Recording, is RecorderStatus.NeedsAttention -> V2Palette.coral
-            else -> V2Palette.teal
+            is RecorderStatus.Recording -> V2Palette.cyan
+            is RecorderStatus.NeedsAttention -> V2Palette.amber
+            else -> V2Palette.muted
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(7.dp).height(7.dp)
@@ -265,14 +269,23 @@ private fun V2SamplingMode(state: DashboardUiState) {
             (state.status is RecorderStatus.NeedsAttention && state.status.sessionId == null))
     Text("NEXT RECORDING · SAMPLING", color = V2Palette.muted, fontSize = 10.sp,
         fontWeight = FontWeight.Bold)
-    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         listOf(1_000L to "Precision · 1s", 3_000L to "Balanced · 3s",
             5_000L to "Lightweight · 5s").forEach { (ms, label) ->
-            OutlinedButton(onClick = { store.setIntervalMs(ms); interval = ms },
-                enabled = canChange, modifier = Modifier.weight(1f)) {
-                Text(label, fontSize = 11.sp, color = if (interval == ms)
-                    V2Palette.cyan else V2Palette.muted,
-                    fontWeight = if (interval == ms) FontWeight.Bold else FontWeight.Normal)
+            val selected = (state.status as? RecorderStatus.Recording)?.intervalMs
+                ?.let { it == ms } ?: (interval == ms)
+            Column(Modifier.weight(1f).heightIn(min = 60.dp)
+                .background(if (selected) V2Palette.raised else V2Palette.background, RoundedCornerShape(8.dp))
+                .border(1.dp, if (selected) V2Palette.cyan else V2Palette.divider, RoundedCornerShape(8.dp))
+                .selectable(selected = selected, enabled = canChange, role = Role.RadioButton,
+                    onClick = { store.setIntervalMs(ms); interval = ms })
+                .padding(horizontal = 4.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center) {
+                Text((ms / 1000).toString() + "s", color = if (selected) V2Palette.cyan else V2Palette.text,
+                    fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(label, color = V2Palette.muted, fontSize = 9.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
     }
@@ -317,6 +330,8 @@ private fun V2TestContextCard(
 @Composable
 private fun V2LiveMetrics(sample: DeviceSample?) {
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Text("CURRENT DEVICE READINGS", color = V2Palette.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        if (sample == null) Text("Start a recording to populate measurements.", color = V2Palette.muted, fontSize = 12.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Box(Modifier.weight(1f)) {
                 V2Value("CPU LOAD", sample?.cpuLoadPercent?.let {
@@ -326,12 +341,12 @@ private fun V2LiveMetrics(sample: DeviceSample?) {
             Box(Modifier.weight(1f)) {
                 V2Value("GPU LOAD", sample?.gpuLoadPercent?.let {
                     formatV2Number(it, 0) + "%"
-                } ?: "—", accent = V2Palette.amber)
+                } ?: "—", accent = V2Palette.violet)
             }
             Box(Modifier.weight(1f)) {
                 V2Value("BATTERY", sample?.batteryLevelPercent?.let {
                     it.toString() + "%"
-                } ?: "—", accent = V2Palette.teal)
+                } ?: "—", accent = V2Palette.text)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -351,6 +366,11 @@ private fun V2LiveMetrics(sample: DeviceSample?) {
                 } ?: "—", accent = V2Palette.teal)
             }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Box(Modifier.weight(1f)) { V2Value("CPU TEMP", sample?.cpuTemperatureC?.let { formatV2Number(it) + "°C" } ?: "—", accent = V2Palette.amber) }
+            Box(Modifier.weight(1f)) { V2Value("GPU TEMP", sample?.gpuTemperatureC?.let { formatV2Number(it) + "°C" } ?: "—", accent = V2Palette.amber) }
+            Box(Modifier.weight(1f)) { V2Value("FREE RAM", sample?.availableMemoryMiB?.let { formatV2Number(it / 1024.0) + " GiB" } ?: "—", accent = V2Palette.violet) }
+        }
     }
 }
 
@@ -361,7 +381,7 @@ private fun V2LoadSignals(sample: DeviceSample?) {
             color = V2Palette.muted, fontWeight = FontWeight.SemiBold,
             fontSize = 10.sp, letterSpacing = 0.6.sp)
         V2LoadBar("CPU LOAD", sample?.cpuLoadPercent, V2Palette.cyan)
-        V2LoadBar("GPU LOAD", sample?.gpuLoadPercent, V2Palette.amber)
+        V2LoadBar("GPU LOAD", sample?.gpuLoadPercent, V2Palette.violet)
         Text("Current measured sample, not a gameplay benchmark. " +
             "See DUKO for history, coverage and percentiles.",
             color = V2Palette.subtle, fontSize = 10.sp)
@@ -424,14 +444,15 @@ internal fun V2RunsScreen(
 private fun V2RunRow(s: SavedSession, onSelect: () -> Unit) {
     Row(Modifier.fillMaxWidth()
         .background(V2Palette.panel, RoundedCornerShape(11.dp))
+        .border(1.dp, V2Palette.divider, RoundedCornerShape(11.dp))
         .clickable(onClick = onSelect).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(15.dp)) {
         Text("#" + s.id, color = V2Palette.amber, fontWeight = FontWeight.Bold,
             fontSize = 16.sp)
         Column(Modifier.weight(1f)) {
-            Text(s.samples.toString() + " samples  •  " +
-                formatV2Time(s.endedAtMs - s.startedAtMs),
+            Text(formatV2Time(s.endedAtMs - s.startedAtMs) + " · " + s.samples + " samples" +
+                (s.sampleIntervalMs?.let { " · " + formatV2Number(it / 1000.0, 0) + "s cadence" } ?: ""),
                 color = V2Palette.text, fontSize = 13.sp)
             Text(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
                 .format(Date(s.startedAtMs)) +

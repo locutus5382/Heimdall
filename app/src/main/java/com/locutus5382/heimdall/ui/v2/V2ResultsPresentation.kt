@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.locutus5382.heimdall.engine.duko.DukoMetric
@@ -51,7 +52,7 @@ private fun ResultFactCard(fact: ResultFact) {
         verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(fact.title, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
             color = V2Palette.muted, maxLines = 1)
-        Text(fact.value, fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
+        Text(fact.value, fontSize = 20.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace,
             color = fact.color, maxLines = 1)
         Text(fact.detail, fontSize = 10.sp, color = V2Palette.subtle, maxLines = 1)
     }
@@ -196,8 +197,8 @@ internal fun V2RunStatisticsPanel(report: DukoFoundationReport) {
                         "MEDIAN" to value(data?.median), "P95" to value(data?.p95),
                         "MAX" to value(data?.maximum)).forEach { (label, reading) ->
                         Column {
-                            Text(label, color = V2Palette.muted, fontSize = 9.sp)
-                            Text(reading, color = V2Palette.text, fontSize = 12.sp)
+                            Text(label, color = V2Palette.muted, fontSize = 10.sp)
+                            Text(reading, color = V2Palette.text, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
                         }
                     }
                 }
