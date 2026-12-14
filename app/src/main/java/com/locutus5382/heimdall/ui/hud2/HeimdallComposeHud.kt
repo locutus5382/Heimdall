@@ -392,14 +392,14 @@ private fun Action(
         modifier
             .heightIn(min = 36.dp)
             .clip(shape)
-            .background(color.copy(alpha = .12f))
-            .border(1.dp, color.copy(alpha = .34f), shape)
+            .background(if (label == "STOP" || label == "START") color else Ink.inner.copy(alpha = .92f))
+            .border(1.dp, if (label == "STOP" || label == "START") color else Ink.line, shape)
             .clickable(onClick = callback)
             .semantics { contentDescription = meaning },
         contentAlignment = Alignment.Center,
     ) {
         if (touchLockIcon) TouchLockIcon(color)
-        else Text(label, fontSize = 9.sp, color = color,
+        else Text(label, fontSize = 10.sp, color = if (label == "STOP" || label == "START") Ink.inner else Ink.white,
             fontWeight = FontWeight.Bold, maxLines = 1,
             overflow = TextOverflow.Ellipsis)
     }

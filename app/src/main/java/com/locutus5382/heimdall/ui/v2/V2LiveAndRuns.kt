@@ -110,7 +110,7 @@ internal fun V2Value(
             Text(label.uppercase(), color = V2Palette.muted,
                 fontSize = 10.sp, maxLines = 1)
         }
-        Text(reading, color = V2Palette.text, fontSize = 19.sp,
+        Text(reading, color = accent, fontSize = 19.sp,
             fontWeight = FontWeight.Medium, maxLines = 1,
             overflow = TextOverflow.Ellipsis)
         if (caption.isNotEmpty()) Text(caption, color = V2Palette.subtle,
@@ -148,7 +148,6 @@ internal fun V2LiveScreen(
     val recording = state.status as? RecorderStatus.Recording
     val latest = recording?.last
     BoxWithConstraints(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        val wide = maxWidth >= 570.dp
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

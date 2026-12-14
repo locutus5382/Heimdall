@@ -225,7 +225,7 @@ internal fun V2ComposeHudStudio() {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             maxItemsInEachRow = 3) {
-            listOf(.55f, .76f, .90f).forEach { opacity ->
+            listOf(.55f, .85f, .95f).forEach { opacity ->
                 OutlinedButton(onClick = {
                     store.save(config.copy(opacity = opacity))
                     config = store.read()

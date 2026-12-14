@@ -22,10 +22,13 @@ class DukoEnergyAccumulator(
     private var conflictingBatteryStatus = 0
     private var finished = false
 
-    fun accept(point: DukoBatteryPoint) {
+    fun accept(point: DukoBatteryPoint) { acceptAndReadWatts(point) }
+
+    /** Returns the same qualified observation consumed by energy statistics. */
+    fun acceptAndReadWatts(point: DukoBatteryPoint): Double? {
         check(!finished) { "ENERGY_ACCUMULATOR_FINISHED" }
         if (point.elapsedMs < window.startMs ||
-            point.elapsedMs > window.endMs) return
+            point.elapsedMs > window.endMs) return null
 
         val charging = point.currentMicroAmps != null &&
             point.currentMicroAmps >= 0L
@@ -67,6 +70,7 @@ class DukoEnergyAccumulator(
             origin = if (point.origin == MeasurementOrigin.ANDROID_API)
                 MeasurementOrigin.DERIVED else MeasurementOrigin.UNKNOWN
         ))
+        return watts
     }
 
     fun finish(): DukoEnergyReport {

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -134,6 +133,9 @@ internal fun V2CompareScreen(
                 state.issue?.let { Text(it, color = V2Palette.coral) }
             }
             state.report?.let { result ->
+                var selectedTraceName by rememberSaveable(result.sessionA, result.sessionB, state.selectedWindows?.first?.startMs, state.selectedWindows?.second?.startMs) { mutableStateOf<String?>(null) }
+                val selectedTrace = V2AbTraceMetric.entries.firstOrNull { it.name == selectedTraceName }
+                LaunchedEffect(result.sessionA, result.sessionB, state.selectedWindows) { model.loadTraces() }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.weight(1f)) { V2CompareRunCard("RUN A", state.sessions.firstOrNull { it.id == result.sessionA }, V2Palette.cyan) }
                     Box(Modifier.weight(1f)) { V2CompareRunCard("RUN B", state.sessions.firstOrNull { it.id == result.sessionB }, V2Palette.violet) }
@@ -141,7 +143,7 @@ internal fun V2CompareScreen(
                 var cautionsOpen by rememberSaveable(result.sessionA, result.sessionB) { mutableStateOf(false) }
                 V2Surface {
                     androidx.compose.material3.TextButton(onClick = { cautionsOpen = !cautionsOpen }) {
-                        Text("△ " + result.quality + " · " + result.contextWarnings.size + " context warnings " + if (cautionsOpen) "▴" else "▾", color = V2Palette.yellow)
+                        Text("△ " + result.quality + " · " + result.contextWarnings.size + " context warnings " + (if (cautionsOpen) "▴" else "▾"), color = V2Palette.yellow)
                     }
                     if (cautionsOpen) {
                     Text("A #" + result.sessionA + "  →  B #" + result.sessionB +
@@ -172,8 +174,7 @@ internal fun V2CompareScreen(
                     Text("SIDE-BY-SIDE MEASURED DIFFERENCES",
                         color = V2Palette.cyan, fontWeight = FontWeight.Bold,
                         fontSize = 12.sp)
-                    Text("A = baseline, B = candidate. A numerical delta " +
-                        "does not establish a performance winner or same workload.",
+                    Text("Tap a metric to inspect its chart. Deltas describe device evidence, not a winner.",
                         color = V2Palette.muted, fontSize = 11.sp)
                     Row(Modifier.fillMaxWidth()) {
                         Text("TIME MEAN", Modifier.weight(1.8f),
@@ -186,12 +187,18 @@ internal fun V2CompareScreen(
                             color = V2Palette.subtle, fontSize = 10.sp)
                     }
                     result.metrics.values.forEach { item ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                        val traceMetric = V2AbTraceMetric.from(item.metric)
+                        val selected = traceMetric != null && selectedTrace == traceMetric
+                        Row(Modifier.fillMaxWidth()
+                            .background(if (selected) V2Palette.selection else Color.Transparent, RoundedCornerShape(6.dp))
+                            .selectable(selected = selected, enabled = traceMetric != null, role = Role.Tab,
+                                onClick = { selectedTraceName = traceMetric?.name })
+                            .padding(horizontal = 4.dp, vertical = 5.dp)) {
                             Column(Modifier.weight(1.8f)) {
                                 Text(item.metric.name.replace('_', ' '),
-                                    color = V2Palette.text, fontSize = 11.sp,
+                                    color = if (selected) V2Palette.orange else V2Palette.text, fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold)
-                                Text(item.quality.toString(),
+                                Text(item.quality.toString() + if (selected) " · CHART" else "",
                                     color = V2Palette.subtle, fontSize = 9.sp)
                             }
                             Text(item.aMean?.let { formatV2Number(it) + item.metric.unit.symbol } ?: "—",
@@ -229,7 +236,7 @@ internal fun V2CompareScreen(
                     }
                     state.tracesIssue?.let { Text(it, color = V2Palette.amber, fontSize = 11.sp) }
                 }
-                state.traceOverlays?.let { V2AbRunOverlay(it) }
+                state.traceOverlays?.let { V2AbRunOverlay(it, selectedTrace) { metric -> selectedTraceName = metric?.name } }
                     }
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth()) {

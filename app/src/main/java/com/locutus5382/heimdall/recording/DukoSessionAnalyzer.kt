@@ -190,6 +190,11 @@ internal class DukoSessionAnalyzer(
                 "BATTERY TEMP" to "°C",
                 "CPU TEMP" to "°C",
                 "GPU TEMP" to "°C",
+                "BATTERY LEVEL" to "%",
+                "AVAILABLE RAM" to "MiB",
+                "BATTERY CURRENT" to "mA",
+                "BATTERY VOLTAGE" to "mV",
+                "BATTERY DISCHARGE POWER" to "W",
                 "CPU PSI SOME AVG10" to "%",
                 "MEMORY PSI SOME AVG10" to "%",
                 "MEMORY PSI FULL AVG10" to "%",
@@ -341,7 +346,12 @@ internal class DukoSessionAnalyzer(
                             else -> DukoBatteryStatus.UNKNOWN
                         }
                     )
-                    batteryEnergy.accept(batteryPoint)
+                    val watts = batteryEnergy.acceptAndReadWatts(batteryPoint)
+                    timelines["BATTERY DISCHARGE POWER"]?.accept(t, watts)
+                    timelines["BATTERY LEVEL"]?.accept(t, signal(6)?.takeIf(DukoMetric.BATTERY_LEVEL::accepts))
+                    timelines["AVAILABLE RAM"]?.accept(t, signal(11)?.takeIf(DukoMetric.AVAILABLE_RAM::accepts))
+                    timelines["BATTERY CURRENT"]?.accept(t, signal(9)?.div(1000.0)?.takeIf(DukoMetric.BATTERY_CURRENT::accepts))
+                    timelines["BATTERY VOLTAGE"]?.accept(t, signal(10)?.takeIf(DukoMetric.BATTERY_VOLTAGE::accepts))
                     minuteAnalysis.acceptBattery(batteryPoint)
                     for (i in selectedMetrics.indices) {
                         val metric = selectedMetrics[i]

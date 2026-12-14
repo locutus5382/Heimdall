@@ -38,9 +38,9 @@ class V2ResultsPresentationAndroidTest {
         }
         compose.onNodeWithText("RUN RESULTS").assertExists()
         compose.onNodeWithText("CPU MEDIAN").assertExists()
-        compose.onNodeWithText("CPU P95").assertExists()
+        compose.onNodeWithText("CPU PEAK").assertExists()
         compose.onNodeWithText("GPU MEDIAN").assertExists()
-        compose.onNodeWithText("GPU P95").assertExists()
+        compose.onNodeWithText("MEAN BAT DRAW").assertExists()
         compose.onNodeWithText("FULL RUN").assertExists()
         compose.onNodeWithText("No FPS", substring = true).assertExists()
     }

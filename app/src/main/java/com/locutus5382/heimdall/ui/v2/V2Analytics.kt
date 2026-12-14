@@ -82,16 +82,12 @@ internal fun V2AnalyticsScreen(
                 V2PageTitle("DUKO / RECORDED EVIDENCE", "Analysis",
                     "Results first · inspect time, compare measured runs")
             }
-            if (selectedId != null) OutlinedButton(
-                onClick = { onCompare(selectedId) }
-            ) { Text("COMPARE RUNS", color = V2Palette.cyan) }
-        }
-        Row(Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End) {
-            V2AnalysisChip(
-                "EXTERNAL REPORT",
-                showExternalReport
-            ) { showExternalReport = !showExternalReport }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                V2AnalysisChip("External", showExternalReport) { showExternalReport = !showExternalReport }
+                if (selectedId != null && !showExternalReport) OutlinedButton(onClick = { onCompare(selectedId) }) {
+                    Text("COMPARE", color = V2Palette.orange)
+                }
+            }
         }
         if (report != null && !showExternalReport) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -106,7 +102,9 @@ internal fun V2AnalyticsScreen(
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (showExternalReport) V2ExternalReportPanel()
+        if (showExternalReport) {
+            V2ExternalReportPanel()
+        } else {
         if (state.history.isNotEmpty()) {
             Text("RECORDING", color = V2Palette.muted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -126,10 +124,8 @@ internal fun V2AnalyticsScreen(
         state.notice?.let { Text(it, color = V2Palette.coral) }
 
         if (report != null && selectedId != null) {
-            // Primary results summary stays visible regardless of current
-            // detail tab. It uses DUKO statistics for the actual active window.
-            if (section == V2AnalysisSection.RESULTS.name) V2ResultsHero(report, selected,
-                fullRun = state.analysisWindow == null)
+            // Results summary describes the actual selected analysis window.
+
             var showRange by rememberSaveable(selectedId) {
                 mutableStateOf(false)
             }
@@ -173,6 +169,7 @@ internal fun V2AnalyticsScreen(
                 when (V2AnalysisSection.entries.firstOrNull { it.name == section }
                     ?: V2AnalysisSection.RESULTS) {
                     V2AnalysisSection.RESULTS -> {
+                        V2ResultsHero(report, selected, fullRun = state.analysisWindow == null)
                         V2TimeExplorerToolbar(report, timeFraction) {
                             timeFraction = it
                         }
@@ -271,6 +268,7 @@ internal fun V2AnalyticsScreen(
                         }
                     }
                     V2AnalysisSection.HARDWARE -> {
+                        V2TimeExplorerToolbar(report, timeFraction) { timeFraction = it }
                         V2CpuBottleneckInspector(report)
                         V2CoreDashboard(report)
                         V2ClocksDashboard(report)
@@ -314,6 +312,7 @@ internal fun V2AnalyticsScreen(
         } else if (!state.reading && selected != null) {
             V2Surface { Text("No qualified monotonic DUKO analysis for this run.",
                 color = V2Palette.muted) }
+        }
         }
         }
     }

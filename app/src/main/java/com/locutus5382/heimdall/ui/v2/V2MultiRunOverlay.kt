@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.locutus5382.heimdall.engine.duko.DukoWindow
+import com.locutus5382.heimdall.engine.duko.DukoMetric
 import com.locutus5382.heimdall.engine.duko.TimelinePoint
 import kotlin.math.max
 
@@ -44,7 +45,34 @@ internal data class V2RunTracePreview(
     val gpuLoad: List<TimelinePoint>,
     val cpuTemp: List<TimelinePoint> = emptyList(),
     val gpuTemp: List<TimelinePoint> = emptyList(),
+    val extra: Map<V2AbTraceMetric, List<TimelinePoint>> = emptyMap(),
 )
+
+internal enum class V2AbTraceMetric(val metric: DukoMetric, val signalKey: String) {
+    CPU_LOAD(DukoMetric.CPU_LOAD, "CPU LOAD"),
+    GPU_LOAD(DukoMetric.GPU_LOAD, "GPU LOAD"),
+    CPU_CLOCK(DukoMetric.CPU_CLOCK, "CPU CLOCK"),
+    GPU_CLOCK(DukoMetric.GPU_CLOCK, "GPU CLOCK"),
+    CPU_TEMP(DukoMetric.CPU_TEMPERATURE, "CPU TEMP"),
+    GPU_TEMP(DukoMetric.GPU_TEMPERATURE, "GPU TEMP"),
+    BATTERY_TEMP(DukoMetric.BATTERY_TEMPERATURE, "BATTERY TEMP"),
+    BATTERY_LEVEL(DukoMetric.BATTERY_LEVEL, "BATTERY LEVEL"),
+    RAM(DukoMetric.AVAILABLE_RAM, "AVAILABLE RAM"),
+    CURRENT(DukoMetric.BATTERY_CURRENT, "BATTERY CURRENT"),
+    VOLTAGE(DukoMetric.BATTERY_VOLTAGE, "BATTERY VOLTAGE"),
+    POWER(DukoMetric.BATTERY_DISCHARGE_POWER, "BATTERY DISCHARGE POWER");
+
+    fun points(run: V2RunTracePreview): List<TimelinePoint> = when (this) {
+        CPU_LOAD -> run.cpuLoad
+        GPU_LOAD -> run.gpuLoad
+        CPU_TEMP -> run.cpuTemp
+        GPU_TEMP -> run.gpuTemp
+        else -> run.extra[this].orEmpty()
+    }
+    companion object {
+        fun from(metric: DukoMetric) = entries.firstOrNull { it.metric == metric }
+    }
+}
 
 /** Compare at elapsed time from each selected window's beginning, not raw
  * absolute monotonic time (different runs do not share the same origin).
@@ -189,7 +217,9 @@ internal fun V2MultiRunOverlay(
 /** A/B dashboard: a single elapsed-time cursor controls both independently
  * scaled sensor lanes. No shared absolute clock or frame alignment assumed. */
 @Composable
-internal fun V2AbRunOverlay(runs: List<V2RunTracePreview>) {
+internal fun V2AbRunOverlay(runs: List<V2RunTracePreview>,
+    selectedMetric: V2AbTraceMetric? = null, onSelect: (V2AbTraceMetric?) -> Unit = {},
+) {
     if (runs.size != 2) return
     val a = runs[0]
     val b = runs[1]
@@ -201,32 +231,40 @@ internal fun V2AbRunOverlay(runs: List<V2RunTracePreview>) {
     V2Surface {
         Text("A/B TIME SERIES", color = V2Palette.cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { gpu = false }) {
-                Text("CPU", color = if (!gpu) V2Palette.cyan else V2Palette.muted, fontSize = 11.sp)
+            OutlinedButton(onClick = { gpu = false; onSelect(null) }) {
+                Text("CPU", color = if (selectedMetric == null && !gpu) V2Palette.cyan else V2Palette.muted, fontSize = 11.sp)
             }
-            OutlinedButton(onClick = { gpu = true }) {
-                Text("GPU", color = if (gpu) V2Palette.cyan else V2Palette.muted, fontSize = 11.sp)
+            OutlinedButton(onClick = { gpu = true; onSelect(null) }) {
+                Text("GPU", color = if (selectedMetric == null && gpu) V2Palette.cyan else V2Palette.muted, fontSize = 11.sp)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("A #" + a.sessionId, color = V2Palette.cyan, fontSize = 11.sp)
-            Text("B #" + b.sessionId, color = V2Palette.violet, fontSize = 11.sp)
+            Text("B #" + b.sessionId + " · dashed", color = V2Palette.violet, fontSize = 11.sp)
         }
-        AbTimelineLane(
-            if (gpu) "GPU LOAD" else "CPU LOAD", "%",
-            a, b, if (gpu) a.gpuLoad else a.cpuLoad,
-            if (gpu) b.gpuLoad else b.cpuLoad, duration, elapsed, cursor, 0.0, 100.0)
-        val ta = if (gpu) a.gpuTemp else a.cpuTemp
-        val tb = if (gpu) b.gpuTemp else b.cpuTemp
-        val tempRange = remember(ta, tb) {
-            val values = (ta + tb).map { it.value }.filter { it.isFinite() }
-            val lower = values.minOrNull()?.let { kotlin.math.floor(it / 5.0) * 5.0 } ?: 0.0
-            val upper = values.maxOrNull()?.let { kotlin.math.ceil(it / 5.0) * 5.0 } ?: 100.0
-            lower to maxOf(lower + 5.0, upper)
+        if (selectedMetric != null) {
+            val pa = selectedMetric.points(a)
+            val pb = selectedMetric.points(b)
+            val range = remember(pa, pb, selectedMetric) {
+                if (selectedMetric.metric.unit.symbol == "%") 0.0..100.0
+                else v2ObservedAxis((pa + pb).map { it.value })
+            }
+            AbTimelineLane(selectedMetric.signalKey, selectedMetric.metric.unit.symbol,
+                a, b, pa, pb, duration, elapsed, cursor, range.start, range.endInclusive)
+            if (selectedMetric == V2AbTraceMetric.POWER)
+                Text("Battery-terminal discharge, not game or wall power.", color = V2Palette.muted, fontSize = 10.sp)
+        } else {
+            AbTimelineLane(
+                if (gpu) "GPU LOAD" else "CPU LOAD", "%",
+                a, b, if (gpu) a.gpuLoad else a.cpuLoad,
+                if (gpu) b.gpuLoad else b.cpuLoad, duration, elapsed, cursor, 0.0, 100.0)
+            val ta = if (gpu) a.gpuTemp else a.cpuTemp
+            val tb = if (gpu) b.gpuTemp else b.cpuTemp
+            val tempRange = remember(ta, tb) { v2ObservedAxis((ta + tb).map { it.value }) }
+            AbTimelineLane(
+                if (gpu) "GPU TEMPERATURE" else "CPU TEMPERATURE", "°C",
+                a, b, ta, tb, duration, elapsed, cursor, tempRange.start, tempRange.endInclusive)
         }
-        AbTimelineLane(
-            if (gpu) "GPU TEMPERATURE" else "CPU TEMPERATURE", "°C",
-            a, b, ta, tb, duration, elapsed, cursor, tempRange.first, tempRange.second)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("+00:00", color = V2Palette.subtle, fontSize = 10.sp)
             Text("+" + formatV2Time(duration), color = V2Palette.subtle, fontSize = 10.sp)
@@ -266,6 +304,7 @@ private fun AbTimelineLane(title: String, unit: String,
                 val y = size.height * i / 4f
                 drawLine(V2Palette.border, Offset(0f, y), Offset(size.width, y), strokeWidth = .6.dp.toPx())
             }
+            val dashed = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 2.dp.toPx()))
             fun drawRun(run: V2RunTracePreview, points: List<TimelinePoint>,
                 nearby: TimelinePoint?, tint: Color) {
                 fun coordinate(point: TimelinePoint): Offset {
@@ -280,7 +319,7 @@ private fun AbTimelineLane(title: String, unit: String,
                         p.elapsedMs >= run.window.startMs && q.elapsedMs <= run.window.endMs &&
                         q.elapsedMs > p.elapsedMs) {
                         drawLine(tint, coordinate(p), coordinate(q), strokeWidth = 1.5.dp.toPx(),
-                            pathEffect = if (run.sessionId == b.sessionId) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 2.dp.toPx())) else null)
+                            pathEffect = if (run.sessionId == b.sessionId) dashed else null)
                     }
                 }
                 if (nearby != null) drawCircle(tint, radius = 3.dp.toPx(), center = coordinate(nearby))

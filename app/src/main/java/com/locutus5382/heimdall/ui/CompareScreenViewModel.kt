@@ -15,6 +15,7 @@ import com.locutus5382.heimdall.recording.SavedSession
 import com.locutus5382.heimdall.recording.SessionArchive
 import com.locutus5382.heimdall.recording.DukoFoundationReport
 import com.locutus5382.heimdall.ui.v2.V2RunTracePreview
+import com.locutus5382.heimdall.ui.v2.V2AbTraceMetric
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +33,10 @@ internal data class AbComparisonResult(
 private fun DukoFoundationReport.toAbTrace(): V2RunTracePreview =
     V2RunTracePreview(sessionId, window, timelines["CPU LOAD"]?.trace.orEmpty(),
         timelines["GPU LOAD"]?.trace.orEmpty(), timelines["CPU TEMP"]?.trace.orEmpty(),
-        timelines["GPU TEMP"]?.trace.orEmpty())
+        timelines["GPU TEMP"]?.trace.orEmpty(),
+        extra = V2AbTraceMetric.entries.associate { metric ->
+            metric to timelines[metric.signalKey]?.trace.orEmpty()
+        })
 
 internal interface ComparisonDataSource {
     suspend fun recent(): List<SavedSession>

@@ -11,6 +11,8 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -81,7 +83,12 @@ internal fun V2TimeExplorerToolbar(
                 " / " + formatV2Time(window.durationMs),
                 color = V2Palette.text, fontSize = 11.sp)
         }
-        // These are actual analyzed bucket readings, not an FPS estimate.
+        // Optional expanded inspection values; chart headers already show cursor readings.
+        var detailOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+        androidx.compose.material3.TextButton(onClick = { detailOpen = !detailOpen }) {
+            Text(if (detailOpen) "HIDE CURSOR DETAILS" else "CURSOR DETAILS", fontSize = 10.sp)
+        }
+        if (detailOpen) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             listOf("CPU LOAD", "GPU LOAD", "CPU TEMP", "GPU TEMP").forEach { key ->
@@ -100,10 +107,19 @@ internal fun V2TimeExplorerToolbar(
                 }
             }
         }
+        }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             listOf(1, 2, 4, 8).forEach { factor ->
                 androidx.compose.material3.FilterChip(selected = (shared?.zoom ?: 1) == factor,
                     onClick = { shared?.onZoom?.invoke(factor) }, label = { Text(if (factor == 1) "Full" else "${factor}×") })
+            }
+            val previous = recordedStep(allTimes, currentMs, -1)
+            val next = recordedStep(allTimes, currentMs, +1)
+            OutlinedButton(enabled = previous != null, onClick = { previous?.let { onFractionChange(windowFractionForTime(window, it)) } }) {
+                Text("← PREV READING", fontSize = 10.sp)
+            }
+            OutlinedButton(enabled = next != null, onClick = { next?.let { onFractionChange(windowFractionForTime(window, it)) } }) {
+                Text("NEXT READING →", fontSize = 10.sp)
             }
         }
         Slider(
@@ -112,16 +128,6 @@ internal fun V2TimeExplorerToolbar(
             valueRange = 0f..1f,
             modifier = Modifier.fillMaxWidth(),
         )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            val previous = recordedStep(allTimes, currentMs, -1)
-            val next = recordedStep(allTimes, currentMs, +1)
-            OutlinedButton(enabled = previous != null, onClick = {
-                previous?.let { onFractionChange(windowFractionForTime(window, it)) }
-            }) { Text("← PREV READING", fontSize = 10.sp) }
-            OutlinedButton(enabled = next != null, onClick = {
-                next?.let { onFractionChange(windowFractionForTime(window, it)) }
-            }) { Text("NEXT READING →", fontSize = 10.sp) }
-        }
         Text("One time cursor drives all chart lanes. Measurements are " +
             "bucket averages from original sensor evidence; gaps remain unknown.",
             color = V2Palette.muted, fontSize = 10.sp)

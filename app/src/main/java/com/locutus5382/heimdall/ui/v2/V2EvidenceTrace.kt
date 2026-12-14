@@ -336,7 +336,12 @@ internal fun V2RecordedTrace(
                     valueRange = 0f..1f, modifier = Modifier.weight(1f))
             }
             }
-            Row(Modifier.fillMaxWidth(),
+            var chartDetails by rememberSaveable(title) { mutableStateOf(false) }
+            androidx.compose.material3.TextButton(onClick = { chartDetails = !chartDetails }) {
+                Text(if (chartDetails) "HIDE CHART DETAILS" else "CHART DETAILS", fontSize = 10.sp)
+            }
+            if (chartDetails) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { showMeans = !showMeans }) {
                     Text(if (showMeans) "HIDE MEAN" else "SHOW MEAN", fontSize = 10.sp)
@@ -368,6 +373,7 @@ internal fun V2RecordedTrace(
                     } ?: "—") +
                     "    mean " + formatV2Number(s.arithmeticMean),
                     color = V2Palette.subtle, fontSize = 10.sp)
+            }
             }
         }
     }
