@@ -104,9 +104,9 @@ class RecordingRoundTripTest {
             Intent(app, HeimdallRecorderService::class.java)
                 .setAction(HeimdallRecorderService.START))
         compose.waitForIdle()
-        compose.onNodeWithText("START").assertIsNotEnabled()
-        compose.onNodeWithText("Lightweight · 5s").assertIsNotEnabled()
-        compose.onNodeWithText("Balanced · 3s").assertIsNotEnabled()
+        compose.onNodeWithText("START").assertDoesNotExist()
+        compose.onNodeWithText("Lightweight · 5s").assertDoesNotExist()
+        compose.onNodeWithText("Balanced · 3s").assertDoesNotExist()
 
         // STOP must also originate from the dashboard, not a direct Service call.
         compose.onNodeWithText("STOP & SAVE").performClick()

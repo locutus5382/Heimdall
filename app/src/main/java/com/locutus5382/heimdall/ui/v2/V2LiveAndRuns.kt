@@ -75,9 +75,9 @@ internal fun formatV2Time(ms: Long): String {
 internal fun V2PageTitle(kicker: String, heading: String, detail: String) {
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(kicker, color = V2Palette.cyan, fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.35.sp, fontSize = 10.sp)
+            letterSpacing = .8.sp, fontSize = 10.sp)
         Text(heading, color = V2Palette.text, fontWeight = FontWeight.SemiBold,
-            fontSize = 22.sp, lineHeight = 26.sp)
+            fontSize = 20.sp, lineHeight = 24.sp)
         Text(detail, color = V2Palette.muted, fontSize = 11.sp)
     }
 }
@@ -157,10 +157,17 @@ internal fun V2LiveScreen(
                 }
                 OutlinedButton(onClick = { hudSettingsOpen = true }) { Text("HUD Studio") }
             }
-            V2RecorderCard(state, recording, onStart, onStop)
+            if (maxWidth >= 560.dp) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1.15f)) { V2RecorderCard(state, recording, onStart, onStop) }
+                    Box(Modifier.weight(1f)) { V2LiveHudEntry(compact = true) { hudSettingsOpen = true } }
+                }
+            } else {
+                V2RecorderCard(state, recording, onStart, onStop)
+                V2LiveHudEntry(compact = true) { hudSettingsOpen = true }
+            }
             V2LiveMetrics(latest)
             V2LoadSignals(latest)
-            V2LiveHudEntry { hudSettingsOpen = true }
             V2TestContextCard(state, onAnalyze, onRuns, onTools)
         }
     }
@@ -233,7 +240,7 @@ private fun V2RecorderCard(
                 Button(onClick = onStop, enabled = !state.commandPending,
                     colors = ButtonDefaults.buttonColors(containerColor = V2Palette.coral,
                         contentColor = V2Palette.background)) {
-                    Text("■ STOP & SAVE", fontWeight = FontWeight.Bold)
+                    Text("STOP & SAVE", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -339,7 +346,7 @@ private fun V2LiveMetrics(sample: DeviceSample?) {
         if (sample == null) Text("Start a recording to populate measurements.",
             color = V2Palette.muted, fontSize = 12.sp)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val columns = if (maxWidth >= 540.dp) 4 else if (maxWidth >= 360.dp) 3 else 2
+            val columns = if (maxWidth >= 650.dp) 5 else if (maxWidth >= 540.dp) 4 else if (maxWidth >= 360.dp) 3 else 2
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 facts.chunked(columns).forEach { group ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

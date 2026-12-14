@@ -240,3 +240,12 @@ fun hudWindowAlpha(locked: Boolean, platformMaximum: Float): Float {
     val safeMaximum = platformMaximum.takeIf { it.isFinite() && it in 0f..1f } ?: .8f
     return (safeMaximum - .01f).coerceIn(0f, 1f)
 }
+
+/** Panel opacity is a requested effective backdrop, not a way to bypass
+ * Android's obscuring-opacity gate. Compensate for multiplication by window
+ * alpha while leaving the WindowManager alpha itself unchanged. */
+fun hudPanelPaintAlpha(requested: Float, windowAlpha: Float): Float {
+    val desired = requested.takeIf { it.isFinite() }?.coerceIn(0f, .95f) ?: .85f
+    val window = windowAlpha.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
+    return if (window <= 0f) 0f else (desired / window).coerceIn(0f, 1f)
+}

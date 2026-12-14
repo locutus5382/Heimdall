@@ -158,6 +158,7 @@ fun HeimdallHud2(
     minimized: Boolean = false,
     positionLocked: Boolean = false,
     demo: Boolean = false,
+    windowOpacity: Float = 1f,
 ) {
     val p = remember(profile) { profile.sanitized() }
     if (minimized) {
@@ -165,6 +166,7 @@ fun HeimdallHud2(
             positionLocked = positionLocked)
         return
     }
+    val panelAlpha = com.locutus5382.heimdall.engine.hudPanelPaintAlpha(p.opacity, windowOpacity)
     val values = remember(p) { slots(p) }
     val configuration = LocalConfiguration.current
     val systemFontScale = LocalDensity.current.fontScale
@@ -180,7 +182,7 @@ fun HeimdallHud2(
     Column(
         Modifier.width(width.dp)
             .clip(RoundedCornerShape(7.dp))
-            .background(Ink.inner.copy(alpha = p.opacity))
+            .background(Ink.inner.copy(alpha = panelAlpha))
             .border(1.dp, Ink.line.copy(alpha = 0.60f), RoundedCornerShape(7.dp))
             .testTag("hud2-" + p.layout.token)
             .padding(horizontal = if (compact) 5.dp else 8.dp, vertical = if (compact) 3.dp else 6.dp),
@@ -269,7 +271,7 @@ fun HeimdallHud2(
             }
         }
 
-        if (p.showGraph && state.history.size >= 2) HudHistory(state.history, p.opacity, state.intervalMs)
+        if (p.showGraph && state.history.size >= 2) HudHistory(state.history, panelAlpha, state.intervalMs)
         state.alert?.let { alert ->
             Text(alert.shortLabel, color = Ink.coral, fontSize = (10f * fit.fontScale).sp, style = textStyle,
                 fontWeight = FontWeight.SemiBold, maxLines = 1,

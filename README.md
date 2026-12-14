@@ -1,3 +1,9 @@
+# Obsidian QA / Build 32
+
+The active V2 interface uses neutral Obsidian surfaces, orange CPU/primary, cobalt GPU/run B, yellow thermal/caution and coral stop/error. A/B charts use line pattern as well as color. The landscape A/B result workspace pins the header and gives the metrics and traces independently bounded scroll regions; narrow/short layouts and expanded setup/export use page scrolling. Tap a metric to select its historical trace. Battery power reuses the exact observation accepted by the existing energy accumulator; all 12 comparison metrics now have bounded historical timelines from the same existing read pass. No additional polling or schema changes.
+
+The Live recorder shows only the valid start or stop action, with HUD launch directly accessible. Single-run analysis has persistent section navigation, shared zoom/cursor, collapsed chart details and a separate external report view. The HUD uses high-contrast controls and compensates backdrop alpha for the Android window alpha limit without changing that limit. Studio models locked window opacity in its demo. Existing custom preferences remain unchanged. Version 0.9.12-obsidian-qa (32) is a source-level candidate; compilation, instrumentation, actual device UI and performance tests are required.
+
 # HEIMDALL
 
 **Read-only, offline Android handheld performance monitoring and DUKO analysis.**

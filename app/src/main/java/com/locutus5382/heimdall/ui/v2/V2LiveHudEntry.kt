@@ -86,7 +86,7 @@ internal fun mayToggleHud(armed: Boolean, hasOverlayPermission: Boolean): Boolea
 
 /** Primary HUD entry point, now on LIVE rather than under diagnostics. */
 @Composable
-internal fun V2LiveHudEntry(onSettings: () -> Unit) {
+internal fun V2LiveHudEntry(compact: Boolean = false, onSettings: () -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val store = remember(context) { HudProfileStore(context.applicationContext) }
@@ -98,6 +98,7 @@ internal fun V2LiveHudEntry(onSettings: () -> Unit) {
     val missingHud = hudTileDecision(armed, permission, observedWindow) ==
         HudTileDecision.RESTORE
     var issue by remember { mutableStateOf<String?>(null) }
+    var detailsOpen by remember(compact) { mutableStateOf(!compact) }
     DisposableEffect(store, owner) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key == "hud_enabled") armed = store.enabled()
@@ -153,6 +154,10 @@ internal fun V2LiveHudEntry(onSettings: () -> Unit) {
                 Text("HUD SETTINGS", fontSize = 12.sp)
             }
         }
+        if (compact) androidx.compose.material3.TextButton(onClick = { detailsOpen = !detailsOpen }) {
+            Text(if (detailsOpen) "HIDE QUICK SETTINGS" else "QUICK SETTINGS SETUP", fontSize = 10.sp)
+        }
+        if (detailsOpen) {
         OutlinedButton(onClick = {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val manager = context.getSystemService(StatusBarManager::class.java)
@@ -179,6 +184,7 @@ internal fun V2LiveHudEntry(onSettings: () -> Unit) {
         Text("The HUD and recording tiles are separate. Add each in Android " +
             "Quick Settings once; they remain available during gameplay.",
             color = V2Palette.subtle, fontSize = 10.sp)
+        }
         if (!permission) {
             OutlinedButton(onClick = {
                 runCatching {
@@ -190,7 +196,7 @@ internal fun V2LiveHudEntry(onSettings: () -> Unit) {
             }) { Text("GRANT OVERLAY PERMISSION", fontSize = 11.sp) }
         }
         issue?.let { Text(it, color = V2Palette.coral, fontSize = 11.sp) }
-        Text("The HUD is independent of the recorder. It does not collect " +
+        if (!compact || detailsOpen) Text("The HUD is independent of the recorder. It does not collect " +
             "data while recording is off.", color = V2Palette.subtle, fontSize = 10.sp)
     }
 }

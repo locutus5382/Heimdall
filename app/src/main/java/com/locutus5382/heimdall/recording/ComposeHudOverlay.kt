@@ -285,7 +285,8 @@ internal class ComposeHudOverlay(context: Context) :
                     onMinimize = ::minimize,
                     onRestore = ::restore,
                     minimized = isMinimized,
-                    positionLocked = pinned
+                    positionLocked = pinned,
+                    windowOpacity = windowAlpha(layout.locked)
                 )
             }
         } catch (problem: RuntimeException) {

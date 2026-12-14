@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -78,22 +79,29 @@ internal fun V2CompareScreen(
         model.refresh(refreshKey)
         multi.refresh(refreshKey)
     }
+    var editRuns by rememberSaveable { mutableStateOf(false) }
+    var showExports by rememberSaveable { mutableStateOf(false) }
+    var cautionsOpen by rememberSaveable(state.report?.sessionA, state.report?.sessionB) { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val workspaceHeight = (maxHeight - 24.dp).coerceAtLeast(220.dp)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+    val fixedWorkspace = maxWidth >= 560.dp && maxHeight >= 275.dp && !multiMode &&
+        state.report != null && !editRuns && !showExports && !cautionsOpen
+    val pageScroll = rememberScrollState()
+    Column(Modifier.fillMaxSize().then(if (fixedWorkspace) Modifier else Modifier.verticalScroll(pageScroll))
         .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        V2PageTitle("DUKO / MULTI-SESSION EVIDENCE", "Compare",
+        if (!fixedWorkspace) V2PageTitle("DUKO / MULTI-SESSION EVIDENCE", "Compare",
             "Descriptive analysis. Different workloads cannot produce a winner.")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            if (fixedWorkspace) Text("Compare", color = V2Palette.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
             FilterChip(selected = !multiMode, onClick = { multiMode = false }, label = { Text("A/B") })
             FilterChip(selected = multiMode, onClick = { multiMode = true }, label = { Text("MULTI RUN") })
+            if (!multiMode && state.report != null) {
+                OutlinedButton(onClick = { editRuns = !editRuns; showExports = false }) { Text(if (editRuns) "HIDE RUN SELECTION" else "CHANGE RUNS", fontSize = 10.sp) }
+                OutlinedButton(onClick = { showExports = !showExports; editRuns = false }) { Text(if (showExports) "BACK TO RESULTS" else "EXPORT", fontSize = 10.sp) }
+            }
         }
         if (!multiMode) {
-            var editRuns by rememberSaveable { mutableStateOf(false) }
-            if (state.report != null) OutlinedButton(onClick = { editRuns = !editRuns }) {
-                Text(if (editRuns) "HIDE RUN SELECTION" else "CHANGE RUNS / WINDOWS")
-            }
             if (state.report == null || editRuns) V2Surface {
                 Text("BASELINE A", color = V2Palette.cyan, fontWeight = FontWeight.Bold)
                 V2RunChoiceGroup(abIds, state.a, abVisible, onSelect = model::selectA)
@@ -137,11 +145,18 @@ internal fun V2CompareScreen(
                 val selectedTrace = V2AbTraceMetric.entries.firstOrNull { it.name == selectedTraceName }
                 LaunchedEffect(result.sessionA, result.sessionB, state.selectedWindows) { model.loadTraces() }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (fixedWorkspace) {
+                        val windows = state.selectedWindows
+                        Text("A #" + result.sessionA + " · " + (windows?.first?.durationMs?.let(::formatV2Time) ?: "—"), Modifier.weight(1f), color = V2Palette.orange, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("B #" + result.sessionB + " · " + (windows?.second?.durationMs?.let(::formatV2Time) ?: "—"), Modifier.weight(1f), color = V2Palette.cobalt, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    } else {
                     Box(Modifier.weight(1f)) { V2CompareRunCard("RUN A", state.sessions.firstOrNull { it.id == result.sessionA }, V2Palette.cyan) }
                     Box(Modifier.weight(1f)) { V2CompareRunCard("RUN B", state.sessions.firstOrNull { it.id == result.sessionB }, V2Palette.violet) }
+                    }
                 }
-                var cautionsOpen by rememberSaveable(result.sessionA, result.sessionB) { mutableStateOf(false) }
-                V2Surface {
+                Column(Modifier.fillMaxWidth().background(V2Palette.panel, RoundedCornerShape(8.dp))
+                    .border(1.dp, V2Palette.yellow.copy(alpha = .55f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 6.dp, vertical = 0.dp)) {
                     androidx.compose.material3.TextButton(onClick = { cautionsOpen = !cautionsOpen }) {
                         Text("△ " + result.quality + " · " + result.contextWarnings.size + " context warnings " + (if (cautionsOpen) "▴" else "▾"), color = V2Palette.yellow)
                     }
@@ -236,12 +251,12 @@ internal fun V2CompareScreen(
                     }
                     state.tracesIssue?.let { Text(it, color = V2Palette.amber, fontSize = 11.sp) }
                 }
-                state.traceOverlays?.let { V2AbRunOverlay(it, selectedTrace) { metric -> selectedTraceName = metric?.name } }
+                state.traceOverlays?.let { V2AbRunOverlay(it, selectedTrace, compact = fixedWorkspace) { metric -> selectedTraceName = metric?.name } }
                     }
                 }
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (!showExports) BoxWithConstraints(if (fixedWorkspace) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth()) {
                     if (maxWidth >= 560.dp) {
-                        Row(Modifier.heightIn(max = workspaceHeight), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(if (fixedWorkspace) Modifier.fillMaxSize() else Modifier.heightIn(max = workspaceHeight), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(Modifier.weight(1.13f).verticalScroll(rememberScrollState())) { matrixPanel() }
                             Box(Modifier.weight(1f).verticalScroll(rememberScrollState())) { timelinePanel() }
                         }
@@ -252,7 +267,7 @@ internal fun V2CompareScreen(
                         }
                     }
                 }
-                V2Surface {
+                if (showExports) V2Surface {
                     Text("DUKO COMPARISON REPORT / OFFLINE EXPORT",
                         color = V2Palette.cyan, fontWeight = FontWeight.Bold)
                     val allowed = !state.busy && !state.writing &&

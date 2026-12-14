@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -440,9 +441,18 @@ internal fun V2ComposeHudStudio() {
                 RoundedCornerShape(10.dp)).heightIn(min = 116.dp)
                 .horizontalScroll(rememberScrollState()).padding(10.dp),
                 contentAlignment = Alignment.CenterStart) {
-                HeimdallHud2(preview, config.copy(locked = previewLocked || config.locked), positionLocked = positionLocked, demo = true)
+                val lockedPreview = previewLocked || config.locked
+                val previewAlpha = if (lockedPreview && android.os.Build.VERSION.SDK_INT >= 31) {
+                    val manager = context.getSystemService(android.hardware.input.InputManager::class.java)
+                    com.locutus5382.heimdall.engine.hudWindowAlpha(true,
+                        runCatching { manager?.maximumObscuringOpacityForTouch ?: .8f }.getOrDefault(.8f))
+                } else 1f
+                Box(Modifier.alpha(previewAlpha)) {
+                    HeimdallHud2(preview, config.copy(locked = lockedPreview), positionLocked = positionLocked,
+                        demo = true, windowOpacity = previewAlpha)
+                }
             }
-            Text("Demo data only · scroll preview if needed. No overlay or recording is started.",
+            Text("Demo data only · locked preview models the platform opacity cap. Scroll preview if needed.",
                 color = V2Palette.muted, fontSize = 10.sp)
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
