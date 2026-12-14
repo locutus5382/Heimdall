@@ -202,15 +202,10 @@ internal fun V2AnalyticsScreen(
                             chartHeight = 145.dp,
                                 defaultShowMeans = true,
                                 defaultShowExtrema = true,
-                            eventTimesMs = report.events?.events.orEmpty()
-                                .filter { event ->
-                                    event.startMs in
-                                        report.window.startMs..report.window.endMs &&
-                                    event.type.name !in setOf(
-                                        "RECORDING_BEGIN", "RECORDING_COMPLETE",
-                                        "ANALYSIS_WINDOW_BEGIN", "ANALYSIS_WINDOW_END")
-                                }
-                                .map { it.startMs }.distinct().take(12),
+                            eventTimesMs = remember(report) {
+                                inspectionEvents(report.window, report.events?.events.orEmpty())
+                                    .map { it.startMs }.distinct()
+                            },
                         )
                         }
                         val thermalChart: @Composable () -> Unit = {

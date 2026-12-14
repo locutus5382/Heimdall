@@ -96,6 +96,7 @@ internal fun V2ResultsHero(report: DukoFoundationReport,
                 }
             }
         }
+        HorizonRunSummary(report)
         val gpuTemp = report.integrity.metrics[DukoMetric.GPU_TEMPERATURE]
         val cpuTrend = report.thermal[DukoMetric.CPU_TEMPERATURE]
             ?.warmingSlopeCPerMinute
@@ -131,12 +132,12 @@ internal fun V2ResultsEvidenceSummary(report: DukoFoundationReport) {
             Text("Integrity " + report.confidence.sessionOutcome,
                 color = V2Palette.text, fontSize = 11.sp)
         }
-        val findings = report.insights?.findings.orEmpty().take(2)
+        val findings = report.insights?.findings.orEmpty().take(3)
         if (findings.isEmpty()) {
             Text("No qualified interpretation available for this window. " +
                 "Use Explore for the source measurements.",
                 color = V2Palette.muted, fontSize = 11.sp)
-        } else findings.forEach { insight ->
+        } else findings.drop(1).forEach { insight ->
             Text("• " + insight.summary,
                 color = V2Palette.muted, fontSize = 11.sp)
         }

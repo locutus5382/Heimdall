@@ -3,7 +3,6 @@ package com.locutus5382.heimdall.ui.v2
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.rememberScrollState
@@ -21,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.locutus5382.heimdall.engine.duko.DukoWindow
 import com.locutus5382.heimdall.recording.DukoFoundationReport
-import kotlin.math.max
 
 /**
  * One read-only inspection cursor for every visible chart in a session
@@ -40,8 +38,7 @@ internal data class V2SharedTimeCursor(
 internal val LocalV2SharedTimeCursor = compositionLocalOf<V2SharedTimeCursor?> { null }
 
 internal fun windowTimeForFraction(window: DukoWindow, fraction: Float): Long =
-    window.startMs + (window.durationMs *
-        fraction.coerceIn(0f, 1f).toDouble()).toLong()
+    window.startMs + elapsedAtFraction(window.durationMs, fraction)
 
 internal fun windowFractionForTime(window: DukoWindow, timeMs: Long): Float =
     ((timeMs - window.startMs).toDouble() /
@@ -113,27 +110,6 @@ internal fun V2TimeExplorerToolbar(
         }
         Slider(value = fraction, onValueChange = { onFractionChange(it.coerceIn(0f, 1f)) },
             valueRange = 0f..1f, modifier = Modifier.fillMaxWidth())
-        if (detailOpen) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            listOf("CPU LOAD", "GPU LOAD", "CPU TEMP", "GPU TEMP").forEach { key ->
-                report.timelines[key]?.let { signal ->
-                    val nearby = nearbyRecordedPoint(signal.trace, currentMs,
-                        max(4_000L, window.durationMs / 150L + 2_000L))
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(key, color = V2Palette.muted, fontSize = 10.sp)
-                        Text(nearby?.let { formatV2Number(it.value) + signal.unit } ?: "—",
-                            color = when (key) {
-                                "CPU LOAD" -> V2Palette.cyan
-                                "GPU LOAD" -> V2Palette.violet
-                                else -> V2Palette.amber
-                            }, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-        }
-        }
-        if (detailOpen) Text("One cursor and viewport drive all chart lanes. Values are recorded bucket aggregates; gaps remain unknown.",
-            color = V2Palette.muted, fontSize = 10.sp)
+        if (detailOpen) HorizonSnapshot(report, currentMs, onFractionChange)
     }
 }

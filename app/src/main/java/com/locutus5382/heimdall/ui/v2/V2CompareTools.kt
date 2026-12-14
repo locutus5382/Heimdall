@@ -142,6 +142,11 @@ internal fun V2CompareScreen(
             }
             state.report?.let { result ->
                 var selectedTraceName by rememberSaveable(result.sessionA, result.sessionB, state.selectedWindows?.first?.startMs, state.selectedWindows?.first?.endMs, state.selectedWindows?.second?.startMs, state.selectedWindows?.second?.endMs) { mutableStateOf<String?>(null) }
+                val cadenceA = state.sessions.firstOrNull { it.id == result.sessionA }?.sampleIntervalMs
+                val cadenceB = state.sessions.firstOrNull { it.id == result.sessionB }?.sampleIntervalMs
+                val cadenceDiffers = cadenceA != null && cadenceB != null && cadenceA != cadenceB
+                val conditionCount = result.contextWarnings.count { it != "TAG_MATCH_DOES_NOT_PROVE_EQUAL_WORKLOAD" } +
+                    (if (cadenceDiffers) 1 else 0)
                 val selectedTrace = V2AbTraceMetric.entries.firstOrNull { it.name == selectedTraceName }
                 LaunchedEffect(result.sessionA, result.sessionB, state.selectedWindows) { model.loadTraces() }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -158,7 +163,8 @@ internal fun V2CompareScreen(
                     .border(1.dp, V2Palette.yellow.copy(alpha = .55f), RoundedCornerShape(8.dp))
                     .padding(horizontal = 6.dp, vertical = 0.dp)) {
                     androidx.compose.material3.TextButton(onClick = { cautionsOpen = !cautionsOpen }) {
-                        Text("△ " + result.quality + " · " + result.contextWarnings.size + " context warnings " + (if (cautionsOpen) "▴" else "▾"), color = V2Palette.yellow)
+                        Text(result.quality.name.replace('_', ' ') + " · Conditions (" + conditionCount + ") " +
+                            (if (cautionsOpen) "▴" else "▾"), color = V2Palette.yellow)
                     }
                     if (cautionsOpen) {
                     Text("A #" + result.sessionA + "  →  B #" + result.sessionB +
@@ -168,9 +174,7 @@ internal fun V2CompareScreen(
                         Text("Cross-runtime A/B · compare device signals only. Match game scene, resolution, FPS cap, frame generation and driver; no game-performance winner is inferred.",
                             color = V2Palette.amber, fontSize = 12.sp)
                     }
-                    val cadenceA = state.sessions.firstOrNull { it.id == result.sessionA }?.sampleIntervalMs
-                    val cadenceB = state.sessions.firstOrNull { it.id == result.sessionB }?.sampleIntervalMs
-                    if (cadenceA != null && cadenceB != null && cadenceA != cadenceB) {
+                    if (cadenceDiffers) {
                         Text("Different original cadences: brief peaks may not be equally observable.",
                             color = V2Palette.amber, fontSize = 11.sp)
                     }
@@ -178,6 +182,7 @@ internal fun V2CompareScreen(
                         Text("Analyzed windows: A " + formatV2Time(a.durationMs) +
                             " · B " + formatV2Time(b.durationMs), color = V2Palette.muted, fontSize = 11.sp)
                     }
+                    state.traceOverlays?.let { HorizonOpeningConditions(it) }
                     result.contextWarnings.forEach { warning ->
                         Text(warning.replace('_', ' '), color = V2Palette.amber,
                             fontSize = 11.sp)
@@ -186,10 +191,11 @@ internal fun V2CompareScreen(
                 }
                 val matrixPanel: @Composable () -> Unit = {
                     V2Surface {
+                    HorizonComparison(result, selectedTrace) { selectedTraceName = it.name }
                     Text("SIDE-BY-SIDE MEASURED DIFFERENCES",
                         color = V2Palette.cyan, fontWeight = FontWeight.Bold,
                         fontSize = 12.sp)
-                    Text("Tap a metric to inspect its chart. Deltas describe device evidence, not a winner.",
+                    Text("Tap a metric to inspect its chart. These changes alone cannot establish game performance.",
                         color = V2Palette.muted, fontSize = 11.sp)
                     Row(Modifier.fillMaxWidth()) {
                         Text("TIME MEAN", Modifier.weight(1.8f),
@@ -224,8 +230,7 @@ internal fun V2CompareScreen(
                                 color = V2Palette.violet, fontSize = 12.sp)
                             Column(Modifier.weight(.9f)) {
                                 val delta = item.delta
-                                val unit = if (item.metric.unit.symbol == "%") " pp" else " " + item.metric.unit.symbol
-                                Text(if (delta == null) "—" else signedV2(delta) + unit,
+                                Text(comparisonDelta(item),
                                     color = if (delta == null) V2Palette.muted else V2Palette.amber,
                                     fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 if (delta != null && item.metric.unit.symbol != "°C") item.percentChange?.takeIf { it.isFinite() }?.let {

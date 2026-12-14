@@ -1,4 +1,12 @@
-# Horizon QA / Build 34
+# Horizon QA / Build 35
+
+Results shows the leading DUKO finding and its limitation. Jump to the finding or step through events in the selected range. Tap or drag horizontally across the charts to inspect the same elapsed time. Details shows up to twelve device signals with the time of each nearby bucket average. Peak buttons jump to the recorded maximum timestamp. The average at that time may differ from the raw maximum.
+
+Compare highlights eligible changes in time averages from A to B. Tap a highlight to inspect the signal. Open Conditions to review recording intervals, window durations, declared settings and opening CPU temperature averages when available. A solid line identifies A and a dashed line identifies B. The two windows start at zero on the comparison axis.
+
+These views reuse recorded data. No additional device sampling is required. Android compilation and on-device checks are pending.
+
+## Horizon QA / Build 34
 
 Open the sliders on the expanded HUD. Record and Stop remain available below the drawer.
 
@@ -30,7 +38,7 @@ does **not** estimate FPS, modify device frequencies, require root or upload dat
 
 **Consolidated local QA branch:** [`qa/v097-mac-local`](https://github.com/locutus5382/Heimdall/tree/qa/v097-mac-local)  
 **Application ID:** `com.locutus5382.heimdall`  
-**Current source version:** `0.9.14-horizon-qa` (versionCode 34)
+**Current source version:** `0.9.15-horizon-qa` (versionCode 35)
 **Status as of 14 December 2026:** Odin QA candidate, **not** a public release or an
 Odin 2 Portal hardware-verified release.
 

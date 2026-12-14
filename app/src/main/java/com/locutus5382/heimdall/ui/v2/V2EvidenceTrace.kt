@@ -2,7 +2,6 @@ package com.locutus5382.heimdall.ui.v2
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
@@ -26,7 +25,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -192,13 +190,8 @@ internal fun V2RecordedTrace(
                 }
                 Canvas(Modifier.weight(1f).height(chartHeight)
                     .background(V2Palette.background, RoundedCornerShape(8.dp))
-                    .pointerInput(viewport.startMs, viewport.endMs) {
-                        detectTapGestures { location ->
-                            val clickedAt = traceTimeAtPosition(
-                                viewport, (location.x / size.width.toFloat())
-                                    .coerceIn(0f, 1f))
-                            latestMoveCursor(windowFractionForTime(shownWindow, clickedAt))
-                        }
+                    .scrubTrace { fraction ->
+                        latestMoveCursor(windowFractionForTime(shownWindow, traceTimeAtPosition(viewport, fraction)))
                     }) {
                     for (tick in 0..4) {
                         val y = size.height * tick / 4f
@@ -208,7 +201,7 @@ internal fun V2RecordedTrace(
                     }
                     if (showEvents) {
                         val durationMs = viewport.durationMs.coerceAtLeast(1L)
-                        eventTimesMs.asSequence().distinct().take(12).forEach { t ->
+                        eventTimesMs.asSequence().filter { it in viewport.startMs..viewport.endMs }.distinct().take(12).forEach { t ->
                             if (t in viewport.startMs..viewport.endMs) {
                                 val x = ((t - viewport.startMs).toDouble() /
                                     durationMs).toFloat().coerceIn(0f, 1f) * size.width

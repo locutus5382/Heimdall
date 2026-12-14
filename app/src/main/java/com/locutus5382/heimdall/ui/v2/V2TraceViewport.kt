@@ -31,8 +31,7 @@ internal fun traceStartAroundCursor(cursorFraction: Float, zoom: Int): Float {
 
 internal fun traceTimeAtPosition(
     viewport: DukoWindow, chartFraction: Float,
-): Long = viewport.startMs + (viewport.durationMs *
-    chartFraction.coerceIn(0f, 1f).toDouble()).toLong()
+): Long = viewport.startMs + elapsedAtFraction(viewport.durationMs, chartFraction)
 
 internal fun tracePositionAtTime(
     viewport: DukoWindow, timestamp: Long,

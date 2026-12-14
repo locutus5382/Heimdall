@@ -228,7 +228,7 @@ internal fun V2AbRunOverlay(runs: List<V2RunTracePreview>,
     var cursor by rememberSaveable(a.sessionId, b.sessionId, a.window.startMs,
         a.window.endMs, b.window.startMs, b.window.endMs) { mutableFloatStateOf(0f) }
     var gpu by rememberSaveable(a.sessionId, b.sessionId) { mutableStateOf(false) }
-    val elapsed = (duration * cursor.toDouble()).toLong()
+    val elapsed = elapsedAtFraction(duration, cursor)
     val height = if (compact) 72.dp else 120.dp
     V2Surface {
         Text("A/B TIME SERIES", color = V2Palette.cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -252,20 +252,20 @@ internal fun V2AbRunOverlay(runs: List<V2RunTracePreview>,
                 else v2ObservedAxis((pa + pb).map { it.value })
             }
             AbTimelineLane(selectedMetric.signalKey, selectedMetric.metric.unit.symbol,
-                a, b, pa, pb, duration, elapsed, cursor, range.start, range.endInclusive, height)
+                a, b, pa, pb, duration, elapsed, cursor, range.start, range.endInclusive, height) { cursor = it }
             if (selectedMetric == V2AbTraceMetric.POWER)
                 Text("Battery-terminal discharge, not game or wall power.", color = V2Palette.muted, fontSize = 10.sp)
         } else {
             AbTimelineLane(
                 if (gpu) "GPU LOAD" else "CPU LOAD", "%",
                 a, b, if (gpu) a.gpuLoad else a.cpuLoad,
-                if (gpu) b.gpuLoad else b.cpuLoad, duration, elapsed, cursor, 0.0, 100.0, height)
+                if (gpu) b.gpuLoad else b.cpuLoad, duration, elapsed, cursor, 0.0, 100.0, height) { cursor = it }
             val ta = if (gpu) a.gpuTemp else a.cpuTemp
             val tb = if (gpu) b.gpuTemp else b.cpuTemp
             val tempRange = remember(ta, tb) { v2ObservedAxis((ta + tb).map { it.value }) }
             AbTimelineLane(
                 if (gpu) "GPU TEMPERATURE" else "CPU TEMPERATURE", "°C",
-                a, b, ta, tb, duration, elapsed, cursor, tempRange.start, tempRange.endInclusive, height)
+                a, b, ta, tb, duration, elapsed, cursor, tempRange.start, tempRange.endInclusive, height) { cursor = it }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("+00:00", color = V2Palette.subtle, fontSize = 10.sp)
@@ -284,7 +284,7 @@ private fun AbTimelineLane(title: String, unit: String,
     a: V2RunTracePreview, b: V2RunTracePreview,
     pa: List<TimelinePoint>, pb: List<TimelinePoint>,
     duration: Long, elapsed: Long, cursor: Float, low: Double, high: Double,
-    chartHeight: androidx.compose.ui.unit.Dp,
+    chartHeight: androidx.compose.ui.unit.Dp, onSeek: (Float) -> Unit,
 ) {
     Text(title, color = V2Palette.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     if (pa.isEmpty() && pb.isEmpty()) {
@@ -304,7 +304,7 @@ private fun AbTimelineLane(title: String, unit: String,
                 Text(formatV2Number(it, 0) + unit, color = V2Palette.subtle, fontSize = 9.sp)
             }
         }
-        Canvas(Modifier.weight(1f).height(chartHeight).background(V2Palette.background, RoundedCornerShape(6.dp))) {
+        Canvas(Modifier.weight(1f).height(chartHeight).scrubTrace(onSeek).background(V2Palette.background, RoundedCornerShape(6.dp))) {
             for (i in 0..4) {
                 val y = size.height * i / 4f
                 drawLine(V2Palette.border, Offset(0f, y), Offset(size.width, y), strokeWidth = .6.dp.toPx())
