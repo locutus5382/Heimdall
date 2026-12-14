@@ -4,6 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,10 +17,12 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -179,5 +183,117 @@ internal fun V2MultiRunOverlay(
         Text("— = no nearby recorded reading for this run at the cursor. " +
             "Missing sensor values are never filled with zero or interpolated.",
             color = V2Palette.subtle, fontSize = 10.sp)
+    }
+}
+
+/** A/B dashboard: a single elapsed-time cursor controls both independently
+ * scaled sensor lanes. No shared absolute clock or frame alignment assumed. */
+@Composable
+internal fun V2AbRunOverlay(runs: List<V2RunTracePreview>) {
+    if (runs.size != 2) return
+    val a = runs[0]
+    val b = runs[1]
+    val duration = maxOf(a.window.durationMs, b.window.durationMs).coerceAtLeast(1L)
+    var cursor by rememberSaveable(a.sessionId, b.sessionId, a.window.startMs,
+        a.window.endMs, b.window.startMs, b.window.endMs) { mutableFloatStateOf(0f) }
+    var gpu by rememberSaveable(a.sessionId, b.sessionId) { mutableStateOf(false) }
+    val elapsed = (duration * cursor.toDouble()).toLong()
+    V2Surface {
+        Text("A/B TIME SERIES", color = V2Palette.cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { gpu = false }) {
+                Text("CPU", color = if (!gpu) V2Palette.cyan else V2Palette.muted, fontSize = 11.sp)
+            }
+            OutlinedButton(onClick = { gpu = true }) {
+                Text("GPU", color = if (gpu) V2Palette.cyan else V2Palette.muted, fontSize = 11.sp)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("A #" + a.sessionId, color = V2Palette.cyan, fontSize = 11.sp)
+            Text("B #" + b.sessionId, color = V2Palette.violet, fontSize = 11.sp)
+        }
+        AbTimelineLane(
+            if (gpu) "GPU LOAD" else "CPU LOAD", "%",
+            a, b, if (gpu) a.gpuLoad else a.cpuLoad,
+            if (gpu) b.gpuLoad else b.cpuLoad, duration, elapsed, cursor, 0.0, 100.0)
+        val ta = if (gpu) a.gpuTemp else a.cpuTemp
+        val tb = if (gpu) b.gpuTemp else b.cpuTemp
+        val tempRange = remember(ta, tb) {
+            val values = (ta + tb).map { it.value }.filter { it.isFinite() }
+            val lower = values.minOrNull()?.let { kotlin.math.floor(it / 5.0) * 5.0 } ?: 0.0
+            val upper = values.maxOrNull()?.let { kotlin.math.ceil(it / 5.0) * 5.0 } ?: 100.0
+            lower to maxOf(lower + 5.0, upper)
+        }
+        AbTimelineLane(
+            if (gpu) "GPU TEMPERATURE" else "CPU TEMPERATURE", "°C",
+            a, b, ta, tb, duration, elapsed, cursor, tempRange.first, tempRange.second)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("+00:00", color = V2Palette.subtle, fontSize = 10.sp)
+            Text("+" + formatV2Time(duration), color = V2Palette.subtle, fontSize = 10.sp)
+        }
+        Slider(value = cursor, onValueChange = { cursor = it }, modifier = Modifier.fillMaxWidth())
+        Text("Cursor +" + formatV2Time(elapsed) + " · original window starts aligned",
+            color = V2Palette.text, fontSize = 11.sp)
+        Text("Gaps remain gaps. Values are recorded bucket aggregates, not synchronized game frames.",
+            color = V2Palette.muted, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun AbTimelineLane(title: String, unit: String,
+    a: V2RunTracePreview, b: V2RunTracePreview,
+    pa: List<TimelinePoint>, pb: List<TimelinePoint>,
+    duration: Long, elapsed: Long, cursor: Float, low: Double, high: Double,
+) {
+    Text(title, color = V2Palette.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    if (pa.isEmpty() && pb.isEmpty()) {
+        Text("No recorded sensor evidence", color = V2Palette.muted, fontSize = 11.sp)
+        return
+    }
+    fun at(run: V2RunTracePreview, points: List<TimelinePoint>): TimelinePoint? =
+        alignedReading(run, points, elapsed, max(4_000L, run.window.durationMs / 150L + 2_000L))
+    val ap = at(a, pa)
+    val bp = at(b, pb)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Column(Modifier.height(125.dp), verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.End) {
+            listOf(high, (low + high) / 2.0, low).forEach {
+                Text(formatV2Number(it, 0) + unit, color = V2Palette.subtle, fontSize = 9.sp)
+            }
+        }
+        Canvas(Modifier.weight(1f).height(125.dp).background(V2Palette.background, RoundedCornerShape(6.dp))) {
+            for (i in 0..4) {
+                val y = size.height * i / 4f
+                drawLine(V2Palette.border, Offset(0f, y), Offset(size.width, y), strokeWidth = .6.dp.toPx())
+            }
+            fun drawRun(run: V2RunTracePreview, points: List<TimelinePoint>,
+                nearby: TimelinePoint?, tint: Color) {
+                fun coordinate(point: TimelinePoint): Offset {
+                    val x = ((point.elapsedMs - run.window.startMs).toDouble() / duration).coerceIn(0.0, 1.0)
+                    val y = ((point.value - low) / (high - low)).coerceIn(0.0, 1.0)
+                    return Offset((x * size.width).toFloat(), ((1.0 - y) * size.height).toFloat())
+                }
+                for (i in 1 until points.size) {
+                    val p = points[i - 1]
+                    val q = points[i]
+                    if (p.value.isFinite() && q.value.isFinite() && q.continuousFromPrevious &&
+                        p.elapsedMs >= run.window.startMs && q.elapsedMs <= run.window.endMs &&
+                        q.elapsedMs > p.elapsedMs) {
+                        drawLine(tint, coordinate(p), coordinate(q), strokeWidth = 1.5.dp.toPx())
+                    }
+                }
+                if (nearby != null) drawCircle(tint, radius = 3.dp.toPx(), center = coordinate(nearby))
+            }
+            drawRun(a, pa, ap, V2Palette.cyan)
+            drawRun(b, pb, bp, V2Palette.violet)
+            drawLine(V2Palette.text.copy(alpha = .7f), Offset(size.width * cursor, 0f),
+                Offset(size.width * cursor, size.height), strokeWidth = 1.dp.toPx())
+        }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("A " + (ap?.let { formatV2Number(it.value) + unit } ?: "—"),
+            color = V2Palette.cyan, fontSize = 11.sp)
+        Text("B " + (bp?.let { formatV2Number(it.value) + unit } ?: "—"),
+            color = V2Palette.violet, fontSize = 11.sp)
     }
 }

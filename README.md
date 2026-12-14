@@ -83,7 +83,7 @@ charts side by side when width permits. No synthetic resolution or live FPS.
 
 A/B results include separate cyan/violet session cards, signed B−A absolute
 and relative changes, paired metric bars and optional elapsed-time traces.
-The two selected windows are read only on demand. No frame alignment or
+On wide displays the matrix is adjacent to a two-lane CPU/GPU load and temperature chart panel with a shared elapsed-time cursor; narrower displays stack them. Original cadence differences are disclosed. The two selected windows are read only on demand. No frame alignment or
 causal winner inference. HUD defaults to Ribbon on new profiles, uses
 category colors or white values, and offers an optional bounded CPU graph
 (default off). Existing profile settings remain readable.

@@ -80,7 +80,7 @@ internal fun V2ResultsHero(report: DukoFoundationReport,
             (session?.reason?.let { "  ·  " + it } ?: ""),
             color = V2Palette.text, fontSize = 12.sp)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val perRow = if (maxWidth >= 720.dp) 6 else if (maxWidth >= 500.dp) 3 else 2
+            val perRow = if (maxWidth >= 640.dp) 6 else if (maxWidth >= 470.dp) 3 else 2
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 facts.chunked(perRow).forEach { group ->
                     Row(Modifier.fillMaxWidth(),

@@ -177,6 +177,8 @@ internal fun V2AnalyticsScreen(
                             ),
                             fixedRange = 0.0..100.0,
                             chartHeight = 190.dp,
+                                defaultShowMeans = true,
+                                defaultShowExtrema = true,
                             eventTimesMs = report.events?.events.orEmpty()
                                 .filter { event ->
                                     event.startMs in
@@ -196,6 +198,8 @@ internal fun V2AnalyticsScreen(
                                     report.timelines["GPU TEMP"]?.let { V2Trace(it, V2Palette.violet) }
                                 ),
                                 chartHeight = 190.dp,
+                                defaultShowMeans = true,
+                                defaultShowExtrema = true,
                             )
                         }
                         BoxWithConstraints(Modifier.fillMaxWidth()) {

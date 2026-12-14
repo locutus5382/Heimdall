@@ -62,6 +62,8 @@ internal fun V2RecordedTrace(
     fixedRange: ClosedFloatingPointRange<Double>? = null,
     chartHeight: Dp = 180.dp,
     eventTimesMs: List<Long> = emptyList(),
+    defaultShowMeans: Boolean = false,
+    defaultShowExtrema: Boolean = false,
 ) {
     V2Surface {
         Text(title, color = V2Palette.cyan, fontWeight = FontWeight.Bold,
@@ -76,8 +78,8 @@ internal fun V2RecordedTrace(
             var shownLabels by remember(title, labels) {
                 mutableStateOf(labels.toSet())
             }
-            var showMeans by rememberSaveable(title) { mutableStateOf(false) }
-            var showExtrema by rememberSaveable(title) { mutableStateOf(false) }
+            var showMeans by rememberSaveable(title) { mutableStateOf(defaultShowMeans) }
+            var showExtrema by rememberSaveable(title) { mutableStateOf(defaultShowExtrema) }
             var showEvents by rememberSaveable(title) {
                 mutableStateOf(eventTimesMs.isNotEmpty())
             }

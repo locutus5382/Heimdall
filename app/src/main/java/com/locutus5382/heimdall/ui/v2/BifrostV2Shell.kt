@@ -52,12 +52,12 @@ internal object V2Palette {
     // Charcoal instrument-panel design; Heimdall cyan and amber remain the
     // only prominent accent colors. The references inform composition, not
     // a change to yellow/green branding or excessive glowing panels.
-    val background = Color(0xFF0B0C10)
-    val rail = Color(0xFF101319)
-    val panel = Color(0xFF171B22)
-    val raised = Color(0xFF222833)
-    val border = Color(0xFF343B47)
-    val divider = Color(0xFF282E37)
+    val background = Color(0xFF081219)
+    val rail = Color(0xFF0B171F)
+    val panel = Color(0xFF101E27)
+    val raised = Color(0xFF19303A)
+    val border = Color(0xFF314A57)
+    val divider = Color(0xFF243943)
     val text = Color(0xFFF5F7FA)
     val muted = Color(0xFFA2ADBB)
     val subtle = Color(0xFF788797)
@@ -68,10 +68,10 @@ internal object V2Palette {
     val teal = Color(0xFF55CDB8)
 
     val surfaceGlow: Brush = Brush.linearGradient(
-        listOf(Color(0xFF26313A), Color(0xFF1B2029), panel)
+        listOf(Color(0xFF1B323F), Color(0xFF14232D), panel)
     )
     val quietGlow: Brush = Brush.linearGradient(
-        listOf(Color(0xFF26272E), Color(0xFF181D24), Color(0xFF14181D))
+        listOf(Color(0xFF14242D), Color(0xFF101C24), Color(0xFF0D181F))
     )
 }
 

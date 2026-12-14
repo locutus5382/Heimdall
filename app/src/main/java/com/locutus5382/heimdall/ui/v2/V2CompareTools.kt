@@ -127,14 +127,23 @@ internal fun V2CompareScreen(
                         Text("Cross-runtime A/B · compare device signals only. Match game scene, resolution, FPS cap, frame generation and driver; no game-performance winner is inferred.",
                             color = V2Palette.amber, fontSize = 12.sp)
                     }
+                    val cadenceA = state.sessions.firstOrNull { it.id == result.sessionA }?.sampleIntervalMs
+                    val cadenceB = state.sessions.firstOrNull { it.id == result.sessionB }?.sampleIntervalMs
+                    if (cadenceA != null && cadenceB != null && cadenceA != cadenceB) {
+                        Text("Different original cadences: brief peaks may not be equally observable.",
+                            color = V2Palette.amber, fontSize = 11.sp)
+                    }
+                    state.selectedWindows?.let { (a, b) ->
+                        Text("Analyzed windows: A " + formatV2Time(a.durationMs) +
+                            " · B " + formatV2Time(b.durationMs), color = V2Palette.muted, fontSize = 11.sp)
+                    }
                     result.contextWarnings.forEach { warning ->
                         Text(warning.replace('_', ' '), color = V2Palette.amber,
                             fontSize = 11.sp)
                     }
                 }
-                // Results-style comparison matrix: one compact hierarchy,
-                // rather than a separate oversized card for every sensor.
-                V2Surface {
+                val matrixPanel: @Composable () -> Unit = {
+                    V2Surface {
                     Text("SIDE-BY-SIDE MEASURED DIFFERENCES",
                         color = V2Palette.cyan, fontWeight = FontWeight.Bold,
                         fontSize = 12.sp)
@@ -144,9 +153,9 @@ internal fun V2CompareScreen(
                     Row(Modifier.fillMaxWidth()) {
                         Text("METRIC", Modifier.weight(1.8f),
                             color = V2Palette.subtle, fontSize = 10.sp)
-                        Text("BASELINE A", Modifier.weight(1f),
+                        Text("A", Modifier.weight(1f),
                             color = V2Palette.cyan, fontSize = 10.sp)
-                        Text("CANDIDATE B", Modifier.weight(1f),
+                        Text("B", Modifier.weight(1f),
                             color = V2Palette.violet, fontSize = 10.sp)
                         Text("DELTA", Modifier.weight(.9f),
                             color = V2Palette.subtle, fontSize = 10.sp)
@@ -163,18 +172,18 @@ internal fun V2CompareScreen(
                             Text(formatV2Number(item.aMean) +
                                 item.metric.unit.symbol,
                                 Modifier.weight(1f),
-                                color = V2Palette.text, fontSize = 12.sp)
+                                color = V2Palette.cyan, fontSize = 12.sp)
                             Text(formatV2Number(item.bMean) +
                                 item.metric.unit.symbol,
                                 Modifier.weight(1f),
-                                color = V2Palette.text, fontSize = 12.sp)
+                                color = V2Palette.violet, fontSize = 12.sp)
                             Column(Modifier.weight(.9f)) {
                                 val delta = item.delta
                                 val unit = if (item.metric.unit.symbol == "%") " pp" else " " + item.metric.unit.symbol
                                 Text(if (delta == null) "—" else signedV2(delta) + unit,
                                     color = if (delta == null) V2Palette.muted else V2Palette.amber,
                                     fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                if (delta != null) item.percentChange?.takeIf { it.isFinite() }?.let {
+                                if (delta != null && item.metric.unit.symbol != "°C") item.percentChange?.takeIf { it.isFinite() }?.let {
                                     Text(signedV2(it) + "% rel.", color = V2Palette.muted, fontSize = 10.sp)
                                 }
                             }
@@ -182,10 +191,13 @@ internal fun V2CompareScreen(
                         V2MetricPairBars(item)
                     }
                     Text("— = insufficient or noncomparable recorded evidence. " +
-                        "Units are shown next to each qualified value.",
+                        "Bars share a scale only within each metric. Temperature changes use °C, not relative Celsius percentages.",
                         color = V2Palette.subtle, fontSize = 10.sp)
                 }
-                V2Surface {
+                }
+                val timelinePanel: @Composable () -> Unit = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        V2Surface {
                     Text("RUN COMPARISON / RECORDED TRACES", color = V2Palette.cyan,
                         fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     OutlinedButton(enabled = !state.tracesBusy && state.traceOverlays == null && !state.busy,
@@ -195,7 +207,22 @@ internal fun V2CompareScreen(
                     }
                     state.tracesIssue?.let { Text(it, color = V2Palette.amber, fontSize = 11.sp) }
                 }
-                state.traceOverlays?.let { V2MultiRunOverlay(it, result.sessionA) }
+                state.traceOverlays?.let { V2AbRunOverlay(it) }
+                    }
+                }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    if (maxWidth >= 680.dp) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(Modifier.weight(1.13f)) { matrixPanel() }
+                            Box(Modifier.weight(1f)) { timelinePanel() }
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            matrixPanel()
+                            timelinePanel()
+                        }
+                    }
+                }
                 V2Surface {
                     Text("DUKO COMPARISON REPORT / OFFLINE EXPORT",
                         color = V2Palette.cyan, fontWeight = FontWeight.Bold)

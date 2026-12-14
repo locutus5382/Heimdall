@@ -563,12 +563,47 @@ class NativeRecorderEngineTest {
         assertEquals(2, sensor.calls)
         assertEquals(listOf(3_000L), intervals)
         assertEquals(3_000L, monitor.snapshot()!!.intervalMs)
+        assertEquals(3_000L, (engine.status.value as RecorderStatus.Recording).intervalMs)
         assertTrue(engine.stop())
         store.stopDurable = false
         assertTrue(engine.start())
         runCurrent()
         assertEquals(listOf(3_000L, 2_000L), intervals)
         assertEquals(2_000L, monitor.snapshot()!!.intervalMs)
+        assertTrue(engine.stop())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun precisionAndLightweightSchedulesUseTheirExactIntervals() = runTest {
+        val store = FakeStore()
+        val intervals = mutableListOf<Long>()
+        val storage = object : RecordingPersistence by store {
+            override suspend fun begin(prepared: RecordingPreparation, intervalMs: Long): Long {
+                intervals += intervalMs
+                return store.begin()
+            }
+        }
+        val sensor = FakeSource()
+        val engine = NativeRecorderEngine(sensor, storage, backgroundScope,
+            monotonicNowMs = { testScheduler.currentTime })
+        assertTrue(engine.start(1_000L))
+        runCurrent()
+        assertEquals(1, sensor.calls)
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertEquals(2, sensor.calls)
+        assertTrue(engine.stop())
+        store.stopDurable = false
+        assertTrue(engine.start(5_000L))
+        runCurrent()
+        val count = sensor.calls
+        advanceTimeBy(4_999L)
+        runCurrent()
+        assertEquals(count, sensor.calls)
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals(count + 1, sensor.calls)
+        assertEquals(listOf(1_000L, 5_000L), intervals)
         assertTrue(engine.stop())
     }
 
