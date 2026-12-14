@@ -158,6 +158,20 @@ class HudModelsTest {
         assertEquals(0.0, h.snapshot().last().cpuLoad!!, .001)
     }
 
+    @Test fun lockedWindowUsesPlatformTouchOpacityLimit() {
+        assertEquals(1f, hudWindowAlpha(false, .8f), .0001f)
+        assertEquals(.79f, hudWindowAlpha(true, .8f), .0001f)
+        assertEquals(.49f, hudWindowAlpha(true, .5f), .0001f)
+        assertEquals(.79f, hudWindowAlpha(true, Float.NaN), .0001f)
+        assertEquals(0f, hudWindowAlpha(true, 0f), .0001f)
+    }
+
+    @Test fun partialAndDuplicateMetricOrderStillReturnsUniqueEnabledSlots() {
+        val p = HudProfile(metrics = setOf(HudMetric.CPU_LOAD, HudMetric.GPU_LOAD),
+            metricOrder = listOf(HudMetric.GPU_LOAD, HudMetric.GPU_LOAD))
+        assertEquals(listOf(HudMetric.GPU_LOAD, HudMetric.CPU_LOAD), p.selectedMetrics())
+    }
+
     @Test fun noDuplicatePointWhenHudRepaintsSameSample() {
         val h = HudTelemetryHistory(8)
         repeat(20) { h.add(9, sample(500L)) }

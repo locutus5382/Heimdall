@@ -6,6 +6,8 @@ import android.content.SharedPreferences
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
+import android.os.Build
+import android.hardware.input.InputManager
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
@@ -17,6 +19,7 @@ import android.widget.TextView
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.locutus5382.heimdall.engine.HudLayout
+import com.locutus5382.heimdall.engine.hudWindowAlpha
 import com.locutus5382.heimdall.engine.HudPixelPoint
 import com.locutus5382.heimdall.engine.HudWindowPlacement
 import com.locutus5382.heimdall.engine.HudVisibilityGate
@@ -75,6 +78,29 @@ internal class ComposeHudOverlay(context: Context) :
     // vendor accepts startForegroundService() but never delivers its intent.
     private val startTapGate = HudStartRetryGate()
     private var lastAlertSampleElapsedMs = Long.MIN_VALUE
+    // Android 12+ blocks touches through opaque untrusted application overlays,
+    // even when FLAG_NOT_TOUCHABLE is set. Use the actual platform limit.
+    private val maximumTouchObscuringOpacity: Float by lazy(LazyThreadSafetyMode.NONE) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching { app.getSystemService(InputManager::class.java)
+                ?.maximumObscuringOpacityForTouch ?: .8f }.getOrDefault(.8f)
+        } else 1f
+    }
+    private fun windowAlpha(locked: Boolean): Float =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+            hudWindowAlpha(locked, maximumTouchObscuringOpacity) else 1f
+
+    // SharedPreferences applies a multi-key transaction before notifying.
+    // Coalesce its callbacks, rather than reparse the profile for each key,
+    // each recorded sample, and each movement event.
+    private val refreshPreferences = Runnable {
+        if (!disposed) {
+            profile.value = store.read()
+            positionLocked.value = store.positionLocked()
+            minimized.value = store.minimized()
+            render(lastStatus, appForeground)
+        }
+    }
     private val density = app.resources.displayMetrics.density
     private fun dp(value: Int): Int = (value * density + .5f).toInt()
     private fun toDp(value: Int): Int = (value / density + .5f).toInt()
@@ -93,7 +119,9 @@ internal class ComposeHudOverlay(context: Context) :
         // so re-enabling is immediate. Do not copy graph history, parse
         // profiles or evaluate safety alerts for an invisible observer.
         // Never forget a failed WindowManager detach; retry on later renders.
-        if (!store.enabled()) {
+        val requested = store.enabled()
+        val permission = Settings.canDrawOverlays(app)
+        if (!requested || !permission || appForeground) {
             if (activeSession != -1L || stats.value.sessionId != 0L) {
                 activeSession = -1L
                 history.clear()
@@ -106,7 +134,7 @@ internal class ComposeHudOverlay(context: Context) :
             publishWindowState()
             return
         }
-        val currentProfile = store.read()
+        val currentProfile = profile.value
         val recording = status as? RecorderStatus.Recording
         val now = SystemClock.elapsedRealtime()
         if (recording == null) {
@@ -158,9 +186,6 @@ internal class ComposeHudOverlay(context: Context) :
                 is RecorderStatus.NeedsAttention -> Hud2Phase.NEEDS_ATTENTION
             }
         )
-        profile.value = currentProfile
-        positionLocked.value = store.positionLocked()
-        minimized.value = store.minimized()
         if (detachmentPending) {
             detach()
             if (detachmentPending) {
@@ -169,8 +194,8 @@ internal class ComposeHudOverlay(context: Context) :
             }
         }
         val decision = HudVisibilityGate.resolve(
-            requested = store.enabled(),
-            overlayPermission = Settings.canDrawOverlays(app),
+            requested = requested,
+            overlayPermission = permission,
             appForeground = appForeground,
             detachPending = detachmentPending
         )
@@ -203,7 +228,8 @@ internal class ComposeHudOverlay(context: Context) :
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
         if (key?.startsWith("hud_") != true || disposed) return
-        main.post { render(lastStatus, appForeground) }
+        main.removeCallbacks(refreshPreferences)
+        main.post(refreshPreferences)
     }
 
     // Window ownership and recorder state are independent. Once removal is
@@ -261,12 +287,13 @@ internal class ComposeHudOverlay(context: Context) :
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            flags(store.read().locked),
+            flags(profile.value.locked),
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = dp(store.x())
             y = dp(store.y())
+            alpha = windowAlpha(profile.value.locked)
             title = "Heimdall Compose HUD"
         }
         val result = runCatching { wm.addView(newHost.view, layout) }
@@ -335,11 +362,13 @@ internal class ComposeHudOverlay(context: Context) :
     private fun syncProfile() {
         val h = host ?: return
         val lp = params ?: return
-        val config = store.read()
+        val config = profile.value
         if (detachmentPending) return
         val desired = flags(config.locked)
-        if (lp.flags != desired) {
+        val desiredAlpha = windowAlpha(config.locked)
+        if (lp.flags != desired || lp.alpha != desiredAlpha) {
             lp.flags = desired
+            lp.alpha = desiredAlpha
             if (!safeUpdate(h.view, lp)) return
         }
         if (config.locked) attachUnlock() else removeUnlock()
@@ -444,8 +473,8 @@ internal class ComposeHudOverlay(context: Context) :
 
     private fun move(dx: Float, dy: Float) {
         val p = params ?: return
-        if (host == null || store.read().locked ||
-            store.positionLocked() || detachmentPending) return
+        if (host == null || profile.value.locked ||
+            positionLocked.value || detachmentPending) return
         // Accumulate sub-pixel deltas rather than losing every small drag.
         if (!dx.isFinite() || !dy.isFinite()) return
         dragRemainderX += dx
@@ -594,7 +623,7 @@ internal class ComposeHudOverlay(context: Context) :
     }
 
     private fun cycle() {
-        val next = when (store.read().layout) {
+        val next = when (profile.value.layout) {
             HudLayout.PILL -> HudLayout.RIBBON
             HudLayout.RIBBON -> HudLayout.CARD
             HudLayout.CARD, HudLayout.SPINE -> HudLayout.PILL
@@ -633,6 +662,7 @@ internal class ComposeHudOverlay(context: Context) :
             return
         }
         disposed = true
+        main.removeCallbacks(refreshPreferences)
         store.prefs.unregisterOnSharedPreferenceChangeListener(this)
         detach()
         publishWindowState()

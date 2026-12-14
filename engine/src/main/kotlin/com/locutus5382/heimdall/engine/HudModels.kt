@@ -16,9 +16,10 @@ enum class HudLayout(val token: String, val title: String) {
     // The limit describes visible slots, not how many are persisted.
     fun metricLimit(): Int = 8
 
-    fun supportedMetrics(): Set<HudMetric> = HudMetric.entries.toSet()
+    fun supportedMetrics(): Set<HudMetric> = allMetrics
 
     companion object {
+        private val allMetrics by lazy { HudMetric.entries.toSet() }
         fun from(token: String?): HudLayout =
             entries.firstOrNull { it.token.equals(token, ignoreCase = true) } ?: PILL
     }
@@ -108,10 +109,21 @@ data class HudProfile(
      * Layouts must never claim metrics that are clipped or not rendered.
      */
     fun selectedMetrics(): List<HudMetric> {
-        val safe = sanitized()
-        return safe.metricOrder.filter {
-            it in safe.metrics && it in safe.layout.supportedMetrics()
-        }.take(safe.layout.metricLimit())
+        val enabled = metrics.ifEmpty { HudMetric.defaults }
+        val supported = layout.supportedMetrics()
+        val limit = layout.metricLimit()
+        return buildList(limit) {
+            // Complete the order for old/corrupt settings without allocating a
+            // sanitized profile or a full supported-metric set on every lookup.
+            for (metric in metricOrder) {
+                if (metric in enabled && metric in supported && metric !in this) add(metric)
+                if (size == limit) break
+            }
+            if (size < limit) for (metric in HudMetric.entries) {
+                if (metric in enabled && metric in supported && metric !in this) add(metric)
+                if (size == limit) break
+            }
+        }
     }
 
     /**
@@ -186,4 +198,11 @@ class HudTelemetryHistory(private val limit: Int = 36) {
     }
 
     fun snapshot(): List<Point> = points.toList()
+}
+
+/** Whole-window alpha for touch-through; panel opacity is an independent visual setting. */
+fun hudWindowAlpha(locked: Boolean, platformMaximum: Float): Float {
+    if (!locked) return 1f
+    val safeMaximum = platformMaximum.takeIf { it.isFinite() && it in 0f..1f } ?: .8f
+    return (safeMaximum - .01f).coerceIn(0f, 1f)
 }

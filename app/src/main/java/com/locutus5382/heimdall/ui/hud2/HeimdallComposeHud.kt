@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalConfiguration
 import kotlin.math.roundToInt
@@ -152,13 +153,13 @@ fun HeimdallHud2(
     positionLocked: Boolean = false,
     demo: Boolean = false,
 ) {
-    val p = profile.sanitized()
+    val p = remember(profile) { profile.sanitized() }
     if (minimized) {
         MinimizedHudDock(state, p, onDrag, onSettle, onRestore,
             positionLocked = positionLocked)
         return
     }
-    val values = slots(p)
+    val values = remember(p) { slots(p) }
     // Overlay windows do not inherit an Activity's width constraints.
     // Always fit the available screen in portrait as well as landscape.
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
@@ -238,7 +239,8 @@ fun HeimdallHud2(
                 }
             }
             HudLayout.CARD, HudLayout.SPINE -> values.forEach { metric ->
-                val (name, value) = reading(metric, state)
+                val (name, value) = remember(metric, state.sample, state.elapsedMs.takeIf { metric == HudMetric.ELAPSED },
+                    state.persistedSamples.takeIf { metric == HudMetric.SAMPLE_COUNT }, state.phase) { reading(metric, state) }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (p.showLabels) Text(name, color = Ink.muted, fontSize = (8f * p.textScale).sp,
                         modifier = Modifier.weight(1f), maxLines = 1,
@@ -420,7 +422,8 @@ private fun TouchLockIcon(tint: Color) {
 @Composable
 private fun HudValue(item: HudMetric, state: Hud2Snapshot, tint: Color,
     large: Boolean, fontScale: Float = 1f, showLabels: Boolean = true) {
-    val (name, result) = reading(item, state)
+    val (name, result) = remember(item, state.sample, state.elapsedMs.takeIf { item == HudMetric.ELAPSED },
+        state.persistedSamples.takeIf { item == HudMetric.SAMPLE_COUNT }, state.phase) { reading(item, state) }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (showLabels) Text(name, fontSize = (8f * fontScale).sp, color = Ink.muted, maxLines = 1)
         Text(result, color = tint, fontWeight = FontWeight.SemiBold,
@@ -432,7 +435,7 @@ private fun HudValue(item: HudMetric, state: Hud2Snapshot, tint: Color,
 /** Genuine bounded samples. Discontinuities and missing readings stay gaps. */
 @Composable
 private fun HudHistory(history: List<HudTelemetryHistory.Point>, panelOpacity: Float, intervalMs: Long) {
-    val points = history.takeLast(60)
+    val points = remember(history) { history.takeLast(60) }
     Canvas(Modifier.fillMaxWidth().height(27.dp)
         .background(Ink.inner.copy(alpha = panelOpacity), RoundedCornerShape(6.dp))) {
         if (points.size < 2) return@Canvas

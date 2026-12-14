@@ -254,7 +254,8 @@ internal fun V2ComposeHudStudio() {
         Text(config.selectedMetrics().size.toString() + " / " +
             config.layout.metricLimit() + " visible slots · select or remove below",
             color = V2Palette.muted, fontSize = 11.sp)
-        val groups = HudMetric.entries.groupBy { metric ->
+        val selectedMetrics = remember(config) { config.selectedMetrics() }
+        val groups = remember { HudMetric.entries.groupBy { metric ->
             when {
                 metric.coreIndex != null -> "Individual CPU cores"
                 metric in listOf(HudMetric.CPU_LOAD, HudMetric.CPU_CLOCK, HudMetric.BUSIEST_CORE,
@@ -266,14 +267,14 @@ internal fun V2ComposeHudStudio() {
                 metric in listOf(HudMetric.ELAPSED, HudMetric.SAMPLE_COUNT) -> "Recording"
                 else -> "Battery & electrical"
             }
-        }
+        } }
         listOf("CPU & GPU", "Thermals", "Memory & pressure", "Battery & electrical",
             "Individual CPU cores", "Recording").forEach { group ->
             Text(group, color = V2Palette.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 groups[group].orEmpty().forEach { metric ->
-                    val selected = metric in config.selectedMetrics()
+                    val selected = metric in selectedMetrics
                     FilterChip(selected = selected, onClick = {
                         val change = config.withMetricToggled(metric)
                         if (change == null) {
@@ -367,7 +368,7 @@ internal fun V2ComposeHudStudio() {
         }
         issue?.let { Text(it, color = V2Palette.coral, fontSize = 11.sp) }
         Text("PIN locks movement while keeping recording buttons usable. " +
-            "TOUCH-THROUGH locks HUD touches with a separate 48dp unlock chip. " +
+            "TOUCH-THROUGH locks HUD touches with a separate 48dp unlock chip. Android 12+ may dim the locked HUD to let game taps pass. " +
             "Quick Settings and notification remain independent controls.",
             color = V2Palette.subtle, fontSize = 10.sp)
         }
