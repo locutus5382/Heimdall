@@ -19,6 +19,7 @@ import android.widget.TextView
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.locutus5382.heimdall.engine.HudLayout
+import com.locutus5382.heimdall.engine.HudAnchor
 import com.locutus5382.heimdall.engine.hudWindowAlpha
 import com.locutus5382.heimdall.engine.HudPixelPoint
 import com.locutus5382.heimdall.engine.HudWindowPlacement
@@ -55,6 +56,7 @@ internal class ComposeHudOverlay(context: Context) :
     private val profile = MutableStateFlow(store.read())
     private val positionLocked = MutableStateFlow(store.positionLocked())
     private val minimized = MutableStateFlow(store.minimized())
+    private var anchor = store.anchor()
     private val safety = HudSafetyAlertEngine()
     private val history = HudTelemetryHistory(60)
     private var host: ComposeHudHost? = null
@@ -97,8 +99,14 @@ internal class ComposeHudOverlay(context: Context) :
         if (!disposed) {
             profile.value = store.read()
             positionLocked.value = store.positionLocked()
+            val wasMinimized = minimized.value
             minimized.value = store.minimized()
+            anchor = store.anchor()
+            if (wasMinimized && !minimized.value && anchor == HudAnchor.FREE) {
+                params?.let { it.x = dp(store.x()); it.y = dp(store.y()) }
+            }
             render(lastStatus, appForeground)
+            if (!minimized.value) clampAndUpdate()
         }
     }
     private val density = app.resources.displayMetrics.density
@@ -485,6 +493,10 @@ internal class ComposeHudOverlay(context: Context) :
         dragRemainderX -= changeX
         dragRemainderY -= changeY
         if (changeX == 0 && changeY == 0) return
+        if (!minimized.value && anchor != HudAnchor.FREE) {
+            anchor = HudAnchor.FREE
+            store.saveAnchor(anchor)
+        }
         p.x = (p.x.toLong() + changeX).coerceIn(
             Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
         p.y = (p.y.toLong() + changeY).coerceIn(
@@ -504,7 +516,8 @@ internal class ComposeHudOverlay(context: Context) :
         val (w, height) = bounds()
         val vw = h.view.width.takeIf { it > 0 } ?: dp(300)
         val vh = h.view.height.takeIf { it > 0 } ?: dp(130)
-        val corrected = HudWindowPlacement.clamp(p.x, p.y, w, height, vw, vh)
+        val anchored = if (!minimized.value) HudWindowPlacement.anchored(anchor, w, height, vw, vh, dp(8)) else null
+        val corrected = anchored ?: HudWindowPlacement.clamp(p.x, p.y, w, height, vw, vh)
         p.x = corrected.x
         p.y = corrected.y
         // Layout callbacks may occur repeatedly after Compose measurements.
@@ -595,11 +608,7 @@ internal class ComposeHudOverlay(context: Context) :
             p.y = desired.y
             if (!safeUpdate(h.view, p)) return
         }
-        val xDp = toDp(desired.x)
-        val yDp = toDp(desired.y)
-        if (store.x() != xDp || store.y() != yDp) {
-            store.savePosition(xDp, yDp)
-        }
+        // A minimized dock must not overwrite the full HUD's saved free position.
     }
 
     private fun snap() {
@@ -609,16 +618,15 @@ internal class ComposeHudOverlay(context: Context) :
         val (w, height) = bounds()
         val vw = h.view.width.takeIf { it > 0 } ?: dp(300)
         val vh = h.view.height.takeIf { it > 0 } ?: dp(130)
-        val placement = HudWindowPlacement.snap(
-            p.x, p.y, w, height, vw, vh, dp(10)
-        )
+        val placement = HudWindowPlacement.anchored(anchor, w, height, vw, vh, dp(8))
+            ?: HudWindowPlacement.clamp(p.x, p.y, w, height, vw, vh)
         p.x = placement.x
         p.y = placement.y
         dragRemainderX = 0f
         dragRemainderY = 0f
         clampAndUpdate()
         // Never persist coordinates from a failed, removed overlay.
-        if (host === h && !detachmentPending && appliedPosition == placement) {
+        if (host === h && !detachmentPending && appliedPosition == placement && anchor == HudAnchor.FREE) {
             store.savePosition(toDp(placement.x), toDp(placement.y))
         }
     }

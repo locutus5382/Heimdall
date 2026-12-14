@@ -3,6 +3,7 @@ package com.locutus5382.heimdall.recording
 import android.content.Context
 import android.content.SharedPreferences
 import com.locutus5382.heimdall.engine.HudDock
+import com.locutus5382.heimdall.engine.HudAnchor
 import com.locutus5382.heimdall.engine.HudLayout
 import com.locutus5382.heimdall.engine.HudMetric
 import com.locutus5382.heimdall.engine.HudProfile
@@ -23,7 +24,10 @@ class HudProfileStore(context: Context) {
         metricOrder = HudMetric.parseOrder(prefs.getString("hud_metric_order_v1", null)),
         categoryColors = prefs.getBoolean("hud_category_colors_v1", true),
         showGraph = prefs.getBoolean("hud_show_graph_v1", false),
-        showLabels = prefs.getBoolean("hud_show_labels_v1", true)
+        showLabels = prefs.getBoolean("hud_show_labels_v1", true),
+        compactLocked = prefs.getBoolean("hud_compact_locked_v1", true),
+        textShadow = prefs.getBoolean("hud_text_shadow_v1", true),
+        canvasReadouts = prefs.getBoolean("hud_canvas_readouts_v1", false)
     ).sanitized()
 
     fun save(profile: HudProfile) {
@@ -39,6 +43,9 @@ class HudProfileStore(context: Context) {
             .putBoolean("hud_category_colors_v1", valid.categoryColors)
             .putBoolean("hud_show_graph_v1", valid.showGraph)
             .putBoolean("hud_show_labels_v1", valid.showLabels)
+            .putBoolean("hud_compact_locked_v1", valid.compactLocked)
+            .putBoolean("hud_text_shadow_v1", valid.textShadow)
+            .putBoolean("hud_canvas_readouts_v1", valid.canvasReadouts)
             .putString("hud_dock_v3", valid.dock.token)
             .putString("hud_metrics_v2",
                 HudMetric.entries.filter { it in valid.metrics }
@@ -61,6 +68,8 @@ class HudProfileStore(context: Context) {
             .put("metrics", p.selectedMetrics().joinToString(",") { it.token })
             .put("dock", p.dock.token).put("colors", p.categoryColors)
             .put("graph", p.showGraph).put("labels", p.showLabels)
+            .put("compact", p.compactLocked).put("shadow", p.textShadow)
+            .put("canvas", p.canvasReadouts)
         slots.edit().putString("slot_$slot", json.toString()).apply()
     }
 
@@ -77,7 +86,9 @@ class HudProfileStore(context: Context) {
                 textScale = j.getDouble("text").toFloat(), metrics = metrics,
                 metricOrder = HudMetric.parseOrder(order), dock = HudDock.from(j.optString("dock")),
                 categoryColors = j.optBoolean("colors", true),
-                showGraph = j.optBoolean("graph", false), showLabels = j.optBoolean("labels", true))
+                showGraph = j.optBoolean("graph", false), showLabels = j.optBoolean("labels", true),
+                compactLocked = j.optBoolean("compact", true), textShadow = j.optBoolean("shadow", true),
+                canvasReadouts = j.optBoolean("canvas", false))
                 .sanitized()
         }.getOrNull()
     }
@@ -89,6 +100,12 @@ class HudProfileStore(context: Context) {
     /** Touch-through and movement lock are distinct, as in CoreMetrics. */
     fun saveLock(locked: Boolean) {
         prefs.edit().putBoolean("hud_locked_v2", locked).apply()
+    }
+
+    fun anchor() = HudAnchor.from(prefs.getString("hud_anchor_v1", null))
+
+    fun saveAnchor(anchor: HudAnchor) {
+        if (anchor != anchor()) prefs.edit().putString("hud_anchor_v1", anchor.name).apply()
     }
 
     fun positionLocked() = prefs.getBoolean("hud_position_locked_v1", false)

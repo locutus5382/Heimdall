@@ -22,10 +22,14 @@ fun extendedHudReadout(metric: HudMetric, sample: DeviceSample?,
             val s = it / 1000
             String.format(Locale.US, "%02d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
         } ?: "—")
+        HudMetric.BATTERY_RUNTIME -> "EST TIME" to (estimatedBatteryMinutes(sample)?.let { minutes ->
+            String.format(Locale.US, "~%dh %02dm", minutes / 60, minutes % 60)
+        } ?: "—")
         HudMetric.SAMPLE_COUNT -> "SAMPLES" to (persistedSamples?.takeIf { it >= 0 }?.toString() ?: "—")
         else -> {
             val id = metric.coreIndex
-            if (id == null) metric.title to "—"
+            if (metric.policyId != null) policyHudReading(metric, sample)
+            else if (id == null) metric.title to "—"
             else "CORE $id" to pct(sample?.cpuCoreLoadPercent?.get(id))
         }
     }
@@ -44,4 +48,50 @@ enum class HudMetricPreset(val title: String, private val slots: List<HudMetric>
 
     fun applyTo(profile: HudProfile): HudProfile = profile.copy(metrics = slots.toSet(),
         metricOrder = (slots + profile.metricOrder).distinct()).sanitized()
+}
+
+/** The policy ID stays fixed even if the device temporarily stops reporting it. */
+private fun policyHudReading(metric: HudMetric, sample: DeviceSample?): Pair<String, String> {
+    val id = requireNotNull(metric.policyId)
+    val label = "P" + id.removePrefix("policy")
+    fun mhz(v: Long?) = v?.takeIf { it in 1L..10_000L }?.let { "$it MHz" } ?: "—"
+    val cap = sample?.cpuPolicyLimitsMHz?.get(id)
+    return when {
+        metric.token.endsWith("_clock") -> "$label CLK" to mhz(sample?.cpuPolicyClocksMHz?.get(id))
+        metric.token.endsWith("_cap") -> "$label MAX" to mhz(cap)
+        else -> {
+            val max = sample?.cpuPolicyHardwareMaxMHz?.get(id)
+            "$label CAP" to (if (max != null && cap != null && max in 1L..10_000L && cap in 1L..max)
+                String.format(Locale.US, "%.0f%%", (max - cap) * 100.0 / max) else "—")
+        }
+    }
+}
+
+/** Instantaneous charge/current estimate, not a prediction of gameplay duration.
+ * Only accepted discharge current, explicit unplugged/discharging state and
+ * plausible remaining charge are eligible. No rated-capacity assumptions. */
+fun estimatedBatteryMinutes(sample: DeviceSample?): Long? {
+    if (sample?.batteryPlugged != false || sample.batteryStatus != 3) return null
+    val current = sample.batteryCurrentUa ?: return null
+    val charge = sample.batteryChargeCounterUah ?: return null
+    if (current !in -15_000_000L..-100_000L || charge !in 1L..30_000_000L) return null
+    val minutes = charge.toDouble() * 60.0 / -current.toDouble()
+    return minutes.takeIf { it.isFinite() && it in 0.0..2880.0 }?.toLong()
+}
+
+enum class HudDensity(val title: String, val metrics: List<HudMetric>?) {
+    MINIMAL("Minimal", listOf(HudMetric.CPU_LOAD, HudMetric.GPU_LOAD, HudMetric.BATTERY_POWER)),
+    STANDARD("Standard", listOf(HudMetric.CPU_LOAD, HudMetric.GPU_LOAD, HudMetric.CPU_TEMP,
+        HudMetric.GPU_TEMP, HudMetric.BATTERY_POWER, HudMetric.FREE_MEMORY)),
+    FULL("Full", HudMetric.defaultOrder),
+    CUSTOM("Custom", null);
+    fun applyTo(profile: HudProfile): HudProfile {
+        val fields = metrics ?: return profile
+        return profile.copy(metrics = fields.toSet(), metricOrder = (fields + profile.metricOrder).distinct()).sanitized()
+    }
+    companion object {
+        fun of(profile: HudProfile): HudDensity = entries.firstOrNull {
+            it.metrics == profile.selectedMetrics()
+        } ?: CUSTOM
+    }
 }

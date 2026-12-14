@@ -7,7 +7,31 @@ data class HudPixelPoint(val x: Int, val y: Int)
  * Android-independent screen placement. No sensor data, display assumptions
  * or reliance on a particular Odin resolution.
  */
+enum class HudAnchor(val title: String) {
+    FREE("Free drag"), TOP_LEFT("Top left"), TOP_CENTER("Top center"), TOP_RIGHT("Top right"),
+    BOTTOM_LEFT("Bottom left"), BOTTOM_CENTER("Bottom center"), BOTTOM_RIGHT("Bottom right");
+    companion object {
+        fun from(raw: String?): HudAnchor = entries.firstOrNull { it.name == raw } ?: FREE
+    }
+}
+
 object HudWindowPlacement {
+    fun anchored(anchor: HudAnchor, screenWidth: Int, screenHeight: Int,
+        windowWidth: Int, windowHeight: Int, margin: Int): HudPixelPoint? {
+        if (anchor == HudAnchor.FREE) return null
+        val maxX = (screenWidth.coerceAtLeast(0) - windowWidth.coerceAtLeast(0)).coerceAtLeast(0)
+        val maxY = (screenHeight.coerceAtLeast(0) - windowHeight.coerceAtLeast(0)).coerceAtLeast(0)
+        val mx = margin.coerceIn(0, maxX / 2)
+        val my = margin.coerceIn(0, maxY / 2)
+        val x = when (anchor) {
+            HudAnchor.TOP_LEFT, HudAnchor.BOTTOM_LEFT -> mx
+            HudAnchor.TOP_RIGHT, HudAnchor.BOTTOM_RIGHT -> maxX - mx
+            else -> maxX / 2
+        }
+        val y = if (anchor.name.startsWith("TOP")) my else maxY - my
+        return HudPixelPoint(x, y)
+    }
+
     fun clamp(
         x: Int, y: Int,
         screenWidth: Int, screenHeight: Int,

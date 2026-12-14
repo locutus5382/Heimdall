@@ -49,8 +49,34 @@ enum class HudMetric(val token: String, val title: String) {
     CORE_0("core0", "CPU core 0"), CORE_1("core1", "CPU core 1"),
     CORE_2("core2", "CPU core 2"), CORE_3("core3", "CPU core 3"),
     CORE_4("core4", "CPU core 4"), CORE_5("core5", "CPU core 5"),
-    CORE_6("core6", "CPU core 6"), CORE_7("core7", "CPU core 7");
+    CORE_6("core6", "CPU core 6"), CORE_7("core7", "CPU core 7"),
+    BATTERY_RUNTIME("batruntime", "Estimated battery time at current draw"),
+    POLICY_0_CLOCK("policy0_clock", "Policy 0 current clock"),
+    POLICY_0_CAP("policy0_cap", "Policy 0 permitted ceiling"),
+    POLICY_0_LIMIT("policy0_limit", "Policy 0 restriction from hardware max"),
+    POLICY_1_CLOCK("policy1_clock", "Policy 1 current clock"),
+    POLICY_1_CAP("policy1_cap", "Policy 1 permitted ceiling"),
+    POLICY_1_LIMIT("policy1_limit", "Policy 1 restriction from hardware max"),
+    POLICY_2_CLOCK("policy2_clock", "Policy 2 current clock"),
+    POLICY_2_CAP("policy2_cap", "Policy 2 permitted ceiling"),
+    POLICY_2_LIMIT("policy2_limit", "Policy 2 restriction from hardware max"),
+    POLICY_3_CLOCK("policy3_clock", "Policy 3 current clock"),
+    POLICY_3_CAP("policy3_cap", "Policy 3 permitted ceiling"),
+    POLICY_3_LIMIT("policy3_limit", "Policy 3 restriction from hardware max"),
+    POLICY_4_CLOCK("policy4_clock", "Policy 4 current clock"),
+    POLICY_4_CAP("policy4_cap", "Policy 4 permitted ceiling"),
+    POLICY_4_LIMIT("policy4_limit", "Policy 4 restriction from hardware max"),
+    POLICY_5_CLOCK("policy5_clock", "Policy 5 current clock"),
+    POLICY_5_CAP("policy5_cap", "Policy 5 permitted ceiling"),
+    POLICY_5_LIMIT("policy5_limit", "Policy 5 restriction from hardware max"),
+    POLICY_6_CLOCK("policy6_clock", "Policy 6 current clock"),
+    POLICY_6_CAP("policy6_cap", "Policy 6 permitted ceiling"),
+    POLICY_6_LIMIT("policy6_limit", "Policy 6 restriction from hardware max"),
+    POLICY_7_CLOCK("policy7_clock", "Policy 7 current clock"),
+    POLICY_7_CAP("policy7_cap", "Policy 7 permitted ceiling"),
+    POLICY_7_LIMIT("policy7_limit", "Policy 7 restriction from hardware max");
 
+    val policyId: String? get() = token.takeIf { it.startsWith("policy") }?.substringBefore("_")
     val coreIndex: Int? get() = token.takeIf { it.startsWith("core") }
         ?.removePrefix("core")?.toIntOrNull()
 
@@ -95,6 +121,9 @@ data class HudProfile(
     val categoryColors: Boolean = true,
     val showGraph: Boolean = false,
     val showLabels: Boolean = true,
+    val compactLocked: Boolean = true,
+    val textShadow: Boolean = true,
+    val canvasReadouts: Boolean = false,
 ) {
     fun sanitized(): HudProfile = copy(
         scale = scale.takeIf { it.isFinite() }?.coerceIn(0.85f, 1.25f) ?: 1f,
