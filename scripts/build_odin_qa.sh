@@ -34,6 +34,9 @@ if ! command -v java >/dev/null 2>&1 || ! java -version 2>&1 | grep -q 'version 
   printf 'ERROR: JDK 17 is required. Set JAVA_HOME to JDK 17.\n' >&2
   exit 1
 fi
+if [[ -z "${ANDROID_HOME:-}" && -n "${ANDROID_SDK_ROOT:-}" && -d "${ANDROID_SDK_ROOT:-}" ]]; then
+  export ANDROID_HOME="$ANDROID_SDK_ROOT"
+fi
 if [[ -z "${ANDROID_HOME:-}" && -d "$HOME/Library/Android/sdk" ]]; then
   export ANDROID_HOME="$HOME/Library/Android/sdk"
 fi
@@ -68,7 +71,7 @@ printf 'Building source %s using persistent local debug signing...\n' "$SHA"
 "$GRADLE" --no-daemon --stacktrace :engine:test :app:assembleDebug :app:assembleLeanDebug :app:assembleDebugAndroidTest
 # Compile the actual optimized test variant too, without requiring a device.
 "$GRADLE" --no-daemon --stacktrace -PheimdallAndroidTestBuildType=leanDebug :app:assembleLeanDebugAndroidTest
-python3 -m unittest scripts.test_verify_rc1_apk -v
+python3 -m unittest scripts.test_verify_rc1_apk scripts.test_odin_version -v
 python3 scripts/check_apk_permissions.py "$AAPT" \
   app/build/outputs/apk/debug/app-debug.apk \
   app/build/outputs/apk/leanDebug/app-leanDebug.apk
@@ -76,7 +79,7 @@ python3 scripts/check_lean_test_abi.py app/build/outputs/apk/leanDebug/app-leanD
   kotlin.LazyKt kotlin.coroutines.intrinsics.IntrinsicsKt \
   androidx.compose.runtime.MonotonicFrameClock kotlinx.coroutines.JobKt \
   kotlinx.coroutines.BuildersKt kotlinx.coroutines.CoroutineScopeKt
-"$AAPT" dump badging app/build/outputs/apk/leanDebug/app-leanDebug.apk | grep -F "package: name='com.locutus5382.heimdall'"
+"$AAPT" dump badging app/build/outputs/apk/leanDebug/app-leanDebug.apk | python3 scripts/check_odin_version.py
 
 APK="app/build/outputs/apk/leanDebug/app-leanDebug.apk"
 MANIFEST="app/build/outputs/apk/leanDebug/heimdall-apk-sha256.txt"

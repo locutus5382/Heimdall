@@ -104,6 +104,15 @@ internal class DukoMultiRunViewModel(private val repo: MultiRunDataSource) : Vie
     private var traceJob: Job? = null
     private var generation = 0L
 
+    /** Drop only rebuildable plots under memory pressure. Selection, reports,
+     * pending exports and any active read belong to the user. */
+    fun releaseInactivePlots() {
+        mutable.update { state ->
+            if (state.busy || state.tracesBusy || state.traceOverlays == null) state
+            else state.copy(traceOverlays = null)
+        }
+    }
+
     fun refresh(key: Long, force: Boolean = false) {
         if (!force && loaded && refreshKey == key) return
         if (mutable.value.pending != null || mutable.value.writing) return

@@ -288,8 +288,16 @@ class NativeRecorderEngine(
         }
     }
 
-    suspend fun stop(): Boolean = mutex.withLock {
+    suspend fun stop(): Boolean = stop(null)
+
+    // Check the session under the same mutex as finalization. A late HUD command
+    // must not cancel a new preflight or finalize the next session.
+    suspend fun stop(expectedSessionId: Long?): Boolean = mutex.withLock {
         val state = _status.value
+        if (expectedSessionId != null &&
+            (state !is RecorderStatus.Recording || state.sessionId != expectedSessionId)) {
+            return@withLock false
+        }
         if (state is RecorderStatus.Preparing) {
             // There is no session ID to finalize yet; invalidate the pending
             // hardware preflight and prevent a delayed commit.

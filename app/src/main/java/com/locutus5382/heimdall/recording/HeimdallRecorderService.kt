@@ -29,6 +29,7 @@ class HeimdallRecorderService : Service() {
     companion object {
         const val START = "com.locutus5382.heimdall.action.START"
         const val STOP = "com.locutus5382.heimdall.action.STOP"
+        const val HUD_STOP_SESSION = "com.locutus5382.heimdall.extra.HUD_STOP_SESSION"
         const val INSPECT = "com.locutus5382.heimdall.action.INSPECT"
         /** User explicitly enables the READY HUD in Tools; no sampler is started. */
         const val ARM_HUD = "com.locutus5382.heimdall.action.ARM_HUD"
@@ -204,6 +205,8 @@ class HeimdallRecorderService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
+        val expectedSession = intent?.takeIf { action == STOP && it.hasExtra(HUD_STOP_SESSION) }
+            ?.getLongExtra(HUD_STOP_SESSION, -1L)
         if (action == START || action == STOP) RecorderForensics.note(
             "RECORDER_COMMAND_" + if (action == START) "START" else "STOP")
         if (action == ARM_HUD || action == DISARM_HUD)
@@ -312,7 +315,7 @@ class HeimdallRecorderService : Service() {
                 try {
                     when (action) {
                         START -> engine.start(RecordingCadenceStore(applicationContext).intervalMs())
-                        STOP -> engine.stop()
+                        STOP -> engine.stop(expectedSession)
                         ARM_HUD -> {
                             // Even while idle, recover an abandoned session
                             // before allowing START from the overlay.

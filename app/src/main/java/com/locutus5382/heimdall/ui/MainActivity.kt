@@ -1,6 +1,11 @@
 package com.locutus5382.heimdall.ui
 
 import android.Manifest
+import android.view.KeyEvent
+import android.view.inputmethod.InputMethodManager
+import kotlinx.coroutines.flow.MutableSharedFlow
+import com.locutus5382.heimdall.ui.navigation.BifrostAction
+import com.locutus5382.heimdall.ui.navigation.controllerAction
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -47,6 +52,30 @@ class MainActivity : ComponentActivity() {
     private lateinit var diagnostics: DiagnosticsViewModel
     private val displayPrefs by lazy { getSharedPreferences("heimdall_display", MODE_PRIVATE) }
     private var fullscreenEnabled by mutableStateOf(false)
+
+    // Owned by this Activity. The overlay never asks for input focus.
+    private val navigationKeys = MutableSharedFlow<BifrostAction>(extraBufferCapacity = 8)
+    private val pressedShortcuts = mutableSetOf<Int>()
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (event.action == KeyEvent.ACTION_UP && pressedShortcuts.remove(code)) return true
+        if (code == KeyEvent.KEYCODE_BACK || event.action != KeyEvent.ACTION_DOWN ||
+            !hasWindowFocus()) return super.dispatchKeyEvent(event)
+        if (event.repeatCount > 0) return code in pressedShortcuts || super.dispatchKeyEvent(event)
+        val shortcut = controllerAction(code, false) ?: return super.dispatchKeyEvent(event)
+        if (currentFocus?.onCheckIsTextEditor() == true ||
+            getSystemService(InputMethodManager::class.java)?.isAcceptingText == true)
+            return super.dispatchKeyEvent(event)
+        if (shortcut == BifrostAction.CLOSE_BLADE) {
+            if (!onBackPressedDispatcher.hasEnabledCallbacks()) return super.dispatchKeyEvent(event)
+            onBackPressedDispatcher.onBackPressed()
+        } else if (navigationKeys.subscriptionCount.value == 0 || !navigationKeys.tryEmit(shortcut)) {
+            return super.dispatchKeyEvent(event)
+        }
+        pressedShortcuts.add(code)
+        return true
+    }
 
     private fun applyDisplayMode() {
         val controller = WindowCompat.getInsetsController(window, window.decorView)
@@ -105,7 +134,7 @@ class MainActivity : ComponentActivity() {
             val stopRecording: () -> Unit = { dashboard.stop() }
 
             BifrostV2Theme {
-                BifrostV2Shell { page, navigate ->
+                BifrostV2Shell(navigationKeys) { page, navigate ->
                     when (page) {
                         BifrostV2Destination.LIVE -> {
                             val current by dashboard.uiState.collectAsStateWithLifecycle()
@@ -150,7 +179,16 @@ class MainActivity : ComponentActivity() {
             dashboard.onOverlayPermissionChanged(Settings.canDrawOverlays(this))
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            if (::compare.isInitialized) compare.releaseInactivePlots()
+            if (::multi.isInitialized) multi.releaseInactivePlots()
+        }
+    }
+
     override fun onPause() {
+        pressedShortcuts.clear()
         AppVisibilityHub.setVisible(false)
         super.onPause()
     }

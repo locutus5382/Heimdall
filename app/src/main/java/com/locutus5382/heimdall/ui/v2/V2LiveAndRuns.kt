@@ -319,28 +319,41 @@ private fun V2TestContextCard(
     }
 }
 
+/** Avoid retaining the per-core and policy maps of sixty full device samples. */
+internal data class LivePoint(val time: Long, val cpu: Double?, val gpu: Double?,
+    val temperature: Double?, val watts: Double?) {
+    fun reading(index: Int): Double? = when (index) {
+        0 -> cpu
+        1 -> gpu
+        2 -> temperature
+        else -> watts
+    }
+}
+
+internal fun livePoint(sample: DeviceSample): LivePoint = LivePoint(
+    sample.observedElapsedMs ?: -1L,
+    sample.cpuLoadPercent?.takeIf { it in 0.0..100.0 },
+    sample.gpuLoadPercent?.takeIf { it in 0.0..100.0 },
+    sample.cpuTemperatureC?.takeIf { it in -30.0..150.0 },
+    batteryDischargeW(sample)
+)
+
 @Composable
 private fun V2LiveMetrics(recording: RecorderStatus.Recording?) {
     val sample = recording?.last
-    val recent = remember(recording?.sessionId) { mutableStateListOf<DeviceSample>() }
-    LaunchedEffect(sample) {
-        val stamp = sample?.observedElapsedMs ?: return@LaunchedEffect
-        if (stamp > (recent.lastOrNull()?.observedElapsedMs ?: Long.MIN_VALUE)) {
+    val current = remember(sample) { sample?.let(::livePoint) }
+    val recent = remember(recording?.sessionId) { mutableStateListOf<LivePoint>() }
+    LaunchedEffect(recording?.sessionId, current) {
+        if (current != null && current.time > (recent.lastOrNull()?.time ?: -1L)) {
             if (recent.size == 60) recent.removeAt(0)
-            recent.add(requireNotNull(sample))
+            recent.add(current)
         }
     }
     var focus by rememberSaveable { mutableStateOf(0) }
     var details by rememberSaveable { mutableStateOf(false) }
-    val labels = listOf("CPU LOAD", "GPU LOAD", "CPU TEMP", "BAT DRAW")
-    val units = listOf("%", "%", "°C", " W")
-    val colors = listOf(V2Palette.orange, V2Palette.cobalt, V2Palette.yellow, Color(0xFF61D8ED))
-    fun value(s: DeviceSample?, i: Int): Double? = when (i) {
-        0 -> s?.cpuLoadPercent?.takeIf { it in 0.0..100.0 }
-        1 -> s?.gpuLoadPercent?.takeIf { it in 0.0..100.0 }
-        2 -> s?.cpuTemperatureC?.takeIf { it in -30.0..150.0 }
-        else -> batteryDischargeW(s)
-    }
+    val labels = remember { listOf("CPU LOAD", "GPU LOAD", "CPU TEMP", "BAT DRAW") }
+    val units = remember { listOf("%", "%", "°C", " W") }
+    val colors = remember { listOf(V2Palette.orange, V2Palette.cobalt, V2Palette.yellow, Color(0xFF61D8ED)) }
     fun display(v: Double?, i: Int) = v?.let { formatV2Number(it, if (i < 2) 0 else 1) + units[i] } ?: "—"
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = if (maxWidth >= 500.dp) 4 else 2
@@ -353,10 +366,10 @@ private fun V2LiveMetrics(recording: RecorderStatus.Recording?) {
                         Column(Modifier.weight(1f)
                             .background(if (active) V2Palette.raised else V2Palette.panel, shape)
                             .border(if (active) 2.dp else 1.dp, if (active) colors[i] else V2Palette.divider, shape)
-                            .selectable(selected = active, role = Role.Tab, onClick = { focus = i })
+                            .v2FocusOutline().selectable(selected = active, role = Role.Tab, onClick = { focus = i })
                             .padding(10.dp)) {
                             Text(labels[i], color = V2Palette.muted, fontSize = 11.sp)
-                            Text(display(value(sample, i), i), color = colors[i], fontSize = 21.sp,
+                            Text(display(current?.reading(i), i), color = colors[i], fontSize = 21.sp,
                                 fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
                         }
                     }
@@ -365,9 +378,9 @@ private fun V2LiveMetrics(recording: RecorderStatus.Recording?) {
         }
     }
     if (recording != null) V2Surface {
-        val points = recent.map { (it.observedElapsedMs ?: 0L) to value(it, focus) }
-        val span = (points.lastOrNull()?.first ?: 0L) - (points.firstOrNull()?.first ?: 0L)
-        val valid = points.mapNotNull { it.second }
+        val points = recent.toList()
+        val span = (points.lastOrNull()?.time ?: 0L) - (points.firstOrNull()?.time ?: 0L)
+        val valid = remember(points, focus) { points.mapNotNull { it.reading(focus) } }
         Text(labels[focus] + "   ·   Last " + formatV2Time(span),
             color = V2Palette.text, fontSize = 12.sp)
         if (span <= 0L || valid.isEmpty()) {
@@ -384,9 +397,10 @@ private fun V2LiveMetrics(recording: RecorderStatus.Recording?) {
                 }
                 var previous: Offset? = null
                 var lastTime = 0L
-                points.forEach { (stamp, v) ->
-                    val dot = v?.let {
-                        Offset(size.width * ((stamp - points.first().first).toDouble() / span).toFloat(),
+                points.forEach { point ->
+                    val stamp = point.time
+                    val dot = point.reading(focus)?.let {
+                        Offset(size.width * ((stamp - points.first().time).toDouble() / span).toFloat(),
                             size.height * ((high - it) / (high - low)).toFloat())
                     }
                     if (dot != null) {
@@ -429,10 +443,16 @@ internal fun V2RunsScreen(
     LaunchedEffect(refreshKey) { model.refresh(refreshKey) }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("All") }
-    val shown = remember(state.history, query, filter) {
-        val term = query.trim().removePrefix("#")
+    var longestFirst by rememberSaveable { mutableStateOf(false) }
+    val archive = remember(state.history, longestFirst) {
         val dateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-        state.history.sortedByDescending { it.startedAtMs }.filter { run ->
+        val sorted = if (longestFirst) state.history.sortedByDescending { it.endedAtMs - it.startedAtMs }
+            else state.history.sortedByDescending { it.startedAtMs }
+        sorted.map { it to dateFormat.format(Date(it.startedAtMs)) }
+    }
+    val shown = remember(archive, query, filter) {
+        val term = query.trim().removePrefix("#")
+        archive.filter { (run, date) ->
             val matches = when (filter) {
                 "Completed" -> run.reason == "COMPLETED"
                 "Interrupted" -> run.reason != "COMPLETED"
@@ -440,7 +460,7 @@ internal fun V2RunsScreen(
             }
             matches && (term.isEmpty() || run.id.toString().contains(term) ||
                 run.reason.contains(term, ignoreCase = true) ||
-                dateFormat.format(Date(run.startedAtMs)).contains(term, ignoreCase = true))
+                date.contains(term, ignoreCase = true))
         }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -463,14 +483,17 @@ internal fun V2RunsScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(shown.size.toString() + " of " + state.history.size + " loaded runs",
                         color = V2Palette.muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    androidx.compose.material3.TextButton(onClick = { longestFirst = !longestFirst }) {
+                        Text(if (longestFirst) "Longest ↓" else "Newest ↓", fontSize = 12.sp)
+                    }
                     OutlinedButton(onClick = model::reload) { Text("REFRESH") }
                 }
             }
         }
         if (state.loadingHistory) item { Text("Loading saved runs…", color = V2Palette.muted) }
         state.notice?.let { notice -> item { Text(notice, color = V2Palette.coral) } }
-        items(shown, key = { it.id }) { session ->
-            V2RunRow(session) { onAnalyze(session.id) }
+        items(shown, key = { it.first.id }) { (session, date) ->
+            V2RunRow(session, date) { onAnalyze(session.id) }
         }
         if (shown.isEmpty() && !state.loadingHistory) item {
             V2Surface {
@@ -488,7 +511,7 @@ internal fun V2RunsScreen(
 }
 
 @Composable
-private fun V2RunRow(s: SavedSession, onSelect: () -> Unit) {
+private fun V2RunRow(s: SavedSession, date: String, onSelect: () -> Unit) {
     Row(Modifier.fillMaxWidth()
         .background(V2Palette.panel, RoundedCornerShape(11.dp))
         .border(1.dp, V2Palette.divider, RoundedCornerShape(11.dp))
@@ -501,8 +524,7 @@ private fun V2RunRow(s: SavedSession, onSelect: () -> Unit) {
             Text(formatV2Time(s.endedAtMs - s.startedAtMs) + " · " + s.samples + " samples" +
                 (s.sampleIntervalMs?.let { " · " + formatV2Number(it / 1000.0, 0) + "s cadence" } ?: ""),
                 color = V2Palette.text, fontSize = 13.sp)
-            Text(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                .format(Date(s.startedAtMs)) + " · " + s.reason.replace('_', ' ').lowercase(Locale.ROOT),
+            Text(date + " · " + s.reason.replace('_', ' ').lowercase(Locale.ROOT),
                 color = V2Palette.muted, fontSize = 11.sp)
         }
         Text("ANALYZE  ›", color = V2Palette.cyan, fontSize = 12.sp)

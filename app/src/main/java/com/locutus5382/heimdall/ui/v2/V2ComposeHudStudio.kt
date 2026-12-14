@@ -427,7 +427,7 @@ internal fun V2ComposeHudStudio() {
         }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        V2PageTitle("BIFROST / OVERLAY", "HUD Studio", "Configure your in-game instrument panel")
+        V2PageTitle("HORIZON / OVERLAY", "HUD Studio", "Configure your in-game instrument panel")
         controls()
         V2Surface {
             Text("OVERLAY PREVIEW", color = V2Palette.cyan, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)

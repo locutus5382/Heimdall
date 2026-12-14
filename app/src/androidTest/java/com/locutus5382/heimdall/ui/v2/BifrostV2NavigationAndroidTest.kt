@@ -8,6 +8,10 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.locutus5382.heimdall.ui.MainActivity
+import android.view.KeyEvent
+import com.locutus5382.heimdall.ui.navigation.BifrostAction
+import com.locutus5382.heimdall.engine.DeviceSample
+import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,5 +54,45 @@ class BifrostV2NavigationAndroidTest {
         compose.onNodeWithText("HUD Studio").performClick()
         compose.onNodeWithText("OVERLAY PREVIEW").assertExists()
         compose.onNodeWithText("Dark scene").assertExists()
+    }
+
+    @Test fun shouldersWrapAcrossAllFiveDestinations() {
+        val tabs = BifrostV2Destination.entries
+        tabs.forEachIndexed { index, tab ->
+            assertEquals(tabs[(index + 1) % tabs.size], controllerDestination(tab, BifrostAction.NEXT_TAB))
+            assertEquals(tabs[(index + tabs.size - 1) % tabs.size], controllerDestination(tab, BifrostAction.PREVIOUS_TAB))
+            assertEquals(BifrostV2Destination.RUNS, controllerDestination(tab, BifrostAction.CONTEXT_BLADE))
+        }
+    }
+
+    @Test fun gamepadLaunchesRunsAndReturnsFromStudio() {
+        fun press(key: Int) {
+            compose.waitForIdle()
+            compose.activityRule.scenario.onActivity { activity ->
+                activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+                activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+            }
+        }
+        press(KeyEvent.KEYCODE_BUTTON_X)
+        compose.onNodeWithText("Find loaded runs by ID or date").assertExists()
+        press(KeyEvent.KEYCODE_BUTTON_Y)
+        compose.onNodeWithText("Back to Runs").assertExists()
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        compose.onNodeWithText("Find loaded runs by ID or date").assertExists()
+        press(KeyEvent.KEYCODE_BUTTON_R1)
+        compose.onNodeWithContentDescription("Navigate to Compare").assertIsSelected()
+    }
+
+    @Test fun livePlotStoresOnlyUsableReadings() {
+        val sample = DeviceSample(1L, Double.NaN, 30, null, null, null, null,
+            observedElapsedMs = 18000L, gpuLoadPercent = 40.0, cpuTemperatureC = 80.0,
+            batteryCurrentUa = -1_000_000L, batteryVoltageMv = 4000, batteryPlugged = false)
+        val point = livePoint(sample)
+        assertEquals(18000L, point.time)
+        assertNull(point.reading(0))
+        assertEquals(40.0, point.reading(1)!!, 0.0)
+        assertEquals(80.0, point.reading(2)!!, 0.0)
+        assertEquals(4.0, point.reading(3)!!, 0.0)
+        assertNull(livePoint(sample.copy(batteryPlugged = true)).watts)
     }
 }

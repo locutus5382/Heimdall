@@ -69,7 +69,7 @@ internal class ComposeHudOverlay(context: Context) :
     private var disposed = false
     private var detachmentPending = false
     private var lastAttachFailureAt = 0L
-    private var stopRequested = false
+    private val stopTapGate = HudStartRetryGate()
     private var appliedPosition: HudPixelPoint? = null
     private var unlockAppliedPosition: HudPixelPoint? = null
     private var updatingWindow = false
@@ -136,11 +136,11 @@ internal class ComposeHudOverlay(context: Context) :
                 history.clear()
                 safety.reset()
                 lastAlertSampleElapsedMs = Long.MIN_VALUE
-                stopRequested = false
+                stopTapGate.reset()
                 stats.value = Hud2Snapshot(0L, 0L, 0L, null)
             }
             if (host != null || unlock != null || detachmentPending) detach()
-            publishWindowState()
+            publishWindowState(requested, permission)
             return
         }
         val currentProfile = profile.value
@@ -151,7 +151,7 @@ internal class ComposeHudOverlay(context: Context) :
             history.clear()
             safety.reset()
             lastAlertSampleElapsedMs = Long.MIN_VALUE
-            stopRequested = false
+            stopTapGate.reset()
             // Do not reset the START gate on an unchanged READY snapshot.
             // Preference changes, onResume and app visibility can all render
             // READY again before the Service acknowledges START.
@@ -162,7 +162,7 @@ internal class ComposeHudOverlay(context: Context) :
                 safety.reset()
                 lastAlertSampleElapsedMs = Long.MIN_VALUE
                 startTapGate.reset()
-                stopRequested = false
+                stopTapGate.reset()
             }
             if (currentProfile.showGraph) history.add(recording.sessionId, recording.last)
             else history.clear()
@@ -172,35 +172,48 @@ internal class ComposeHudOverlay(context: Context) :
                 safety.observe(recording.sessionId, recording.last, recording.intervalMs)
             }
         }
-        val fresh = recording?.last?.takeIf { sample ->
-            sample.observedElapsedMs?.let { it <= now && now - it <= RecordingCadence.readingFreshnessMs(recording.intervalMs) }
-                ?: false
-        }
-        stats.value = Hud2Snapshot(
-            sessionId = recording?.sessionId ?: 0L,
-            startedElapsedMs = recording?.startedElapsedMs,
-            elapsedMs = recording?.let {
-                (now - (it.startedElapsedMs ?: now)).coerceAtLeast(0L)
-            }?.let { it / 1000L * 1000L } ?: 0L,
-            persistedSamples = recording?.persistedSamples ?: 0L,
-            sample = fresh,
-            history = if (recording != null && currentProfile.showGraph && !minimized.value)
-                history.snapshot() else emptyList(),
-            intervalMs = recording?.intervalMs ?: 3_000L,
-            alert = if (recording != null) safety.visibleStateAt(now).primary else null,
-            phase = when (status) {
-                RecorderStatus.Idle -> Hud2Phase.READY
-                RecorderStatus.Preparing -> Hud2Phase.PREPARING
-                is RecorderStatus.Recording -> Hud2Phase.RECORDING
-                is RecorderStatus.Stopping, is RecorderStatus.Saving -> Hud2Phase.SAVING
-                is RecorderStatus.Finished -> Hud2Phase.FINISHED
-                is RecorderStatus.NeedsAttention -> Hud2Phase.NEEDS_ATTENTION
+        // The dock owns its clock. A new sensor sample does not change the
+        // timer, so publish once per session and rebuild on restore.
+        if (minimized.value && recording != null) {
+            val old = stats.value
+            if (old.phase != Hud2Phase.RECORDING || old.sessionId != recording.sessionId ||
+                old.startedElapsedMs != recording.startedElapsedMs || old.sample != null ||
+                old.history.isNotEmpty() || old.alert != null || old.persistedSamples != 0L) {
+                stats.value = Hud2Snapshot(sessionId = recording.sessionId, elapsedMs = 0L,
+                    persistedSamples = 0L, sample = null, phase = Hud2Phase.RECORDING,
+                    startedElapsedMs = recording.startedElapsedMs)
             }
-        )
+        } else {
+            val fresh = recording?.last?.takeIf { sample ->
+                sample.observedElapsedMs?.let { it <= now && now - it <= RecordingCadence.readingFreshnessMs(recording.intervalMs) }
+                    ?: false
+            }
+            stats.value = Hud2Snapshot(
+                sessionId = recording?.sessionId ?: 0L,
+                startedElapsedMs = recording?.startedElapsedMs,
+                elapsedMs = recording?.let {
+                    (now - (it.startedElapsedMs ?: now)).coerceAtLeast(0L)
+                }?.let { it / 1000L * 1000L } ?: 0L,
+                persistedSamples = recording?.persistedSamples ?: 0L,
+                sample = fresh,
+                history = if (recording != null && currentProfile.showGraph && !minimized.value)
+                    history.snapshot() else emptyList(),
+                intervalMs = recording?.intervalMs ?: 3_000L,
+                alert = if (recording != null) safety.visibleStateAt(now).primary else null,
+                phase = when (status) {
+                    RecorderStatus.Idle -> Hud2Phase.READY
+                    RecorderStatus.Preparing -> Hud2Phase.PREPARING
+                    is RecorderStatus.Recording -> Hud2Phase.RECORDING
+                    is RecorderStatus.Stopping, is RecorderStatus.Saving -> Hud2Phase.SAVING
+                    is RecorderStatus.Finished -> Hud2Phase.FINISHED
+                    is RecorderStatus.NeedsAttention -> Hud2Phase.NEEDS_ATTENTION
+                }
+            )
+        }
         if (detachmentPending) {
             detach()
             if (detachmentPending) {
-                publishWindowState()
+                publishWindowState(requested, permission)
                 return
             }
         }
@@ -212,12 +225,12 @@ internal class ComposeHudOverlay(context: Context) :
         )
         if (!decision.show) {
             detach()
-            publishWindowState()
+            publishWindowState(requested, permission)
             return
         }
         if (host == null && now - lastAttachFailureAt >= 3_000L) attach()
         syncProfile()
-        publishWindowState()
+        publishWindowState(requested, permission)
     }
 
     /**
@@ -225,11 +238,12 @@ internal class ComposeHudOverlay(context: Context) :
      * A requested HUD can be intentionally hidden in Heimdall, waiting for
      * an attach retry, or held during a failed-detach rollback.
      */
-    private fun publishWindowState() {
+    private fun publishWindowState(requested: Boolean = store.enabled(),
+        permission: Boolean = Settings.canDrawOverlays(app)) {
         val window = host?.view
         HudWindowStatusHub.publish(HudWindowTruth.resolve(
-            requested = store.enabled(),
-            overlayPermission = Settings.canDrawOverlays(app),
+            requested = requested,
+            overlayPermission = permission,
             appForeground = appForeground,
             detachPending = detachmentPending,
             windowAttached = window?.isAttachedToWindow == true,
@@ -271,6 +285,7 @@ internal class ComposeHudOverlay(context: Context) :
         try {
             newHost.setContent {
                 val snapshot by stats.collectAsState()
+                val displayedSession = snapshot.sessionId
                 val layout by profile.collectAsState()
                 val pinned by positionLocked.collectAsState()
                 val isMinimized by minimized.collectAsState()
@@ -284,7 +299,7 @@ internal class ComposeHudOverlay(context: Context) :
                     onLock = { store.saveLock(true) },
                     onPositionLock = { store.savePositionLock(!store.positionLocked()) },
                     onStart = ::start,
-                    onStop = ::stop,
+                    onStop = { stop(displayedSession) },
                     onMinimize = ::minimize,
                     onRestore = ::restore,
                     minimized = isMinimized,
@@ -658,14 +673,16 @@ internal class ComposeHudOverlay(context: Context) :
         }
     }
 
-    private fun stop() {
-        if (stopRequested || lastStatus !is RecorderStatus.Recording) return
-        stopRequested = true
+    private fun stop(displayedSession: Long) {
+        val recording = lastStatus as? RecorderStatus.Recording ?: return
+        if (recording.sessionId != displayedSession) return
+        if (!stopTapGate.acquire(SystemClock.elapsedRealtime())) return
         runCatching {
             app.startForegroundService(Intent(app, HeimdallRecorderService::class.java)
-                .setAction(HeimdallRecorderService.STOP))
+                .setAction(HeimdallRecorderService.STOP)
+                .putExtra(HeimdallRecorderService.HUD_STOP_SESSION, recording.sessionId))
         }.onFailure {
-            stopRequested = false
+            stopTapGate.reset()
             RecorderForensics.note("HUD_STOP_DISPATCH_FAILED")
         }
     }

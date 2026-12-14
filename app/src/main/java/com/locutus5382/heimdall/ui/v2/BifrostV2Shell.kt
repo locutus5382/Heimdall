@@ -1,6 +1,11 @@
 package com.locutus5382.heimdall.ui.v2
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.OutlinedButton
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.collect
+import com.locutus5382.heimdall.ui.navigation.BifrostAction
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.rememberScrollState
@@ -60,7 +65,7 @@ internal enum class BifrostV2Destination(val label: String, val short: String) {
 }
 
 internal object V2Palette {
-    // Obsidian: neutral surfaces; only evidence and actions receive color.
+    // Horizon surfaces and high-contrast data lanes.
     val background = Color(0xFF060B14)
     val rail = Color(0xFF0A1220)
     val panel = Color(0xFF101C2E)
@@ -85,21 +90,52 @@ internal object V2Palette {
     val quietGlow: Brush = Brush.linearGradient(listOf(panel, panel))
 }
 
+internal fun controllerDestination(current: BifrostV2Destination, action: BifrostAction): BifrostV2Destination {
+    val tabs = BifrostV2Destination.entries
+    return when (action) {
+        BifrostAction.PREVIOUS_TAB -> tabs[(current.ordinal + tabs.size - 1) % tabs.size]
+        BifrostAction.NEXT_TAB -> tabs[(current.ordinal + 1) % tabs.size]
+        BifrostAction.CONTEXT_BLADE -> BifrostV2Destination.RUNS
+        else -> current
+    }
+}
+
 @Composable
 internal fun BifrostV2Shell(
+    navigationKeys: SharedFlow<BifrostAction>? = null,
     content: @Composable (BifrostV2Destination, (BifrostV2Destination) -> Unit) -> Unit,
 ) {
     var selectedName by rememberSaveable { mutableStateOf(BifrostV2Destination.LIVE.name) }
     val destination = BifrostV2Destination.entries.firstOrNull { it.name == selectedName }
         ?: BifrostV2Destination.LIVE
-    val navigate: (BifrostV2Destination) -> Unit = { selectedName = it.name }
-    BackHandler(enabled = destination != BifrostV2Destination.LIVE) {
-        navigate(BifrostV2Destination.LIVE)
+    var studio by rememberSaveable { mutableStateOf(false) }
+    val navigate: (BifrostV2Destination) -> Unit = {
+        studio = false
+        selectedName = it.name
+    }
+    LaunchedEffect(navigationKeys) {
+        navigationKeys?.collect { action ->
+            if (action == BifrostAction.HUD_BLADE) studio = !studio
+            else {
+                val current = BifrostV2Destination.entries.firstOrNull { it.name == selectedName }
+                    ?: BifrostV2Destination.LIVE
+                navigate(controllerDestination(current, action))
+            }
+        }
+    }
+    BackHandler(enabled = studio || destination != BifrostV2Destination.LIVE) {
+        if (studio) studio = false else navigate(BifrostV2Destination.LIVE)
     }
     var collapsed by rememberSaveable { mutableStateOf(false) }
     val stateHolder = rememberSaveableStateHolder()
     val page: @Composable () -> Unit = {
-        stateHolder.SaveableStateProvider(destination.name) {
+        if (studio) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { studio = false }) { Text("Back to ${destination.label}") }
+                V2ComposeHudStudio()
+            }
+        } else stateHolder.SaveableStateProvider(destination.name) {
             content(destination, navigate)
         }
     }
@@ -134,10 +170,10 @@ internal fun BifrostV2Shell(
                         letterSpacing = 0.8.sp,
                         modifier = Modifier.padding(bottom = 7.dp))
                     BifrostV2Destination.entries.forEach { item ->
-                        V2DestinationChip(item, selected = destination == item,
+                        V2DestinationChip(item, selected = !studio && destination == item,
                             compact = true, short = short, iconsOnly = collapsed, onClick = { navigate(item) })
                     }
-                    Box(Modifier.fillMaxWidth().height(48.dp)
+                    Box(Modifier.fillMaxWidth().height(48.dp).v2FocusOutline()
                         .clickable { collapsed = !collapsed }
                         .semantics { contentDescription = if (collapsed) "Expand navigation" else "Collapse navigation" },
                         contentAlignment = Alignment.Center) {
@@ -169,7 +205,7 @@ internal fun BifrostV2Shell(
                     horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     BifrostV2Destination.entries.forEach { item ->
                         Box(Modifier.weight(1f)) {
-                            V2DestinationChip(item, selected = destination == item,
+                            V2DestinationChip(item, selected = !studio && destination == item,
                                 compact = false, short = false, onClick = { navigate(item) })
                         }
                     }

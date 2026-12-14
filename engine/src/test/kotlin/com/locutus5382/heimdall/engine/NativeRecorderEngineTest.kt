@@ -71,6 +71,25 @@ class NativeRecorderEngineTest {
         withTimeout(2_000) { while (!predicate()) delay(5) }
     }
 
+    @Test fun delayedHudStopCannotEndTheNextSession() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val store = FakeStore()
+            val engine = NativeRecorderEngine(FakeSource(), store, scope, 1_000)
+            assertTrue(engine.start())
+            val first = (engine.status.value as RecorderStatus.Recording).sessionId
+            assertTrue(engine.stop(first))
+            assertTrue(engine.start())
+            val second = (engine.status.value as RecorderStatus.Recording).sessionId
+            assertNotEquals(first, second)
+            assertFalse(engine.stop(first))
+            assertEquals(1, store.stopCalls)
+            assertEquals(second, (engine.status.value as RecorderStatus.Recording).sessionId)
+            assertTrue(engine.stop(second))
+            assertEquals(2, store.finishes)
+        } finally { scope.cancel() }
+    }
+
     @Test fun startSavesRealSamplesAndStopFinalizesSameId() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {

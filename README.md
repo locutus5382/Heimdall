@@ -1,4 +1,23 @@
-# Horizon QA / Build 35
+# Horizon QA / Build 36
+
+**Version 0.9.16-horizon-qa** is ready for local compilation and Odin testing. Android compilation and device performance remain unverified.
+
+- Inside Heimdall use L1 and R1 to cycle tabs, X to open Runs, Y to toggle HUD Studio, and B to go back. These shortcuts pause while editing text. The overlay leaves controller focus with the game.
+- In Runs, tap Newest or Longest to reorder loaded recordings. Search and status filters still apply.
+- The minimized HUD keeps the timer and recording state. Live retains four readings per chart point. When Android asks the hidden app to trim memory, inactive comparison plots can be reloaded from Compare. Saved runs, selections and reports stay intact.
+- A missed HUD Stop can be retried after five seconds. The command carries the displayed session ID. An old Stop cannot finalize a later recording.
+
+### Mac build and Odin checks
+
+Run `bash scripts/build_odin_qa.sh` from a clean checkout of `qa/v097-mac-local` with JDK 17, Android SDK 36, Build Tools 36.0.0 and Python 3.9+. Use `--install` with a connected Odin to update the existing installation. Keep your local debug signing key.
+
+1. In Tools, check Build 36 and the revision against your checkout. Test shoulder navigation, text entry and Back.
+2. Start a HUD recording over a game. Change presets, restore Custom and reorder readings. Lock, unlock, minimize, restore and hide the HUD. Verify one continuous saved run.
+3. Start another run. Tap Stop twice quickly and verify that only the current run is finalized. Start a third run and verify that it remains active.
+4. Compare two saved runs. Send Heimdall to the background, then return. Reload charts if offered and check that the run IDs and selected windows are unchanged.
+5. For performance testing repeat the same scene with the same emulator, graphics settings, cadence and cooling. Compare memory use and sampling gaps with the HUD expanded, minimized and hidden.
+
+## Horizon QA / Build 35
 
 Results shows the leading DUKO finding and its limitation. Jump to the finding or step through events in the selected range. Tap or drag horizontally across the charts to inspect the same elapsed time. Details shows up to twelve device signals with the time of each nearby bucket average. Peak buttons jump to the recorded maximum timestamp. The average at that time may differ from the raw maximum.
 
@@ -38,7 +57,7 @@ does **not** estimate FPS, modify device frequencies, require root or upload dat
 
 **Consolidated local QA branch:** [`qa/v097-mac-local`](https://github.com/locutus5382/Heimdall/tree/qa/v097-mac-local)  
 **Application ID:** `com.locutus5382.heimdall`  
-**Current source version:** `0.9.15-horizon-qa` (versionCode 35)
+**Current source version:** `0.9.16-horizon-qa` (versionCode 36)
 **Status as of 14 December 2026:** Odin QA candidate, **not** a public release or an
 Odin 2 Portal hardware-verified release.
 

@@ -252,7 +252,7 @@ internal fun V2CompareScreen(
                         fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     OutlinedButton(enabled = !state.tracesBusy && state.traceOverlays == null && !state.busy,
                         onClick = model::loadTraces) {
-                        Text(if (state.tracesBusy) "READING TRACES…" else "RETRY / LOAD A/B TIMELINES")
+                        Text(if (state.tracesBusy) "Reading traces…" else if (state.tracesIssue == null) "Load A/B charts" else "Retry A/B charts")
                     }
                     state.tracesIssue?.let { Text(it, color = V2Palette.amber, fontSize = 11.sp) }
                 }
@@ -513,9 +513,16 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel, immersive: Boolean = fal
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (section == "Diagnostics") {
         V2Surface {
+            Text("Controller shortcuts", color = V2Palette.orange, fontWeight = FontWeight.SemiBold)
+            Text("L1 / R1   Switch tabs     ·     X   Runs     ·     Y   HUD Studio     ·     B   Back",
+                color = V2Palette.text, fontSize = 12.sp)
+            Text("Shortcuts apply inside Heimdall and pause during text entry.",
+                color = V2Palette.muted, fontSize = 11.sp)
+        }
+        V2Surface {
             Text("BUILD ID", color = V2Palette.cyan,
                 fontWeight = FontWeight.Bold)
-            Text(BuildConfig.VERSION_NAME + "  ·  revision " +
+            Text(BuildConfig.VERSION_NAME + "  ·  Build " + BuildConfig.VERSION_CODE + "  ·  revision " +
                 stringResource(R.string.heimdall_build_revision),
                 color = V2Palette.text, fontSize = 11.sp)
             Text("Match this revision with the APK SHA-256 manifest " +

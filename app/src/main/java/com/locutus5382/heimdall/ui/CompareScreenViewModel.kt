@@ -177,6 +177,15 @@ internal class CompareScreenViewModel(private val repo: ComparisonDataSource) : 
         refresh(refreshKey ?: 0L, force = true)
     }
 
+    /** Drop only rebuildable plots under memory pressure. Selection, reports,
+     * pending exports and any active read belong to the user. */
+    fun releaseInactivePlots() {
+        mutable.update { state ->
+            if (state.busy || state.tracesBusy || state.traceOverlays == null) state
+            else state.copy(traceOverlays = null)
+        }
+    }
+
     fun refresh(key: Long, force: Boolean = false) {
         if (!force && loaded && refreshKey == key) return
         loaded = true
