@@ -48,6 +48,7 @@ class Hud2ReadyControlAndroidTest {
         }
         compose.onNodeWithText("READY").assertExists()
         compose.onNodeWithContentDescription("Start recording").performClick()
+        compose.onNodeWithContentDescription("Choose metrics").performClick()
         compose.onNodeWithContentDescription("Lock HUD position").performClick()
         assertEquals(1, starts)
         assertEquals(1, positionChanges)
@@ -150,8 +151,37 @@ class Hud2ReadyControlAndroidTest {
                 profile = HudProfile(),
             )
         }
-        compose.onNodeWithText("BUSY").assertExists()
+        compose.onAllNodesWithText("SAVING").assertCountEquals(2)
         compose.onNodeWithContentDescription("Start recording").assertDoesNotExist()
         compose.onNodeWithContentDescription("Stop and save recording").assertDoesNotExist()
+    }
+
+    @Test fun drawerUpdatesVisibleReadingsAndFollowsExternalRecorderState() {
+        var phase by androidx.compose.runtime.mutableStateOf(Hud2Phase.READY)
+        var profile by androidx.compose.runtime.mutableStateOf(
+            HudProfile(metrics = setOf(HudMetric.CPU_LOAD, HudMetric.GPU_CLOCK)))
+        var stops = 0
+        compose.setContent {
+            HeimdallHud2(Hud2Snapshot(1L, 62_000L, 2L, null, phase = phase),
+                profile, onProfileChange = { profile = it }, onStop = { stops++ })
+        }
+        compose.onNodeWithText("RECORD").assertExists()
+        compose.onNodeWithContentDescription("Choose metrics").performClick()
+        compose.onNodeWithText("CPU load").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(HudMetric.GPU_CLOCK), profile.selectedMetrics())
+            phase = Hud2Phase.PREPARING
+        }
+        compose.onNodeWithContentDescription("Start recording").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Stop and save recording").assertDoesNotExist()
+        compose.runOnIdle { phase = Hud2Phase.RECORDING }
+        compose.onNodeWithText("STOP").performClick()
+        compose.onNodeWithContentDescription("Close metrics").performClick()
+        compose.onNodeWithText("CPU LOAD").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(1, stops)
+            phase = Hud2Phase.FINISHED
+        }
+        compose.onNodeWithText("RECORD").assertExists()
     }
 }

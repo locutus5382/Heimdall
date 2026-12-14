@@ -1,6 +1,10 @@
 package com.locutus5382.heimdall.ui.v2
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.mutableStateListOf
+import com.locutus5382.heimdall.ui.hud2.batteryDischargeW
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -146,14 +150,13 @@ internal fun V2LiveScreen(
         return
     }
     val recording = state.status as? RecorderStatus.Recording
-    val latest = recording?.last
     BoxWithConstraints(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         val wideLayout = maxWidth >= 560.dp
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    V2PageTitle("BIFROST / LIVE", "Live observatory",
+                    V2PageTitle("HORIZON / LIVE", "Live observatory",
                         "Device telemetry and recording controls")
                 }
                 OutlinedButton(onClick = { hudSettingsOpen = true }) { Text("HUD Studio") }
@@ -167,12 +170,7 @@ internal fun V2LiveScreen(
                 V2RecorderCard(state, recording, onStart, onStop)
                 V2LiveHudEntry(compact = true) { hudSettingsOpen = true }
             }
-            V2LiveMetrics(latest)
-            var extraSignals by rememberSaveable { mutableStateOf(false) }
-            androidx.compose.material3.TextButton(onClick = { extraSignals = !extraSignals }) {
-                Text(if (extraSignals) "HIDE LOAD DETAILS" else "SHOW LOAD DETAILS", fontSize = 11.sp)
-            }
-            if (extraSignals) V2LoadSignals(latest)
+            V2LiveMetrics(recording)
             V2TestContextCard(state, onAnalyze, onRuns, onTools)
         }
     }
@@ -321,84 +319,102 @@ private fun V2TestContextCard(
     }
 }
 
-private data class LiveFact(val label: String, val reading: String, val tint: Color)
-
 @Composable
-private fun V2LiveMetrics(sample: DeviceSample?) {
-    fun percent(value: Double?) = value?.takeIf { it.isFinite() && it in 0.0..100.0 }
-        ?.let { formatV2Number(it, 0) + "%" } ?: "—"
-    fun temp(value: Double?) = value?.takeIf { it.isFinite() && it in -30.0..150.0 }
-        ?.let { formatV2Number(it) + "°C" } ?: "—"
-    fun clock(value: Long?) = value?.takeIf { it > 0 }
-        ?.let { it.toString() + " MHz" } ?: "—"
-    val facts = listOf(
-        LiveFact("CPU LOAD", percent(sample?.cpuLoadPercent), V2Palette.cyan),
-        LiveFact("GPU LOAD", percent(sample?.gpuLoadPercent), V2Palette.violet),
-        LiveFact("CPU TEMP", temp(sample?.cpuTemperatureC), V2Palette.amber),
-        LiveFact("GPU TEMP", temp(sample?.gpuTemperatureC), V2Palette.amber),
-        LiveFact("CPU CLOCK", clock(sample?.cpuClockMHz), V2Palette.cyan),
-        LiveFact("GPU CLOCK", clock(sample?.gpuClockMHz), V2Palette.violet),
-        LiveFact("FREE RAM", sample?.availableMemoryMiB?.takeIf { it >= 0 }
-            ?.let { formatV2Number(it / 1024.0) + " GiB" } ?: "—", V2Palette.text),
-        LiveFact("BATTERY", percent(sample?.batteryLevelPercent?.toDouble()), V2Palette.text),
-        LiveFact("BAT TEMP", temp(sample?.batteryTemperatureC), V2Palette.amber),
-        LiveFact("BAT DRAW", com.locutus5382.heimdall.ui.hud2.batteryDischargeW(sample)
-            ?.let { formatV2Number(it) + " W" } ?: "—", V2Palette.text),
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Text("CURRENT DEVICE READINGS", color = V2Palette.muted, fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold)
-        if (sample == null) Text("Start a recording to populate measurements.",
-            color = V2Palette.muted, fontSize = 12.sp)
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val columns = if (maxWidth >= 650.dp) 5 else if (maxWidth >= 540.dp) 4 else if (maxWidth >= 360.dp) 3 else 2
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                facts.chunked(columns).forEach { group ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        group.forEach { fact ->
-                            Box(Modifier.weight(1f)) { V2Value(fact.label, fact.reading, accent = fact.tint) }
+private fun V2LiveMetrics(recording: RecorderStatus.Recording?) {
+    val sample = recording?.last
+    val recent = remember(recording?.sessionId) { mutableStateListOf<DeviceSample>() }
+    LaunchedEffect(sample) {
+        val stamp = sample?.observedElapsedMs ?: return@LaunchedEffect
+        if (stamp > (recent.lastOrNull()?.observedElapsedMs ?: Long.MIN_VALUE)) {
+            if (recent.size == 60) recent.removeAt(0)
+            recent.add(requireNotNull(sample))
+        }
+    }
+    var focus by rememberSaveable { mutableStateOf(0) }
+    var details by rememberSaveable { mutableStateOf(false) }
+    val labels = listOf("CPU LOAD", "GPU LOAD", "CPU TEMP", "BAT DRAW")
+    val units = listOf("%", "%", "°C", " W")
+    val colors = listOf(V2Palette.orange, V2Palette.cobalt, V2Palette.yellow, Color(0xFF61D8ED))
+    fun value(s: DeviceSample?, i: Int): Double? = when (i) {
+        0 -> s?.cpuLoadPercent?.takeIf { it in 0.0..100.0 }
+        1 -> s?.gpuLoadPercent?.takeIf { it in 0.0..100.0 }
+        2 -> s?.cpuTemperatureC?.takeIf { it in -30.0..150.0 }
+        else -> batteryDischargeW(s)
+    }
+    fun display(v: Double?, i: Int) = v?.let { formatV2Number(it, if (i < 2) 0 else 1) + units[i] } ?: "—"
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth >= 500.dp) 4 else 2
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            labels.indices.chunked(columns).forEach { group ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    group.forEach { i ->
+                        val active = i == focus
+                        val shape = RoundedCornerShape(13.dp)
+                        Column(Modifier.weight(1f)
+                            .background(if (active) V2Palette.raised else V2Palette.panel, shape)
+                            .border(if (active) 2.dp else 1.dp, if (active) colors[i] else V2Palette.divider, shape)
+                            .selectable(selected = active, role = Role.Tab, onClick = { focus = i })
+                            .padding(10.dp)) {
+                            Text(labels[i], color = V2Palette.muted, fontSize = 11.sp)
+                            Text(display(value(sample, i), i), color = colors[i], fontSize = 21.sp,
+                                fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
                         }
-                        repeat(columns - group.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
         }
-        Text("Battery draw is battery-terminal discharge, not game-only power.",
-            color = V2Palette.muted, fontSize = 10.sp)
     }
-}
-
-@Composable
-private fun V2LoadSignals(sample: DeviceSample?) {
-    V2Surface {
-        Text("UTILIZATION  /  INSTANTANEOUS",
-            color = V2Palette.muted, fontWeight = FontWeight.SemiBold,
-            fontSize = 10.sp, letterSpacing = 0.6.sp)
-        V2LoadBar("CPU LOAD", sample?.cpuLoadPercent, V2Palette.cyan)
-        V2LoadBar("GPU LOAD", sample?.gpuLoadPercent, V2Palette.violet)
-        Text("Current measured sample, not a gameplay benchmark. " +
-            "See DUKO for history, coverage and percentiles.",
-            color = V2Palette.subtle, fontSize = 10.sp)
-    }
-}
-
-@Composable
-private fun V2LoadBar(label: String, value: Double?, accent: Color) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = V2Palette.muted, fontSize = 10.sp,
-                modifier = Modifier.weight(1f))
-            Text(value?.let { formatV2Number(it, 0) + "%" } ?: "—",
-                color = if (value == null) V2Palette.subtle else accent,
-                fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-        }
-        Box(Modifier.fillMaxWidth().height(6.dp)
-            .background(V2Palette.border, RoundedCornerShape(5.dp))) {
-            if (value != null && value.isFinite()) {
-                Box(Modifier.fillMaxWidth((value / 100.0).toFloat()
-                    .coerceIn(0f, 1f)).height(6.dp)
-                    .background(accent, RoundedCornerShape(5.dp)))
+    if (recording != null) V2Surface {
+        val points = recent.map { (it.observedElapsedMs ?: 0L) to value(it, focus) }
+        val span = (points.lastOrNull()?.first ?: 0L) - (points.firstOrNull()?.first ?: 0L)
+        val valid = points.mapNotNull { it.second }
+        Text(labels[focus] + "   ·   Last " + formatV2Time(span),
+            color = V2Palette.text, fontSize = 12.sp)
+        if (span <= 0L || valid.isEmpty()) {
+            Text(if (points.size < 2) "Waiting for readings…" else "No readings for this metric",
+                color = V2Palette.muted, fontSize = 12.sp)
+        } else {
+            val low = minOf(0.0, valid.minOrNull() ?: 0.0)
+            val high = if (focus < 2) 100.0 else maxOf(1.0, kotlin.math.ceil(valid.maxOrNull() ?: 1.0))
+            Text("Scale  ${display(low, focus)} – ${display(high, focus)}", color = V2Palette.muted, fontSize = 11.sp)
+            Canvas(Modifier.fillMaxWidth().height(96.dp).padding(4.dp)) {
+                for (n in 0..4) {
+                    val y = size.height * n / 4f
+                    drawLine(V2Palette.divider, Offset(0f, y), Offset(size.width, y))
+                }
+                var previous: Offset? = null
+                var lastTime = 0L
+                points.forEach { (stamp, v) ->
+                    val dot = v?.let {
+                        Offset(size.width * ((stamp - points.first().first).toDouble() / span).toFloat(),
+                            size.height * ((high - it) / (high - low)).toFloat())
+                    }
+                    if (dot != null) {
+                        if (stamp - lastTime <= recording.intervalMs * 2) {
+                            previous?.let { drawLine(colors[focus], it, dot, 2.dp.toPx()) }
+                        }
+                        drawCircle(colors[focus], 2.dp.toPx(), dot)
+                    }
+                    previous = dot
+                    lastTime = stamp
+                }
             }
+        }
+        if (focus == 3) Text("Battery discharge covers the entire device.", color = V2Palette.muted, fontSize = 11.sp)
+    } else Text("Start a recording to see live history.", color = V2Palette.muted, fontSize = 12.sp)
+    fun clock(x: Long?) = x?.takeIf { it > 0 }?.let { "$it MHz" } ?: "—"
+    fun temp(x: Double?) = display(x?.takeIf { it in -30.0..150.0 }, 2)
+    val ram = sample?.availableMemoryMiB?.takeIf { it >= 0 }?.let { formatV2Number(it / 1024.0) + " GiB" } ?: "—"
+    V2Surface {
+        Text("CPU  ${clock(sample?.cpuClockMHz)}    ·    GPU  ${clock(sample?.gpuClockMHz)}    ·    Free RAM  $ram",
+            color = V2Palette.text, fontSize = 12.sp)
+        androidx.compose.material3.TextButton(onClick = { details = !details }) {
+            Text(if (details) "Hide device details" else "Show device details")
+        }
+        if (details) {
+            val battery = sample?.batteryLevelPercent?.takeIf { it in 0..100 }?.let { "$it%" } ?: "—"
+            Text("GPU  ${temp(sample?.gpuTemperatureC)}    ·    Battery  $battery    ·    Battery temperature  ${temp(sample?.batteryTemperatureC)}",
+                color = V2Palette.muted, fontSize = 12.sp)
         }
     }
 }

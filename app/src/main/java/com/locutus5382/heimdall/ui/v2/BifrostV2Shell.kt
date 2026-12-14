@@ -61,12 +61,12 @@ internal enum class BifrostV2Destination(val label: String, val short: String) {
 
 internal object V2Palette {
     // Obsidian: neutral surfaces; only evidence and actions receive color.
-    val background = Color(0xFF101114)
-    val rail = Color(0xFF141518)
-    val panel = Color(0xFF191B20)
-    val raised = Color(0xFF25272D)
-    val border = Color(0xFF484B52)
-    val divider = Color(0xFF33363D)
+    val background = Color(0xFF060B14)
+    val rail = Color(0xFF0A1220)
+    val panel = Color(0xFF101C2E)
+    val raised = Color(0xFF192B44)
+    val border = Color(0xFF425675)
+    val divider = Color(0xFF253955)
     val text = Color(0xFFF5F6F8)
     val muted = Color(0xFFC0C3CA)
     val subtle = Color(0xFFA9ADB5)
@@ -75,12 +75,13 @@ internal object V2Palette {
     val yellow = Color(0xFFFFD65A)
     val coral = Color(0xFFFF747F)
     val teal = Color(0xFFD4D7DD)
-    val selection = Color(0xFF493021)
+    val selection = Color(0xFF3E2A23)
     // Compatibility aliases for existing data-lane call sites.
     val cyan = orange
     val violet = cobalt
     val amber = yellow
-    val surfaceGlow: Brush = Brush.linearGradient(listOf(panel, panel))
+    val horizon = Brush.linearGradient(listOf(background, Color(0xFF102342), background))
+    val surfaceGlow: Brush = Brush.linearGradient(listOf(raised, panel))
     val quietGlow: Brush = Brush.linearGradient(listOf(panel, panel))
 }
 
@@ -95,6 +96,7 @@ internal fun BifrostV2Shell(
     BackHandler(enabled = destination != BifrostV2Destination.LIVE) {
         navigate(BifrostV2Destination.LIVE)
     }
+    var collapsed by rememberSaveable { mutableStateOf(false) }
     val stateHolder = rememberSaveableStateHolder()
     val page: @Composable () -> Unit = {
         stateHolder.SaveableStateProvider(destination.name) {
@@ -102,14 +104,14 @@ internal fun BifrostV2Shell(
         }
     }
     BoxWithConstraints(
-        Modifier.fillMaxSize().background(V2Palette.background).safeDrawingPadding()
+        Modifier.fillMaxSize().background(V2Palette.horizon).safeDrawingPadding()
     ) {
         val landscape = maxWidth >= 720.dp || (maxWidth > maxHeight && maxWidth >= 560.dp)
         val short = maxHeight < 420.dp
         if (landscape) {
             Row(Modifier.fillMaxSize()) {
                 Column(
-                    Modifier.width(84.dp).fillMaxHeight()
+                    Modifier.width(if (collapsed) 60.dp else 84.dp).fillMaxHeight()
                         .background(V2Palette.rail)
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 6.dp, vertical = if (short) 6.dp else 12.dp),
@@ -128,12 +130,18 @@ internal fun BifrostV2Shell(
                             modifier = Modifier.width(if (short) 30.dp else 36.dp).height(if (short) 30.dp else 36.dp),
                         )
                     }
-                    if (!short) Text("HEIMDALL", color = V2Palette.muted, fontSize = 9.sp,
+                    if (!short && !collapsed) Text("HEIMDALL", color = V2Palette.muted, fontSize = 9.sp,
                         letterSpacing = 0.8.sp,
                         modifier = Modifier.padding(bottom = 7.dp))
                     BifrostV2Destination.entries.forEach { item ->
                         V2DestinationChip(item, selected = destination == item,
-                            compact = true, short = short, onClick = { navigate(item) })
+                            compact = true, short = short, iconsOnly = collapsed, onClick = { navigate(item) })
+                    }
+                    Box(Modifier.fillMaxWidth().height(48.dp)
+                        .clickable { collapsed = !collapsed }
+                        .semantics { contentDescription = if (collapsed) "Expand navigation" else "Collapse navigation" },
+                        contentAlignment = Alignment.Center) {
+                        Text(if (collapsed) "›" else "‹", color = V2Palette.muted, fontSize = 23.sp)
                     }
                 }
                 Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -177,6 +185,7 @@ private fun V2DestinationChip(
     selected: Boolean,
     compact: Boolean,
     short: Boolean,
+    iconsOnly: Boolean = false,
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -199,7 +208,7 @@ private fun V2DestinationChip(
         Column(horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(3.dp)) {
             V2NavGlyph(tab, if (selected) V2Palette.orange else ink, if (short) 16 else 20)
-            Text(tab.label, color = ink, fontSize = if (compact) 11.sp else 10.sp,
+            if (!iconsOnly) Text(tab.label, color = ink, fontSize = if (compact) 11.sp else 10.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1)
         }

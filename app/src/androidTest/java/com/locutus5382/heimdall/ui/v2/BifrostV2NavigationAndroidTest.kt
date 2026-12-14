@@ -23,7 +23,7 @@ class BifrostV2NavigationAndroidTest {
     @Test fun recorderControlsAndAnalyticsHaveDirectPaths() {
         compose.onNodeWithText("Live observatory").assertExists()
         compose.onNodeWithText("START").assertExists()
-        compose.onNodeWithText("STOP & SAVE").assertExists()
+        compose.onNodeWithText("STOP & SAVE").assertDoesNotExist()
         compose.onNodeWithContentDescription("Navigate to Analyze").performClick()
         compose.onNodeWithText("Analysis").assertExists()
         compose.onNodeWithText("DUKO / RECORDED EVIDENCE").assertExists()

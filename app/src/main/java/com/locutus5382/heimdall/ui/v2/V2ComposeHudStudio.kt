@@ -134,6 +134,8 @@ internal fun V2ComposeHudStudio() {
     var customOpen by rememberSaveable { mutableStateOf(false) }
     var policiesOpen by rememberSaveable { mutableStateOf(false) }
     var previewLocked by rememberSaveable { mutableStateOf(false) }
+    var previewRecording by rememberSaveable { mutableStateOf(true) }
+    var previewMinimized by rememberSaveable { mutableStateOf(false) }
     val appearance: @Composable () -> Unit = {
     V2Surface {
         Text("APPEARANCE / HUD STUDIO",
@@ -413,7 +415,7 @@ internal fun V2ComposeHudStudio() {
                 "HUD requested and safely hidden while Heimdall is in the foreground."
             hudWindow.reason == "NOT_ATTACHED" ->
                 "HUD requested but not attached. Check the overlay permission and recorder service."
-            else -> "HUD requested. Open your game to use READY / START or STOP & SAVE."
+            else -> "HUD requested. Open your game to use RECORD or STOP."
         }, color = V2Palette.muted, fontSize = 11.sp)
         if (enabled && permission) {
             Text(
@@ -426,8 +428,8 @@ internal fun V2ComposeHudStudio() {
             )
         }
         issue?.let { Text(it, color = V2Palette.coral, fontSize = 11.sp) }
-        Text("PIN locks movement while keeping recording buttons usable. " +
-            "TOUCH-THROUGH locks HUD touches with a separate 48dp unlock chip. Android 12+ may dim the locked HUD to let game taps pass. " +
+        Text("Open the sliders and choose PIN POSITION to prevent movement while keeping recording buttons usable. " +
+            "The padlock sends touches to your game and leaves a separate unlock button. Android 12+ may dim the locked HUD to let game taps pass. " +
             "Quick Settings and notification remain independent controls.",
             color = V2Palette.subtle, fontSize = 10.sp)
         }
@@ -454,11 +456,16 @@ internal fun V2ComposeHudStudio() {
                         runCatching { manager?.maximumObscuringOpacityForTouch ?: .8f }.getOrDefault(.8f))
                 } else 1f
                 Box(Modifier.alpha(previewAlpha)) {
-                    HeimdallHud2(preview, config.copy(locked = lockedPreview), positionLocked = positionLocked,
+                    HeimdallHud2(if (previewRecording) preview else Hud2Snapshot(0L, 0L, 0L, null), config.copy(locked = lockedPreview), positionLocked = positionLocked,
+                        onStart = { previewRecording = true }, onStop = { previewRecording = false },
+                        onMinimize = { previewMinimized = true }, onRestore = { previewMinimized = false },
+                        minimized = previewMinimized, onLock = { previewLocked = true },
+                        onProfileChange = { store.save(it); config = store.read() },
+                        onPositionLock = { store.savePositionLock(!store.positionLocked()) },
                         demo = true, windowOpacity = previewAlpha)
                 }
             }
-            Text("Demo data only · locked preview models the platform opacity cap. Scroll preview if needed.",
+            Text("Record and Stop simulate a session here. Metric and pin changes apply to the real HUD.",
                 color = V2Palette.muted, fontSize = 10.sp)
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {

@@ -1,5 +1,10 @@
 package com.locutus5382.heimdall.ui.hud2
 
+import android.os.SystemClock
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.*
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -8,8 +13,6 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalConfiguration
 import kotlin.math.roundToInt
@@ -40,7 +43,7 @@ import com.locutus5382.heimdall.engine.*
 import java.util.Locale
 
 /** One production renderer for BOTH WindowManager and HUD Studio.
- * No new sensor polling, no animations and no mutable global chart arrays.
+ * No new sensor polling, only the dock indicator ticks independently.
  * Based on PULSE's tiered Compose overlay approach, with Heimdall visuals.
  */
 enum class Hud2Phase { READY, PREPARING, RECORDING, SAVING, FINISHED, NEEDS_ATTENTION }
@@ -55,6 +58,7 @@ data class Hud2Snapshot(
     val alert: HudSafetyAlert? = null,
     val phase: Hud2Phase = Hud2Phase.READY,
     val intervalMs: Long = 2_000L,
+    val startedElapsedMs: Long? = null,
 )
 
 private object Ink {
@@ -65,8 +69,8 @@ private object Ink {
     val white = Color(0xFFF5F7FA)
     val muted = Color(0xFFE0E2E7)
     val line = Color(0xFF3A414B)
-    val panel = Color(0xFF191B20)
-    val inner = Color(0xFF08090B)
+    val panel = Color(0xFF111E32)
+    val inner = Color(0xFF070E1B)
 }
 
 private fun number(value: Double?, decimals: Int = 0): String =
@@ -159,6 +163,7 @@ fun HeimdallHud2(
     positionLocked: Boolean = false,
     demo: Boolean = false,
     windowOpacity: Float = 1f,
+    onProfileChange: (HudProfile) -> Unit = {},
 ) {
     val p = remember(profile) { profile.sanitized() }
     if (minimized) {
@@ -174,7 +179,9 @@ fun HeimdallHud2(
         HudPrecisionFit.plan(p, values, configuration.screenWidthDp,
             configuration.screenHeightDp, systemFontScale)
     }
-    val width = fit.widthDp
+    var drawer by remember(p.locked) { mutableStateOf(false) }
+    val width = if (p.locked) fit.widthDp else fit.widthDp.coerceAtLeast(
+        minOf(if (drawer) 300 else 248, (configuration.screenWidthDp - 16).coerceAtLeast(1)))
     val compact = p.locked && p.compactLocked
     val textStyle = remember(p.textShadow) {
         TextStyle(shadow = if (p.textShadow) Shadow(Color.Black, Offset(1.5f, 1.5f), 4f) else null)
@@ -221,91 +228,90 @@ fun HeimdallHud2(
                     style = textStyle, fontFamily = FontFamily.Monospace)
             }
         }
-        // The experimental Canvas paints readouts only. Window ownership, status,
-        // controls, graphs and unlock chip still use the same Compose host.
-        val readouts = remember(values, p.categoryColors, state.sample,
-            state.elapsedMs.takeIf { HudMetric.ELAPSED in values },
-            state.persistedSamples.takeIf { HudMetric.SAMPLE_COUNT in values }, state.phase) {
-            values.map { metric ->
-                val (name, value) = reading(metric, state)
-                PrecisionReadout(metric, name, value, metricTint(metric, p))
-            }
-        }
-        if (p.canvasReadouts && p.locked) {
-            PrecisionCanvasReadouts(readouts, fit, p.showLabels, p.textShadow, demo)
+        if (drawer) {
+            MetricDrawer(p, positionLocked, onPositionLock, onProfileChange)
         } else {
-            Column(Modifier.fillMaxWidth().drawWithContent {
-                if (demo) drawContent()
-                else {
-                    val started = System.nanoTime()
-                    drawContent()
-                    HudPrecisionDiagnostics.record(false, System.nanoTime() - started)
+            // The experimental Canvas paints readouts only. Window ownership, status,
+            // controls, graphs and unlock chip still use the same Compose host.
+            val readouts = remember(values, p.categoryColors, state.sample,
+                state.elapsedMs.takeIf { HudMetric.ELAPSED in values },
+                state.persistedSamples.takeIf { HudMetric.SAMPLE_COUNT in values }, state.phase) {
+                values.map { metric ->
+                    val (name, value) = reading(metric, state)
+                    PrecisionReadout(metric, name, value, metricTint(metric, p))
                 }
-            }, verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 3.dp)) {
-                if (fit.table) {
-                    readouts.forEach { item ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            if (p.showLabels) Text(item.label, color = Ink.muted,
-                                fontSize = (10f * fit.fontScale).sp, style = textStyle,
-                                modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(item.value, color = item.tint, fontWeight = FontWeight.SemiBold,
-                                fontFamily = FontFamily.Monospace, textAlign = TextAlign.End,
-                                style = textStyle, modifier = Modifier.weight(1.05f),
-                                fontSize = (11f * fit.fontScale).sp, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis)
-                        }
+            }
+            if (p.canvasReadouts && p.locked) {
+                PrecisionCanvasReadouts(readouts, fit, p.showLabels, p.textShadow, demo)
+            } else {
+                Column(Modifier.fillMaxWidth().drawWithContent {
+                    if (demo) drawContent()
+                    else {
+                        val started = System.nanoTime()
+                        drawContent()
+                        HudPrecisionDiagnostics.record(false, System.nanoTime() - started)
                     }
-                } else {
-                    val columns = fit.columns
-                    readouts.chunked(columns).forEach { group ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            group.forEach { item ->
-                                Box(Modifier.weight(1f)) {
-                                    PrecisionHudValue(item, fit, p.showLabels, textStyle)
-                                }
+                }, verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 3.dp)) {
+                    if (fit.table) {
+                        readouts.forEach { item ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                if (p.showLabels) Text(item.label, color = Ink.muted,
+                                    fontSize = (10f * fit.fontScale).sp, style = textStyle,
+                                    modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(item.value, color = item.tint, fontWeight = FontWeight.SemiBold,
+                                    fontFamily = FontFamily.Monospace, textAlign = TextAlign.End,
+                                    style = textStyle, modifier = Modifier.weight(1.05f),
+                                    fontSize = (11f * fit.fontScale).sp, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis)
                             }
-                            repeat(columns - group.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    } else {
+                        val columns = fit.columns
+                        readouts.chunked(columns).forEach { group ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                group.forEach { item ->
+                                    Box(Modifier.weight(1f)) {
+                                        PrecisionHudValue(item, fit, p.showLabels, textStyle)
+                                    }
+                                }
+                                repeat(columns - group.size) { Spacer(Modifier.weight(1f)) }
+                            }
                         }
                     }
                 }
             }
-        }
 
-        if (p.showGraph && state.history.size >= 2) HudHistory(state.history, panelAlpha, state.intervalMs)
-        state.alert?.let { alert ->
-            Text(alert.shortLabel, color = Ink.coral, fontSize = (10f * fit.fontScale).sp, style = textStyle,
-                fontWeight = FontWeight.SemiBold, maxLines = 1,
-                overflow = TextOverflow.Ellipsis)
+            if (p.showGraph && state.history.size >= 2) HudHistory(state.history, panelAlpha, state.intervalMs)
+            state.alert?.let { alert ->
+                Text(alert.shortLabel, color = Ink.coral, fontSize = (10f * fit.fontScale).sp, style = textStyle,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+            }
         }
-        if (p.locked) {
-            // The separate 48dp unlock chip stays available. No extra
-            // locked-HUD footer that consumes game screen space.
-        } else {
-            // Dedicated touch row: larger tap targets and no competing footer label.
-            Row(Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+        if (!p.locked) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
+                val primary = Modifier.weight(1f)
                 when (state.phase) {
                     Hud2Phase.READY, Hud2Phase.FINISHED ->
-                        Action("START", Ink.cyan, "Start recording", onStart, Modifier.weight(1.05f))
+                        Action("RECORD", Ink.cyan, "Start recording", onStart, primary)
                     Hud2Phase.RECORDING ->
-                        Action("STOP", Ink.coral, "Stop and save recording", onStop,
-                            Modifier.weight(1.05f))
-                    else -> Box(Modifier.weight(1.05f).heightIn(min = 36.dp),
-                        contentAlignment = Alignment.Center) {
-                        Text("BUSY", color = Ink.amber, fontSize = 9.sp)
+                        Action("STOP", Ink.coral, "Stop and save recording", onStop, primary)
+                    else -> Box(primary.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                        Text(when (state.phase) {
+                            Hud2Phase.PREPARING -> "STARTING"
+                            Hud2Phase.SAVING -> "SAVING"
+                            else -> "REVIEW"
+                        }, color = Ink.amber, fontSize = 10.sp, maxLines = 1)
                     }
                 }
-                Action(if (positionLocked) "UNPIN" else "PIN", Ink.amber,
-                    if (positionLocked) "Unlock HUD position" else "Lock HUD position",
-                    onPositionLock, Modifier.weight(.9f))
-                Action("⌄", Ink.cyan, "Minimize Heimdall HUD to edge dock",
-                    onMinimize, Modifier.weight(.6f))
-                // An icon-only touch-lock action is less ambiguous than
-                // "PASS": it passes gameplay taps through the main HUD.
-                // The independent 48dp unlock chip remains touchable.
+                Action(if (drawer) "DONE" else "", Ink.cyan,
+                    if (drawer) "Close metrics" else "Choose metrics",
+                    { drawer = !drawer }, Modifier.width(48.dp), sliders = !drawer)
                 Action("", Ink.muted, "Lock touches; use separate unlock chip",
-                    onLock, Modifier.weight(.65f), touchLockIcon = true)
+                    onLock, Modifier.width(48.dp), touchLockIcon = true)
+                Action("›", Ink.muted, "Minimize Heimdall HUD to edge dock",
+                    onMinimize, Modifier.width(48.dp))
             }
         }
     }
@@ -324,62 +330,72 @@ private fun MinimizedHudDock(
     onRestore: () -> Unit,
     positionLocked: Boolean,
 ) {
+    val recording = state.phase == Hud2Phase.RECORDING
+    var bright by remember { mutableStateOf(true) }
+    var now by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(recording, state.sessionId) {
+        bright = true
+        while (recording) {
+            now = SystemClock.elapsedRealtime()
+            delay(600L)
+            bright = !bright
+        }
+    }
     val statusText = when (state.phase) {
-        Hud2Phase.RECORDING -> "REC " + time(state.elapsedMs)
+        Hud2Phase.RECORDING -> time(state.startedElapsedMs?.let { now - it } ?: state.elapsedMs)
         Hud2Phase.READY, Hud2Phase.FINISHED -> "READY"
         Hud2Phase.PREPARING -> "STARTING"
         Hud2Phase.SAVING -> "SAVING"
         Hud2Phase.NEEDS_ATTENTION -> "REVIEW"
     }
-    val tint = when (state.phase) {
-        Hud2Phase.RECORDING -> Ink.coral
-        Hud2Phase.READY, Hud2Phase.FINISHED -> Ink.cyan
-        else -> Ink.amber
-    }
-    Row(
-        Modifier.widthIn(min = 142.dp, max = 194.dp)
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(Ink.inner.copy(alpha = profile.opacity.coerceAtLeast(.70f)))
-            .border(1.dp, tint.copy(alpha = .65f), RoundedCornerShape(10.dp))
-            .testTag("hud2-minimized")
-            .padding(start = 4.dp, end = 3.dp, top = 3.dp, bottom = 3.dp),
+    val tint = if (recording) Ink.coral else Ink.amber
+    val shape = RoundedCornerShape(14.dp)
+    Row(Modifier.heightIn(min = 48.dp).clip(shape)
+        .background(Ink.inner.copy(alpha = profile.opacity.coerceAtLeast(.70f)))
+        .border(1.dp, tint.copy(alpha = .55f), shape)
+        .testTag("hud2-minimized")
+        .then(if (profile.locked || positionLocked) Modifier else Modifier.pointerInput(Unit) {
+            detectDragGestures(onDragEnd = onSettle, onDragCancel = onSettle) { change, drag ->
+                change.consume()
+                onDrag(drag.x, drag.y)
+            }
+        })
+        .clickable(onClick = onRestore)
+        .semantics { contentDescription = "Expand Heimdall HUD" }
+        .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        // A narrow handle moves the dock without fighting its expand action.
-        Box(Modifier.width(31.dp).heightIn(min = 40.dp)
-            .then(if (profile.locked || positionLocked) Modifier
-                else Modifier.pointerInput(Unit) {
-                    detectDragGestures(
-                        onDragEnd = onSettle,
-                        onDragCancel = onSettle,
-                    ) { change, drag ->
-                        change.consume()
-                        onDrag(drag.x, drag.y)
-                    }
-                }),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("⠿", color = Ink.muted, fontSize = 21.sp)
-        }
-        Box(Modifier.size(6.dp)
-            .background(tint, RoundedCornerShape(4.dp)))
-        Text(statusText,
-            modifier = Modifier.weight(1f),
-            color = Ink.white, fontWeight = FontWeight.SemiBold,
-            fontSize = (10f * profile.textScale).sp,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Box(Modifier.size(42.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(tint.copy(alpha = .12f))
-            .border(1.dp, tint.copy(alpha = .30f), RoundedCornerShape(8.dp))
-            .clickable(onClick = onRestore)
-            .semantics { contentDescription = "Expand Heimdall HUD" },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("⤢", color = tint, fontSize = 18.sp,
-                fontWeight = FontWeight.Bold)
+        horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        if (recording) Box(Modifier.size(8.dp).background(
+            tint.copy(alpha = if (bright) 1f else .3f), RoundedCornerShape(4.dp)))
+        Text(statusText, color = Ink.white, fontWeight = FontWeight.SemiBold,
+            fontFamily = FontFamily.Monospace, fontSize = (12f * profile.textScale).sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun MetricDrawer(p: HudProfile, pinned: Boolean, pin: () -> Unit,
+    save: (HudProfile) -> Unit) {
+    val selected = p.selectedMetrics()
+    val limit = p.layout.metricLimit()
+    val height = (LocalConfiguration.current.screenHeightDp - 132).coerceIn(72, 218)
+    Text("Metrics  ${selected.size}/$limit" + if (selected.size == limit) "   ·   Remove one to add another" else "",
+        color = Ink.muted, fontSize = 11.sp)
+    Column(Modifier.fillMaxWidth().heightIn(max = height.dp).verticalScroll(rememberScrollState())) {
+        Action(if (pinned) "UNPIN POSITION" else "PIN POSITION", Ink.amber,
+            if (pinned) "Unlock HUD position" else "Lock HUD position", pin, Modifier.fillMaxWidth())
+        p.layout.supportedMetrics().forEach { metric ->
+            val active = metric in selected
+            val enabled = if (active) selected.size > 1 else selected.size < limit
+            Row(Modifier.fillMaxWidth()
+                .background(if (active) Ink.panel else Color.Transparent)
+                .clickable(enabled = enabled) { p.withMetricToggled(metric)?.let(save) }
+                .heightIn(min = 44.dp).padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(if (active) "✓" else "+", color = if (active) Ink.cyan else Ink.muted,
+                    modifier = Modifier.width(24.dp), fontSize = 15.sp)
+                Text(metric.title, color = if (enabled || active) Ink.white else Ink.muted.copy(alpha = .6f),
+                    fontSize = 12.sp)
+            }
         }
     }
 }
@@ -387,23 +403,25 @@ private fun MinimizedHudDock(
 @Composable
 private fun Action(
     label: String, color: Color, meaning: String, callback: () -> Unit,
-    modifier: Modifier = Modifier, touchLockIcon: Boolean = false,
+    modifier: Modifier = Modifier, touchLockIcon: Boolean = false, sliders: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(8.dp)
-    Box(
-        modifier
-            .heightIn(min = 36.dp)
-            .clip(shape)
-            .background(if (label == "STOP" || label == "START") color else Ink.inner.copy(alpha = .92f))
-            .border(1.dp, if (label == "STOP" || label == "START") color else Ink.line, shape)
-            .clickable(onClick = callback)
-            .semantics { contentDescription = meaning },
-        contentAlignment = Alignment.Center,
-    ) {
+    val shape = RoundedCornerShape(10.dp)
+    val primary = label == "STOP" || label == "RECORD"
+    Box(modifier.heightIn(min = 48.dp).clip(shape)
+        .background(if (primary) color else Ink.panel)
+        .border(1.dp, if (primary) color else Ink.line, shape)
+        .clickable(onClick = callback)
+        .semantics { contentDescription = meaning }, contentAlignment = Alignment.Center) {
         if (touchLockIcon) TouchLockIcon(color)
-        else Text(label, fontSize = 10.sp, color = if (label == "STOP" || label == "START") Ink.inner else Ink.white,
-            fontWeight = FontWeight.Bold, maxLines = 1,
-            overflow = TextOverflow.Ellipsis)
+        else if (sliders) Canvas(Modifier.size(20.dp)) {
+            for (i in 1..3) {
+                val y = size.height * i / 4f
+                drawLine(color, Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx())
+                drawCircle(color, 2.5.dp.toPx(), Offset(size.width * (if (i == 2) .7f else .3f), y))
+            }
+        } else Text(label, fontSize = if (label == "›") 24.sp else 10.sp,
+            color = if (primary) Ink.inner else Ink.white,
+            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

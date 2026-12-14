@@ -1,4 +1,12 @@
-# Obsidian QA / Build 32
+# Horizon QA / Build 33
+
+The expanded HUD keeps Record or Stop beside the metric selector, touch lock and edge dock. Stop saves the current recording. Use the sliders to choose up to eight displayed metrics or pin the position. The padlock passes touches through to the game. Tap the separate unlock chip to regain control. Tap the minimized timer to restore the HUD. Drag it to reposition it. HUD Studio simulates recording and keeps display preferences.
+
+Live shows up to 60 samples observed while the screen is open. Tap CPU load, GPU load, CPU temperature or battery draw to change the chart. Returning to Live starts a fresh chart. Use Analysis for recorded history.
+
+Android compilation, instrumentation and on-device testing are pending.
+
+## Obsidian QA / Build 32
 
 The active V2 interface uses neutral Obsidian surfaces, orange CPU/primary, cobalt GPU/run B, yellow thermal/caution and coral stop/error. A/B charts use line pattern as well as color. The landscape A/B result workspace pins the header and gives the metrics and traces independently bounded scroll regions; narrow/short layouts and expanded setup/export use page scrolling. Tap a metric to select its historical trace. Battery power reuses the exact observation accepted by the existing energy accumulator; all 12 comparison metrics now have bounded historical timelines from the same existing read pass. No additional polling or schema changes.
 
@@ -12,7 +20,7 @@ does **not** estimate FPS, modify device frequencies, require root or upload dat
 
 **Consolidated local QA branch:** [`qa/v097-mac-local`](https://github.com/locutus5382/Heimdall/tree/qa/v097-mac-local)  
 **Application ID:** `com.locutus5382.heimdall`  
-**Current source version:** `0.9.11-hud-precision-qa` (versionCode 31)  
+**Current source version:** `0.9.13-horizon-qa` (versionCode 33)
 **Status as of 14 December 2026:** Odin QA candidate, **not** a public release or an
 Odin 2 Portal hardware-verified release.
 

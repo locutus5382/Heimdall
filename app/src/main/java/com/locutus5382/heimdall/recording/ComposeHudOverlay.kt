@@ -178,6 +178,7 @@ internal class ComposeHudOverlay(context: Context) :
         }
         stats.value = Hud2Snapshot(
             sessionId = recording?.sessionId ?: 0L,
+            startedElapsedMs = recording?.startedElapsedMs,
             elapsedMs = recording?.let {
                 (now - (it.startedElapsedMs ?: now)).coerceAtLeast(0L)
             }?.let { it / 1000L * 1000L } ?: 0L,
@@ -278,6 +279,7 @@ internal class ComposeHudOverlay(context: Context) :
                     onDrag = { dx, dy -> move(dx, dy) },
                     onSettle = ::settle,
                     onCycle = ::cycle,
+                    onProfileChange = store::save,
                     onLock = { store.saveLock(true) },
                     onPositionLock = { store.savePositionLock(!store.positionLocked()) },
                     onStart = ::start,
