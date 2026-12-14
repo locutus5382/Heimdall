@@ -47,6 +47,7 @@ sealed interface RecorderStatus {
         val persistedSamples: Long,
         val last: DeviceSample? = null,
         val startedElapsedMs: Long? = null,
+        val intervalMs: Long = 2_000L,
     ) : RecorderStatus
     data class Stopping(val sessionId: Long) : RecorderStatus
     data class Saving(val sessionId: Long) : RecorderStatus

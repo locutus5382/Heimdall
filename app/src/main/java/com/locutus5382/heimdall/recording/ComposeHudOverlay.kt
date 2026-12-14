@@ -26,6 +26,7 @@ import com.locutus5382.heimdall.engine.HudProfile
 import com.locutus5382.heimdall.engine.HudSafetyAlertEngine
 import com.locutus5382.heimdall.engine.HudStartRetryGate
 import com.locutus5382.heimdall.engine.HudTelemetryHistory
+import com.locutus5382.heimdall.engine.RecordingCadence
 import com.locutus5382.heimdall.engine.RecorderStatus
 import com.locutus5382.heimdall.ui.hud2.HeimdallHud2
 import com.locutus5382.heimdall.ui.hud2.Hud2Snapshot
@@ -129,11 +130,11 @@ internal class ComposeHudOverlay(context: Context) :
             val timestamp = recording.last?.observedElapsedMs
             if (timestamp != null && timestamp > lastAlertSampleElapsedMs) {
                 lastAlertSampleElapsedMs = timestamp
-                safety.observe(recording.sessionId, recording.last)
+                safety.observe(recording.sessionId, recording.last, recording.intervalMs)
             }
         }
         val fresh = recording?.last?.takeIf { sample ->
-            sample.observedElapsedMs?.let { it <= now && now - it <= 5_000L }
+            sample.observedElapsedMs?.let { it <= now && now - it <= RecordingCadence.readingFreshnessMs(recording.intervalMs) }
                 ?: false
         }
         stats.value = Hud2Snapshot(

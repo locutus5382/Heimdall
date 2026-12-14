@@ -85,6 +85,7 @@ class HudSafetyAlertEngine {
     private var previousBatteryConcern = false
     private var batterySensorLost = false
     private var lastState = HudSafetyState()
+    private var cadenceMs = 2_000L
 
     fun reset() {
         sessionId = null
@@ -105,23 +106,24 @@ class HudSafetyAlertEngine {
      */
     fun visibleStateAt(nowElapsedMs: Long): HudSafetyState {
         val observed = lastElapsedMs ?: return HudSafetyState()
-        if (nowElapsedMs < observed || nowElapsedMs - observed > 4_000L) {
+        if (nowElapsedMs < observed || nowElapsedMs - observed > RecordingCadence.alertFreshnessMs(cadenceMs)) {
             return HudSafetyState(batteryTemperatureUnknown = true)
         }
         return lastState
     }
 
-    fun observe(recordingSessionId: Long, sample: DeviceSample?): HudSafetyState {
+    fun observe(recordingSessionId: Long, sample: DeviceSample?, intervalMs: Long = 2_000L): HudSafetyState {
         if (sessionId != recordingSessionId) {
             reset()
             sessionId = recordingSessionId
         }
+        cadenceMs = intervalMs
         // Only a real new monotonic sample advances a duration timer.
         val now = sample?.observedElapsedMs ?: return lastState
         val old = lastElapsedMs
         if (old != null && now <= old) return lastState
         // Never bridge an unknown sensor interval or an extended sampler outage.
-        if (old != null && now - old > 4_000L) {
+        if (old != null && now - old > RecordingCadence.alertFreshnessMs(cadenceMs)) {
             warm.reset()
             hot.reset()
             persistent.reset()

@@ -179,7 +179,7 @@ class NativeRecorderEngine(
                     throw cancel
                 } catch (_: Exception) { null }
                 _status.value = RecorderStatus.Recording(
-                    id, 0L, startedElapsedMs = sessionStart
+                    id, 0L, startedElapsedMs = sessionStart, intervalMs = sessionIntervalMs
                 )
                 // Only durable appended rows count; never silently synthesize
                 // a sample or replace an unfinished original session.

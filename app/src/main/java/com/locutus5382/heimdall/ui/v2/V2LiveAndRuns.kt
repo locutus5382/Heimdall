@@ -259,28 +259,30 @@ private fun V2RecorderCard(
 private fun V2SamplingMode(state: DashboardUiState) {
     val context = LocalContext.current.applicationContext
     val store = remember(context) { RecordingCadenceStore(context) }
-    var lightweight by remember(store) { mutableStateOf(store.intervalMs() == 3_000L) }
+    var interval by remember(store) { mutableStateOf(store.intervalMs()) }
     val canChange = !state.commandPending &&
         (state.status is RecorderStatus.Idle || state.status is RecorderStatus.Finished ||
             (state.status is RecorderStatus.NeedsAttention && state.status.sessionId == null))
     Text("NEXT RECORDING · SAMPLING", color = V2Palette.muted, fontSize = 10.sp,
         fontWeight = FontWeight.Bold)
     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        OutlinedButton(onClick = { store.setLightweight(false); lightweight = false },
-            enabled = canChange, modifier = Modifier.weight(1f)) {
-            Text("Standard · 2s", fontSize = 11.sp,
-                fontWeight = if (!lightweight) FontWeight.Bold else FontWeight.Normal)
-        }
-        OutlinedButton(onClick = { store.setLightweight(true); lightweight = true },
-            enabled = canChange, modifier = Modifier.weight(1f)) {
-            Text("Lightweight · 3s", fontSize = 11.sp,
-                fontWeight = if (lightweight) FontWeight.Bold else FontWeight.Normal)
+        listOf(1_000L to "Precision · 1s", 3_000L to "Balanced · 3s",
+            5_000L to "Lightweight · 5s").forEach { (ms, label) ->
+            OutlinedButton(onClick = { store.setIntervalMs(ms); interval = ms },
+                enabled = canChange, modifier = Modifier.weight(1f)) {
+                Text(label, fontSize = 11.sp, color = if (interval == ms)
+                    V2Palette.cyan else V2Palette.muted,
+                    fontWeight = if (interval == ms) FontWeight.Bold else FontWeight.Normal)
+            }
         }
     }
-    Text(
-        (if (lightweight) "Selected: Lightweight · fewer readings, lower time resolution."
-         else "Selected: Standard · full two-second cadence.") +
-            if (!canChange) " Mode is locked during recording." else "",
+    val active = state.status as? RecorderStatus.Recording
+    Text(if (active != null) "Recording: " + active.intervalMs / 1000L + "s · locked"
+        else when (interval) {
+            1_000L -> "Precision · 3,600 nominal samples/hour"
+            5_000L -> "Lightweight · 720 nominal samples/hour"
+            else -> "Balanced · 1,200 nominal samples/hour"
+        } + if (!canChange) " · Mode locked" else "",
         color = V2Palette.subtle, fontSize = 10.sp)
 }
 

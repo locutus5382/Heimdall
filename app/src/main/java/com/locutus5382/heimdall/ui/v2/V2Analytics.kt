@@ -164,18 +164,19 @@ internal fun V2AnalyticsScreen(
                         V2TimeExplorerToolbar(report, timeFraction) {
                             timeFraction = it
                         }
-                        V2RecordedTrace(
+                        val loadChart: @Composable () -> Unit = {
+                            V2RecordedTrace(
                             title = "PERFORMANCE OVER TIME  /  CPU & GPU LOAD",
                             traces = listOfNotNull(
                                 report.timelines["CPU LOAD"]?.let {
                                     V2Trace(it, V2Palette.cyan)
                                 },
                                 report.timelines["GPU LOAD"]?.let {
-                                    V2Trace(it, V2Palette.amber)
+                                    V2Trace(it, V2Palette.violet)
                                 }
                             ),
                             fixedRange = 0.0..100.0,
-                            chartHeight = 235.dp,
+                            chartHeight = 190.dp,
                             eventTimesMs = report.events?.events.orEmpty()
                                 .filter { event ->
                                     event.startMs in
@@ -186,6 +187,30 @@ internal fun V2AnalyticsScreen(
                                 }
                                 .map { it.startMs }.distinct().take(12),
                         )
+                        }
+                        val thermalChart: @Composable () -> Unit = {
+                            V2RecordedTrace(
+                                title = "THERMAL TRENDS / CPU & GPU",
+                                traces = listOfNotNull(
+                                    report.timelines["CPU TEMP"]?.let { V2Trace(it, V2Palette.amber) },
+                                    report.timelines["GPU TEMP"]?.let { V2Trace(it, V2Palette.violet) }
+                                ),
+                                chartHeight = 190.dp,
+                            )
+                        }
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            if (maxWidth >= 620.dp) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Box(Modifier.weight(1f)) { loadChart() }
+                                    Box(Modifier.weight(1f)) { thermalChart() }
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    loadChart()
+                                    thermalChart()
+                                }
+                            }
+                        }
                         V2ResultsEvidenceSummary(report)
                     }
                     V2AnalysisSection.EXPLORE -> {
@@ -210,7 +235,7 @@ internal fun V2AnalyticsScreen(
                                         V2Trace(it, V2Palette.cyan)
                                     },
                                     report.timelines["GPU LOAD"]?.let {
-                                        V2Trace(it, V2Palette.amber)
+                                        V2Trace(it, V2Palette.violet)
                                     }
                                 ),
                                 fixedRange = 0.0..100.0, chartHeight = 225.dp,

@@ -102,6 +102,17 @@ class HudSafetyAlertEngineTest {
             e.observe(7L, sample(16_000L, 44.0, thermal = 4)).primary?.category)
     }
 
+    @Test fun fiveSecondCadenceRetainsContinuousRealSamplesButNotMissedTicks() {
+        val e = HudSafetyAlertEngine()
+        for (t in 1_000L..16_000L step 5_000L) {
+            e.observe(1L, sample(t, 43.0), 5_000L)
+        }
+        assertEquals(HudAlertCategory.BATTERY_HOT, e.visibleStateAt(22_000L).primary?.category)
+        assertNull(e.visibleStateAt(23_001L).primary)
+        assertEquals(HudAlertCategory.BATTERY_WARM,
+            e.observe(1L, sample(26_000L, 43.0), 5_000L).primary?.category)
+    }
+
     @Test fun clockDiscontinuityDoesNotExposeOldAlert() {
         val e = HudSafetyAlertEngine()
         e.observe(8L, sample(10_000L, 36.0, thermal = 3))

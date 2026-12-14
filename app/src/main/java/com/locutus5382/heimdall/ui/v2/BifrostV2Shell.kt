@@ -63,6 +63,7 @@ internal object V2Palette {
     val subtle = Color(0xFF788797)
     val cyan = Color(0xFF66D5ED)
     val amber = Color(0xFFF1B262)
+    val violet = Color(0xFFBD9BFF)
     val coral = Color(0xFFFF7382)
     val teal = Color(0xFF55CDB8)
 
@@ -88,7 +89,7 @@ internal fun BifrostV2Shell(
     BoxWithConstraints(
         Modifier.fillMaxSize().background(V2Palette.background).safeDrawingPadding()
     ) {
-        val landscape = maxWidth >= 720.dp
+        val landscape = maxWidth >= 720.dp || (maxWidth > maxHeight && maxWidth >= 560.dp)
         if (landscape) {
             Row(Modifier.fillMaxSize()) {
                 Column(

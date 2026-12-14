@@ -71,6 +71,16 @@ the same as official Android thermal headroom.
 loss, and recorder-safe idle HUD service cleanup are included in this QA
 candidate. They still require physical Odin/Eden acceptance testing.
 
+## Current sampling and analytics update
+
+New sessions offer Precision (1s), Balanced (3s, default) and Lightweight (5s).
+The interval remains fixed through START/STOP and is recorded in existing SQLite
+metadata; historical 2s recordings are unchanged. HUD freshness and continuity
+allow the active five-second cadence without treating normal ticks as outages.
+Thermal-headroom API limits and all other source-specific restrictions remain.
+Results display actual saved cadence and two synchronized load/temperature
+charts side by side when width permits. No synthetic resolution or live FPS.
+
 ## v0.9.7 local integration QA
 
 - Consolidates the v0.9.6 feature stack onto one Mac QA branch, preserving
@@ -98,9 +108,9 @@ candidate. They still require physical Odin/Eden acceptance testing.
 
 ## v0.9.5 lightweight QA
 
-- Live recorder offers Standard (2s, default) and Lightweight (3s). All START controls use the same local next-session preference.
+- Historical v0.9.5 offered Standard (2s) and Lightweight (3s); superseded for new sessions by 1/3/5s above. All START controls use the same local next-session preference.
 - Cadence is locked per session and written atomically to the existing SQLite interval field. DUKO analysis reads that field. Lightweight reduces nominal read/write frequency by one-third, not measured CPU/RAM by one-third.
-- HUD safety freshness thresholds remain unchanged; less frequent sampling can miss brief changes. Use Standard for higher-resolution analysis.
+- Less frequent sampling can miss brief changes. Use Precision for higher-resolution analysis.
 
 ## v0.9.5 stability QA
 

@@ -57,11 +57,14 @@ internal fun V2ResultsHero(report: DukoFoundationReport,
 ) {
     val cpu = report.integrity.metrics[DukoMetric.CPU_LOAD]
     val gpu = report.integrity.metrics[DukoMetric.GPU_LOAD]
+    val cpuTemp = report.integrity.metrics[DukoMetric.CPU_TEMPERATURE]
     val facts = listOf(
         loadFact("CPU MEDIAN", cpu, false, V2Palette.cyan),
         loadFact("CPU P95", cpu, true, V2Palette.cyan),
-        loadFact("GPU MEDIAN", gpu, false, V2Palette.amber),
-        loadFact("GPU P95", gpu, true, V2Palette.amber),
+        loadFact("GPU MEDIAN", gpu, false, V2Palette.violet),
+        loadFact("GPU P95", gpu, true, V2Palette.violet),
+        ResultFact("CPU PEAK", cpuTemp?.maximum?.let { formatV2Number(it) + "°C" } ?: "—", "Recorded maximum", V2Palette.amber),
+        ResultFact("CADENCE", session?.sampleIntervalMs?.let { formatV2Number(it / 1000.0, 0) + "s" } ?: "—", "Original sampling", V2Palette.text),
     )
     V2Surface {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -77,7 +80,7 @@ internal fun V2ResultsHero(report: DukoFoundationReport,
             (session?.reason?.let { "  ·  " + it } ?: ""),
             color = V2Palette.text, fontSize = 12.sp)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val perRow = if (maxWidth >= 630.dp) 4 else 2
+            val perRow = if (maxWidth >= 720.dp) 6 else if (maxWidth >= 500.dp) 3 else 2
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 facts.chunked(perRow).forEach { group ->
                     Row(Modifier.fillMaxWidth(),
@@ -89,7 +92,6 @@ internal fun V2ResultsHero(report: DukoFoundationReport,
                 }
             }
         }
-        val cpuTemp = report.integrity.metrics[DukoMetric.CPU_TEMPERATURE]
         val gpuTemp = report.integrity.metrics[DukoMetric.GPU_TEMPERATURE]
         val cpuTrend = report.thermal[DukoMetric.CPU_TEMPERATURE]
             ?.warmingSlopeCPerMinute
