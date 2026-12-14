@@ -20,14 +20,14 @@ class BifrostV2NavigationAndroidTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     @Test fun recorderControlsAndAnalyticsHaveDirectPaths() {
-        compose.onNodeWithText("Overview").assertExists()
+        compose.onNodeWithText("Live observatory").assertExists()
         compose.onNodeWithText("START").assertExists()
         compose.onNodeWithText("STOP & SAVE").assertExists()
         compose.onNodeWithContentDescription("Navigate to Analyze").performClick()
         compose.onNodeWithText("Analysis").assertExists()
         compose.onNodeWithText("DUKO / RECORDED EVIDENCE").assertExists()
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        compose.onNodeWithText("Overview").assertExists()
+        compose.onNodeWithText("Live observatory").assertExists()
     }
 
     @Test fun setupGoesToIndependentToolsRatherThanOldHudStudio() {
@@ -35,6 +35,8 @@ class BifrostV2NavigationAndroidTest {
         compose.onNodeWithText("LOCAL DEVICE UTILITIES").assertExists()
         compose.onNodeWithText("BUILD ID").assertExists()
         compose.onNodeWithText("RUN DIAGNOSTICS").assertExists()
-        compose.onNodeWithText("HUD STUDIO  /  REAL COMPOSE COMPONENTS").assertExists()
+        compose.onNodeWithText("HUD Studio").performClick()
+        compose.onNodeWithText("OVERLAY PREVIEW").assertExists()
+        compose.onNodeWithText("Dark scene").assertExists()
     }
 }

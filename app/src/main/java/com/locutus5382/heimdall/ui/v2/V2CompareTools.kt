@@ -4,10 +4,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -85,9 +90,11 @@ internal fun V2CompareScreen(
             }
             if (state.report == null || editRuns) V2Surface {
                 Text("BASELINE A", color = V2Palette.cyan, fontWeight = FontWeight.Bold)
-                V2RunChoiceGroup(abIds, state.a, abVisible, model::selectA)
+                V2RunChoiceGroup(abIds, state.a, abVisible, onSelect = model::selectA)
+                state.sessions.firstOrNull { it.id == state.a }?.let { V2SelectedRunSummary(it, V2Palette.cyan) }
                 Text("CANDIDATE B", color = V2Palette.violet, fontWeight = FontWeight.Bold)
-                V2RunChoiceGroup(abIds, state.b, abVisible, model::selectB)
+                V2RunChoiceGroup(abIds, state.b, abVisible, accent = V2Palette.violet, onSelect = model::selectB)
+                state.sessions.firstOrNull { it.id == state.b }?.let { V2SelectedRunSummary(it, V2Palette.violet) }
                 V2RunPageControl(
                     visibleCount = abVisible,
                     loadedCount = state.sessions.size,
@@ -378,6 +385,7 @@ internal fun V2RunChoiceGroup(
     ids: List<Long>,
     selectedId: Long?,
     visibleCount: Int,
+    accent: Color = V2Palette.cyan,
     onSelect: (Long) -> Unit,
 ) {
     val shown = ids.take(visibleCount)
@@ -391,7 +399,7 @@ internal fun V2RunChoiceGroup(
             maxItemsInEachRow = 6,
         ) {
             shown.forEach { id ->
-                V2RunSelectButton("#" + id, selected = selectedId == id) {
+                V2RunSelectButton("#" + id, selected = selectedId == id, accent = accent) {
                     onSelect(id)
                 }
             }
@@ -429,11 +437,12 @@ internal fun V2RunPageControl(
 }
 
 @Composable
-private fun V2RunSelectButton(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun V2RunSelectButton(label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
     Box(Modifier.background(if (selected) V2Palette.raised else V2Palette.background,
-        RoundedCornerShape(7.dp)).clickable(onClick = onClick)
+        RoundedCornerShape(7.dp)).border(1.dp, if (selected) accent else V2Palette.divider, RoundedCornerShape(7.dp))
+        .heightIn(min = 44.dp).selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
         .padding(horizontal = 13.dp, vertical = 12.dp)) {
-        Text(label, color = if (selected) V2Palette.cyan else V2Palette.muted,
+        Text(label, color = if (selected) accent else V2Palette.muted,
             fontSize = 12.sp)
     }
 }
@@ -441,6 +450,7 @@ private fun V2RunSelectButton(label: String, selected: Boolean, onClick: () -> U
 @Composable
 internal fun V2ToolsScreen(model: DiagnosticsViewModel) {
     val state by model.ui.collectAsStateWithLifecycle()
+    var section by rememberSaveable { mutableStateOf("Diagnostics") }
     val exportPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain")
     ) { uri -> model.onExportResult(uri) }
@@ -448,7 +458,13 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel) {
         .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         V2PageTitle("LOCAL DEVICE UTILITIES", "Tools",
-            "Diagnostics are read-only; nothing is uploaded or modified")
+            "Local controls and read-only device diagnostics")
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            listOf("Diagnostics", "ClusterTune", "HUD Studio").forEach { label ->
+                FilterChip(selected = section == label, onClick = { section = label }, label = { Text(label) })
+            }
+        }
+        if (section == "Diagnostics") {
         V2Surface {
             Text("BUILD ID", color = V2Palette.cyan,
                 fontWeight = FontWeight.Bold)
@@ -488,8 +504,11 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel) {
                 }
             }
         }
-        V2ClusterTuneCard()
-        V2ComposeHudStudio()
+        } else if (section == "ClusterTune") {
+            V2ClusterTuneCard()
+        } else {
+            V2ComposeHudStudio()
+        }
     }
 }
 
@@ -530,4 +549,13 @@ private fun V2MetricPairBars(metric: DukoMetricDifference) {
             }
         }
     }
+}
+
+@Composable
+private fun V2SelectedRunSummary(run: SavedSession, tint: Color) {
+    Text(java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+        .format(java.util.Date(run.startedAtMs)) + " · " +
+        formatV2Time(run.endedAtMs - run.startedAtMs) + " · " +
+        run.samples + " samples" + (run.sampleIntervalMs?.let { " · " + formatV2Number(it / 1000.0, 0) + "s" } ?: ""),
+        color = tint, fontSize = 11.sp)
 }

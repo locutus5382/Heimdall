@@ -6,7 +6,7 @@ does **not** estimate FPS, modify device frequencies, require root or upload dat
 
 **Consolidated local QA branch:** [`qa/v097-mac-local`](https://github.com/locutus5382/Heimdall/tree/qa/v097-mac-local)  
 **Application ID:** `com.locutus5382.heimdall`  
-**Current source version:** `0.9.8-horizon-qa` (versionCode 27)  
+**Current source version:** `0.9.9-horizon-ui-qa` (versionCode 28)  
 **Status as of 14 December 2026:** Odin QA candidate, **not** a public release or an
 Odin 2 Portal hardware-verified release.
 
@@ -87,6 +87,22 @@ On wide displays the matrix is adjacent to a two-lane CPU/GPU load and temperatu
 causal winner inference. HUD defaults to Ribbon on new profiles, uses
 category colors or white values, and offers an optional bounded CPU graph
 (default off). Existing profile settings remain readable.
+
+## Horizon interface refinement (Build 28)
+
+The active V2 interface uses compact icon navigation, per-destination
+saveable UI state, consistent charcoal surfaces and cyan/violet/amber
+semantic colors. Live has accessible 1/3/5s selection cards and expanded
+device readouts. Runs uses a lazy archive with search/filter of loaded runs.
+Compare prioritizes results after a comparison and retains editable run
+selection, separate A/B colors and selected-run metadata. Tools separates
+diagnostics, ClusterTune and HUD Studio. HUD Studio is directly reachable
+from Live, uses the production renderer on a full-width dark/bright preview,
+groups metrics by category and places permission/overlay controls first.
+The preview is simulated and never starts a service or samples sensors.
+
+The Android instrumentation tests track the updated navigation and preview.
+Visual acceptance and build execution remain local-device gates.
 
 ## HUD profiles and expanded evidence
 

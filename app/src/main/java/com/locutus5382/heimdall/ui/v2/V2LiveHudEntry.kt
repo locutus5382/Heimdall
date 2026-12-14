@@ -125,8 +125,8 @@ internal fun V2LiveHudEntry(onSettings: () -> Unit) {
         Text(when {
             !permission -> "Overlay permission is off. Recording still works without the HUD."
             missingHud -> "HUD armed but not attached. Tap RESTORE HUD to reconnect it."
-            armed -> "Armed · HUD appears over Eden, not over Heimdall."
-            else -> "Arm the HUD here, then open Eden and start recording from Quick Settings."
+            armed -> "Armed · appears over your game, not over Heimdall."
+            else -> "Arm the HUD, open your game, then start from Quick Settings."
         },
             color = V2Palette.muted, fontSize = 11.sp)
         Row(Modifier.fillMaxWidth(),
@@ -177,7 +177,7 @@ internal fun V2LiveHudEntry(onSettings: () -> Unit) {
             }
         }) { Text("ADD HUD QUICK TILE", fontSize = 11.sp) }
         Text("The HUD and recording tiles are separate. Add each in Android " +
-            "Quick Settings once; they remain available during Eden.",
+            "Quick Settings once; they remain available during gameplay.",
             color = V2Palette.subtle, fontSize = 10.sp)
         if (!permission) {
             OutlinedButton(onClick = {

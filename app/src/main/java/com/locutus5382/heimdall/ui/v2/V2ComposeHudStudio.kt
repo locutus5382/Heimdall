@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Switch
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.locutus5382.heimdall.ui.hud2.Hud2Phase
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -113,16 +115,17 @@ internal fun V2ComposeHudStudio() {
                 HudTelemetryHistory.Point(
                     i * 2000L, 32.0 + (i * 3 % 29), 600L, 36.0
                 )
-            })
+            }, phase = Hud2Phase.RECORDING, intervalMs = 3_000L)
     }
 
     var slotRevision by remember { mutableStateOf(0) }
     var confirmSlot by remember { mutableStateOf<Int?>(null) }
+    var lightBackdrop by rememberSaveable { mutableStateOf(false) }
     val appearance: @Composable () -> Unit = {
     V2Surface {
         Text("APPEARANCE / HUD STUDIO",
             color = V2Palette.cyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        Text("Live layout preview · DEMO readings. Changes apply to the real overlay.",
+        Text("Layout, text, contrast and opacity apply to the real overlay.",
             color = V2Palette.muted, fontSize = 11.sp)
         FlowRow(Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -139,13 +142,6 @@ internal fun V2ComposeHudStudio() {
                         V2Palette.cyan else V2Palette.muted, fontSize = 10.sp)
                 }
             }
-        }
-        Box(Modifier.fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .background(V2Palette.background, RoundedCornerShape(13.dp))
-            .padding(13.dp)) {
-            HeimdallHud2(preview, config,
-                positionLocked = positionLocked, demo = true)
         }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { store.save(config.copy(categoryColors = !config.categoryColors)); config = store.read() }) {
@@ -254,30 +250,39 @@ internal fun V2ComposeHudStudio() {
         Text(config.selectedMetrics().size.toString() + " / " +
             config.layout.metricLimit() + " visible slots · select or remove below",
             color = V2Palette.muted, fontSize = 11.sp)
-        // Every metric remains reachable on portrait without a hidden
-        // horizontal swipe. The grid wraps naturally on the Odin in landscape.
-        FlowRow(Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            maxItemsInEachRow = 3) {
-            HudMetric.entries.forEach { metric ->
+        val groups = HudMetric.entries.groupBy { metric ->
+            when {
+                metric.coreIndex != null -> "Individual CPU cores"
+                metric in listOf(HudMetric.CPU_LOAD, HudMetric.CPU_CLOCK, HudMetric.BUSIEST_CORE,
+                    HudMetric.GPU_CLOCK, HudMetric.GPU_LOAD) -> "CPU & GPU"
+                metric in listOf(HudMetric.CPU_TEMP, HudMetric.GPU_TEMP, HudMetric.BATTERY_TEMP,
+                    HudMetric.THERMAL_STATUS, HudMetric.THERMAL_HEADROOM) -> "Thermals"
+                metric in listOf(HudMetric.FREE_MEMORY, HudMetric.CPU_PSI, HudMetric.MEMORY_PSI,
+                    HudMetric.MEMORY_FULL_PSI) -> "Memory & pressure"
+                metric in listOf(HudMetric.ELAPSED, HudMetric.SAMPLE_COUNT) -> "Recording"
+                else -> "Battery & electrical"
+            }
+        }
+        listOf("CPU & GPU", "Thermals", "Memory & pressure", "Battery & electrical",
+            "Individual CPU cores", "Recording").forEach { group ->
+            Text(group, color = V2Palette.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                groups[group].orEmpty().forEach { metric ->
                     val selected = metric in config.selectedMetrics()
                     FilterChip(selected = selected, onClick = {
                         val change = config.withMetricToggled(metric)
                         if (change == null) {
                             issue = if (selected) "Keep at least one HUD metric."
-                            else "This layout has " + config.layout.metricLimit() +
-                                " slots. Remove another metric first."
+                                else "Eight slots are filled. Remove a metric first."
                         } else {
-                            store.save(change)
-                            config = store.read()
-                            issue = null
+                            store.save(change); config = store.read(); issue = null
                         }
-                    }, label = {
-                        Text(metric.title, fontSize = 11.sp)
-                    })
+                    }, label = { Text(metric.title, fontSize = 11.sp) })
+                }
             }
         }
+        issue?.let { Text(it, color = V2Palette.amber, fontSize = 11.sp) }
         OutlinedButton(onClick = {
             store.save(config.copy(metrics = HudMetric.defaults))
             config = store.read()
@@ -327,7 +332,7 @@ internal fun V2ComposeHudStudio() {
                 }.onFailure { issue = "Unable to open overlay permission" }
             }) { Text("GRANT OVERLAY PERMISSION") }
             Button(
-                enabled = permission,
+                enabled = permission || enabled,
                 onClick = {
                     issue = setHudArmed(context, store, !store.enabled())
                     enabled = store.enabled()
@@ -366,6 +371,22 @@ internal fun V2ComposeHudStudio() {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         V2PageTitle("BIFROST / OVERLAY", "HUD Studio", "Configure your in-game instrument panel")
         controls()
+        V2Surface {
+            Text("OVERLAY PREVIEW", color = V2Palette.cyan, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = !lightBackdrop, onClick = { lightBackdrop = false }, label = { Text("Dark scene") })
+                FilterChip(selected = lightBackdrop, onClick = { lightBackdrop = true }, label = { Text("Bright scene") })
+            }
+            Box(Modifier.fillMaxWidth().background(
+                if (lightBackdrop) Color(0xFFBAC6CB) else Color(0xFF233642),
+                RoundedCornerShape(10.dp)).heightIn(min = 116.dp)
+                .horizontalScroll(rememberScrollState()).padding(10.dp),
+                contentAlignment = Alignment.CenterStart) {
+                HeimdallHud2(preview, config, positionLocked = positionLocked, demo = true)
+            }
+            Text("Demo data only · scroll preview if needed. No overlay or recording is started.",
+                color = V2Palette.muted, fontSize = 10.sp)
+        }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (maxWidth >= 640.dp) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

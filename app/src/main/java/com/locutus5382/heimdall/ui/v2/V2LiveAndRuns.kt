@@ -1,6 +1,13 @@
 package com.locutus5382.heimdall.ui.v2
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
@@ -126,6 +133,7 @@ internal fun V2LiveScreen(
     onTools: () -> Unit,
 ) {
     var hudSettingsOpen by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = hudSettingsOpen) { hudSettingsOpen = false }
     if (hudSettingsOpen) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 14.dp),
@@ -417,26 +425,63 @@ internal fun V2RunsScreen(
 ) {
     val state by model.ui.collectAsStateWithLifecycle()
     LaunchedEffect(refreshKey) { model.refresh(refreshKey) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-        .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        V2PageTitle("LOCAL ARCHIVE", "Runs", "Select a run to open its real DUKO evidence")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(state.history.size.toString() + " loaded",
-                color = V2Palette.muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-            OutlinedButton(onClick = model::reload) { Text("REFRESH") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf("All") }
+    val shown = remember(state.history, query, filter) {
+        val term = query.trim().removePrefix("#")
+        state.history.filter { run ->
+            val matches = when (filter) {
+                "Completed" -> run.reason == "COMPLETED"
+                "Interrupted" -> run.reason != "COMPLETED"
+                else -> true
+            }
+            matches && (term.isEmpty() || run.id.toString().contains(term) ||
+                run.reason.contains(term, ignoreCase = true) ||
+                DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                    .format(Date(run.startedAtMs)).contains(term, ignoreCase = true))
         }
-        if (state.loadingHistory) Text("Loading saved runs…", color = V2Palette.muted)
-        state.notice?.let { Text(it, color = V2Palette.coral) }
-        state.history.forEach { session ->
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        item {
+            V2PageTitle("LOCAL ARCHIVE", "Runs", "Open saved recordings and inspect the original measurements")
+        }
+        item {
+            V2Surface {
+                OutlinedTextField(value = query, onValueChange = { query = it.take(80) },
+                    label = { Text("Find loaded runs by ID or date") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("All", "Completed", "Interrupted").forEach { mode ->
+                        FilterChip(selected = mode == filter, onClick = { filter = mode },
+                            label = { Text(mode) })
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(shown.size.toString() + " of " + state.history.size + " loaded runs",
+                        color = V2Palette.muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = model::reload) { Text("REFRESH") }
+                }
+            }
+        }
+        if (state.loadingHistory) item { Text("Loading saved runs…", color = V2Palette.muted) }
+        state.notice?.let { notice -> item { Text(notice, color = V2Palette.coral) } }
+        items(shown, key = { it.id }) { session ->
             V2RunRow(session) { onAnalyze(session.id) }
         }
-        if (state.history.isEmpty() && !state.loadingHistory)
-            V2Surface { Text("No completed recordings. Record from LIVE.",
-                color = V2Palette.muted) }
-        if (state.hasMoreHistory) OutlinedButton(
-            modifier = Modifier.fillMaxWidth(), onClick = model::loadOlder
-        ) { Text("LOAD OLDER") }
+        if (shown.isEmpty() && !state.loadingHistory) item {
+            V2Surface {
+                Text(if (state.history.isEmpty()) "No saved recordings yet. Start from Live."
+                    else "No matching loaded runs. Clear filters or load older recordings.",
+                    color = V2Palette.muted)
+                if (query.isNotEmpty() || filter != "All")
+                    OutlinedButton(onClick = { query = ""; filter = "All" }) { Text("CLEAR FILTERS") }
+            }
+        }
+        if (state.hasMoreHistory) item {
+            OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = model::loadOlder) { Text("LOAD OLDER") }
+        }
     }
 }
 

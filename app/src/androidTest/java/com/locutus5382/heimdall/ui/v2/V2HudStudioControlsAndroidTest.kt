@@ -72,6 +72,9 @@ class V2HudStudioControlsAndroidTest {
                 }
             }
             compose.onNodeWithText("DEMO").assertExists()
+            compose.onNodeWithText("Bright scene").performScrollTo().performClick()
+            compose.onNodeWithText("DEMO").assertExists()
+            compose.onNodeWithText("Dark scene").performScrollTo().performClick()
             compose.onNodeWithText("TEXT SIZE / 100%").performScrollTo().assertExists()
             compose.onNodeWithText("METRIC ORDER / FIRST EIGHT SHOWN")
                 .performScrollTo().assertIsDisplayed()
