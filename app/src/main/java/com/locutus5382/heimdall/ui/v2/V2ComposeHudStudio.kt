@@ -293,6 +293,11 @@ internal fun V2ComposeHudStudio() {
         }
         Text("METRIC PRESETS", color = V2Palette.cyan, fontSize = 11.sp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (config.customMetrics != null) {
+                OutlinedButton(onClick = { store.save(config.restoreCustom()); config = store.read() }) {
+                    Text("Restore custom", fontSize = 10.sp)
+                }
+            }
             HudMetricPreset.entries.forEach { preset ->
                 OutlinedButton(onClick = { store.save(preset.applyTo(config)); config = store.read() }) {
                     Text(preset.title, fontSize = 10.sp)
@@ -310,20 +315,7 @@ internal fun V2ComposeHudStudio() {
             config.layout.metricLimit() + " visible slots · select or remove below",
             color = V2Palette.muted, fontSize = 11.sp)
         val selectedMetrics = remember(config) { config.selectedMetrics() }
-        val groups = remember { HudMetric.entries.groupBy { metric ->
-            when {
-                metric.coreIndex != null -> "Individual CPU cores"
-                metric.policyId != null -> "CPU policy clocks & ceilings"
-                metric in listOf(HudMetric.CPU_LOAD, HudMetric.CPU_CLOCK, HudMetric.BUSIEST_CORE,
-                    HudMetric.GPU_CLOCK, HudMetric.GPU_LOAD) -> "CPU & GPU"
-                metric in listOf(HudMetric.CPU_TEMP, HudMetric.GPU_TEMP, HudMetric.BATTERY_TEMP,
-                    HudMetric.THERMAL_STATUS, HudMetric.THERMAL_HEADROOM) -> "Thermals"
-                metric in listOf(HudMetric.FREE_MEMORY, HudMetric.CPU_PSI, HudMetric.MEMORY_PSI,
-                    HudMetric.MEMORY_FULL_PSI) -> "Memory & pressure"
-                metric in listOf(HudMetric.ELAPSED, HudMetric.SAMPLE_COUNT) -> "Recording"
-                else -> "Battery & electrical"
-            }
-        } }
+        val groups = com.locutus5382.heimdall.ui.hud2.hudMetricGroups
         listOf("CPU & GPU", "Thermals", "Memory & pressure", "Battery & electrical",
             "Individual CPU cores", "CPU policy clocks & ceilings", "Recording").forEach { group ->
             if (group == "CPU policy clocks & ceilings") {
@@ -349,7 +341,7 @@ internal fun V2ComposeHudStudio() {
         }
         issue?.let { Text(it, color = V2Palette.amber, fontSize = 11.sp) }
         OutlinedButton(onClick = {
-            store.save(config.copy(metrics = HudMetric.defaults))
+            store.save(config.copy(metrics = HudMetric.defaults, metricOrder = HudMetric.parseOrder(null)))
             config = store.read()
             issue = null
         }) { Text("RESTORE DEFAULT METRICS", fontSize = 10.sp) }

@@ -190,4 +190,34 @@ class HudModelsTest {
         repeat(20) { h.add(9, sample(500L)) }
         assertEquals(1, h.snapshot().size)
     }
+
+    @Test fun presetChainRestoresCustomReadingsAndRetainsLatestPresentation() {
+        val fields = listOf(HudMetric.BATTERY, HudMetric.CPU_TEMP, HudMetric.GPU_LOAD)
+        val original = HudProfile(metrics = fields.toSet(), metricOrder = fields)
+        val switched = HudMetricPreset.entries.fold(original) { p, preset -> preset.applyTo(p) }
+        val adjusted = switched.copy(locked = true, showGraph = true, opacity = .5f)
+        val restored = adjusted.restoreCustom()
+        assertEquals(fields, restored.selectedMetrics())
+        assertNull(restored.customMetrics)
+        assertTrue(restored.locked && restored.showGraph)
+        assertEquals(.5f, restored.opacity, .001f)
+        assertSame(restored, restored.restoreCustom())
+    }
+
+    @Test fun everyDropPreservesMembershipAndMovesExactlyOneSlotToItsDestination() {
+        val profile = HudMetricPreset.BATTERY.applyTo(HudProfile())
+        val visible = profile.selectedMetrics()
+        assertTrue(HudMetric.BATTERY_RUNTIME in visible)
+        for (metric in visible) {
+            for (index in visible.indices) {
+                val moved = profile.moveMetricTo(metric, index)
+                assertEquals(metric, moved.selectedMetrics()[index])
+                assertEquals(visible - metric, moved.selectedMetrics() - metric)
+                assertEquals(profile.customMetrics, moved.customMetrics)
+            }
+        }
+        assertSame(profile, profile.moveMetricTo(visible.first(), -1))
+        assertSame(profile, profile.moveMetricTo(visible.first(), visible.size))
+        assertSame(profile, profile.moveMetricTo(HudMetric.CORE_7, 0))
+    }
 }

@@ -1,4 +1,14 @@
-# Horizon QA / Build 33
+# Horizon QA / Build 34
+
+Open the sliders on the expanded HUD. Record and Stop remain available below the drawer.
+
+- **Metrics** lets you select up to eight readings. Swipe across the presets for Gaming, Thermal, Battery, Pressure and Eight cores. Custom returns to the readings and order saved before the first preset. This also works after restarting the app. Remove a reading when full to reveal available groups.
+- **Order** lets you drag a handle or tap arrows. A drag saves once on release.
+- **Display** offers pinning, labels, CPU history, category colors and text shadow. Hide HUD removes the overlay while recording continues. Use the Heimdall Quick Settings tile or Live to restore it.
+
+Battery runtime uses current discharge and remaining charge when available. It can change with load. Android compilation, instrumentation and device checks are pending.
+
+## Horizon QA / Build 33
 
 The expanded HUD keeps Record or Stop beside the metric selector, touch lock and edge dock. Stop saves the current recording. Use the sliders to choose up to eight displayed metrics or pin the position. The padlock passes touches through to the game. Tap the separate unlock chip to regain control. Tap the minimized timer to restore the HUD. Drag it to reposition it. HUD Studio simulates recording and keeps display preferences.
 
@@ -20,7 +30,7 @@ does **not** estimate FPS, modify device frequencies, require root or upload dat
 
 **Consolidated local QA branch:** [`qa/v097-mac-local`](https://github.com/locutus5382/Heimdall/tree/qa/v097-mac-local)  
 **Application ID:** `com.locutus5382.heimdall`  
-**Current source version:** `0.9.13-horizon-qa` (versionCode 33)
+**Current source version:** `0.9.14-horizon-qa` (versionCode 34)
 **Status as of 14 December 2026:** Odin QA candidate, **not** a public release or an
 Odin 2 Portal hardware-verified release.
 

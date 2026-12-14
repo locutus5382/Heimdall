@@ -1,8 +1,6 @@
 package com.locutus5382.heimdall.ui.hud2
 
 import android.os.SystemClock
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.Canvas
@@ -61,7 +59,7 @@ data class Hud2Snapshot(
     val startedElapsedMs: Long? = null,
 )
 
-private object Ink {
+internal object Ink {
     val cyan = Color(0xFFFF873D)
     val amber = Color(0xFFFFD65A)
     val violet = Color(0xFF82A2FF)
@@ -136,8 +134,10 @@ internal fun batteryDischargeW(s: DeviceSample?): Double? {
 }
 
 private fun metricTint(item: HudMetric, profile: HudProfile): Color = if (!profile.categoryColors) Ink.white else when (item) {
-    HudMetric.GPU_LOAD, HudMetric.GPU_CLOCK,
-    HudMetric.MEMORY_PSI, HudMetric.MEMORY_FULL_PSI -> Ink.violet
+    HudMetric.GPU_LOAD, HudMetric.GPU_CLOCK -> Ink.violet
+    HudMetric.FREE_MEMORY, HudMetric.MEMORY_PSI, HudMetric.MEMORY_FULL_PSI -> Color(0xFFCAB2FF)
+    HudMetric.BATTERY_POWER, HudMetric.BATTERY_CURRENT, HudMetric.BATTERY_VOLTAGE,
+    HudMetric.BATTERY, HudMetric.BATTERY_RUNTIME -> Color(0xFF61D8ED)
     HudMetric.CPU_TEMP, HudMetric.GPU_TEMP, HudMetric.BATTERY_TEMP, HudMetric.THERMAL_HEADROOM, HudMetric.THERMAL_STATUS -> Ink.amber
     HudMetric.CPU_LOAD, HudMetric.CPU_CLOCK, HudMetric.BUSIEST_CORE -> Ink.cyan
     else -> if (item.coreIndex != null || item.policyId != null || item == HudMetric.CPU_PSI) Ink.cyan else Ink.white
@@ -164,6 +164,7 @@ fun HeimdallHud2(
     demo: Boolean = false,
     windowOpacity: Float = 1f,
     onProfileChange: (HudProfile) -> Unit = {},
+    onHide: (() -> Unit)? = null,
 ) {
     val p = remember(profile) { profile.sanitized() }
     if (minimized) {
@@ -229,7 +230,7 @@ fun HeimdallHud2(
             }
         }
         if (drawer) {
-            MetricDrawer(p, positionLocked, onPositionLock, onProfileChange)
+            MetricDrawer(p, positionLocked, onPositionLock, onProfileChange, onHide)
         } else {
             // The experimental Canvas paints readouts only. Window ownership, status,
             // controls, graphs and unlock chip still use the same Compose host.
@@ -369,34 +370,6 @@ private fun MinimizedHudDock(
             tint.copy(alpha = if (bright) 1f else .3f), RoundedCornerShape(4.dp)))
         Text(statusText, color = Ink.white, fontWeight = FontWeight.SemiBold,
             fontFamily = FontFamily.Monospace, fontSize = (12f * profile.textScale).sp, maxLines = 1)
-    }
-}
-
-@Composable
-private fun MetricDrawer(p: HudProfile, pinned: Boolean, pin: () -> Unit,
-    save: (HudProfile) -> Unit) {
-    val selected = p.selectedMetrics()
-    val limit = p.layout.metricLimit()
-    val height = (LocalConfiguration.current.screenHeightDp - 132).coerceIn(72, 218)
-    Text("Metrics  ${selected.size}/$limit" + if (selected.size == limit) "   ·   Remove one to add another" else "",
-        color = Ink.muted, fontSize = 11.sp)
-    Column(Modifier.fillMaxWidth().heightIn(max = height.dp).verticalScroll(rememberScrollState())) {
-        Action(if (pinned) "UNPIN POSITION" else "PIN POSITION", Ink.amber,
-            if (pinned) "Unlock HUD position" else "Lock HUD position", pin, Modifier.fillMaxWidth())
-        p.layout.supportedMetrics().forEach { metric ->
-            val active = metric in selected
-            val enabled = if (active) selected.size > 1 else selected.size < limit
-            Row(Modifier.fillMaxWidth()
-                .background(if (active) Ink.panel else Color.Transparent)
-                .clickable(enabled = enabled) { p.withMetricToggled(metric)?.let(save) }
-                .heightIn(min = 44.dp).padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(if (active) "✓" else "+", color = if (active) Ink.cyan else Ink.muted,
-                    modifier = Modifier.width(24.dp), fontSize = 15.sp)
-                Text(metric.title, color = if (enabled || active) Ink.white else Ink.muted.copy(alpha = .6f),
-                    fontSize = 12.sp)
-            }
-        }
     }
 }
 

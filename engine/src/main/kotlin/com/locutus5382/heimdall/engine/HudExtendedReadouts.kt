@@ -41,12 +41,16 @@ enum class HudMetricPreset(val title: String, private val slots: List<HudMetric>
         HudMetric.CPU_CLOCK, HudMetric.GPU_CLOCK, HudMetric.CPU_TEMP, HudMetric.BATTERY_POWER, HudMetric.FREE_MEMORY)),
     THERMAL("Thermal", listOf(HudMetric.CPU_TEMP, HudMetric.GPU_TEMP, HudMetric.BATTERY_TEMP,
         HudMetric.THERMAL_STATUS, HudMetric.THERMAL_HEADROOM, HudMetric.CPU_CLOCK, HudMetric.GPU_CLOCK, HudMetric.BATTERY_POWER)),
+    BATTERY("Battery", listOf(HudMetric.BATTERY, HudMetric.BATTERY_POWER,
+        HudMetric.BATTERY_TEMP, HudMetric.BATTERY_CURRENT, HudMetric.BATTERY_VOLTAGE,
+        HudMetric.BATTERY_RUNTIME, HudMetric.ELAPSED, HudMetric.GPU_LOAD)),
     PRESSURE("Pressure", listOf(HudMetric.CPU_LOAD, HudMetric.GPU_LOAD, HudMetric.BUSIEST_CORE,
         HudMetric.CPU_PSI, HudMetric.MEMORY_PSI, HudMetric.MEMORY_FULL_PSI, HudMetric.FREE_MEMORY, HudMetric.ELAPSED)),
     CORES("Eight cores", listOf(HudMetric.CORE_0, HudMetric.CORE_1, HudMetric.CORE_2, HudMetric.CORE_3,
         HudMetric.CORE_4, HudMetric.CORE_5, HudMetric.CORE_6, HudMetric.CORE_7));
 
     fun applyTo(profile: HudProfile): HudProfile = profile.copy(metrics = slots.toSet(),
+        customMetrics = profile.customMetrics ?: profile.selectedMetrics(),
         metricOrder = (slots + profile.metricOrder).distinct()).sanitized()
 }
 

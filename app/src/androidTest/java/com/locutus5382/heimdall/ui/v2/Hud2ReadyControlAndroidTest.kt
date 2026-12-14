@@ -9,6 +9,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.platform.app.InstrumentationRegistry
+import com.locutus5382.heimdall.engine.HudMetricPreset
+import com.locutus5382.heimdall.recording.HudProfileStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.locutus5382.heimdall.engine.HudProfile
 import com.locutus5382.heimdall.engine.HudLayout
@@ -49,6 +53,7 @@ class Hud2ReadyControlAndroidTest {
         compose.onNodeWithText("READY").assertExists()
         compose.onNodeWithContentDescription("Start recording").performClick()
         compose.onNodeWithContentDescription("Choose metrics").performClick()
+        compose.onNodeWithText("Display").performClick()
         compose.onNodeWithContentDescription("Lock HUD position").performClick()
         assertEquals(1, starts)
         assertEquals(1, positionChanges)
@@ -183,5 +188,49 @@ class Hud2ReadyControlAndroidTest {
             phase = Hud2Phase.FINISHED
         }
         compose.onNodeWithText("RECORD").assertExists()
+    }
+
+    @Test fun presetRestoreReorderAndHideLeaveRecordingAlone() {
+        val fields = listOf(HudMetric.CPU_LOAD, HudMetric.GPU_LOAD)
+        var profile by androidx.compose.runtime.mutableStateOf(
+            HudProfile(metrics = fields.toSet(), metricOrder = fields))
+        var hides = 0
+        var stops = 0
+        compose.setContent {
+            HeimdallHud2(Hud2Snapshot(7L, 5000L, 3L, null, phase = Hud2Phase.RECORDING),
+                profile, onProfileChange = { profile = it }, onStop = { stops++ }, onHide = { hides++ })
+        }
+        compose.onNodeWithContentDescription("Choose metrics").performClick()
+        compose.onNodeWithText("Thermal").performClick()
+        compose.runOnIdle { assertEquals(HudMetric.CPU_TEMP, profile.selectedMetrics().first()) }
+        compose.onNodeWithText("Custom").performClick()
+        compose.runOnIdle { assertEquals(fields, profile.selectedMetrics()) }
+        compose.onNodeWithText("Order").performClick()
+        compose.onNodeWithContentDescription("Move CPU load down").performClick()
+        compose.runOnIdle { assertEquals(fields.reversed(), profile.selectedMetrics()) }
+        compose.onNodeWithText("Display").performClick()
+        compose.onNodeWithText("Hide HUD").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(1, hides)
+            assertEquals(0, stops)
+        }
+    }
+
+    @Test fun customOrderSurvivesStoreRecreationAndPresetSwitches() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = HudProfileStore(context)
+        val original = store.read()
+        val fields = listOf(HudMetric.BATTERY_TEMP, HudMetric.GPU_LOAD)
+        try {
+            val custom = original.copy(metrics = fields.toSet(), metricOrder = fields, customMetrics = null)
+            store.save(HudMetricPreset.GAMING.applyTo(custom))
+            store.save(HudMetricPreset.BATTERY.applyTo(HudProfileStore(context).read()))
+            val saved = HudProfileStore(context).read()
+            assertEquals(fields, saved.restoreCustom().selectedMetrics())
+            store.save(saved.restoreCustom())
+            assertEquals(null, HudProfileStore(context).read().customMetrics)
+        } finally {
+            store.save(original)
+        }
     }
 }

@@ -18,6 +18,8 @@ class HudProfileStore(context: Context) {
         scale = prefs.getFloat("hud_scale_v2", 1f),
         opacity = prefs.getFloat("hud_opacity_v2", .85f),
         locked = prefs.getBoolean("hud_locked_v2", false),
+        customMetrics = prefs.getString("hud_custom_metrics_v1", null)?.split(',')
+            ?.mapNotNull { HudMetric.fromToken(it.trim()) },
         metrics = HudMetric.parse(prefs.getString("hud_metrics_v2", null)),
         dock = HudDock.from(prefs.getString("hud_dock_v3", null)),
         textScale = prefs.getFloat("hud_text_scale_v1", 1f),
@@ -37,6 +39,7 @@ class HudProfileStore(context: Context) {
             .putFloat("hud_scale_v2", valid.scale)
             .putFloat("hud_opacity_v2", valid.opacity)
             .putFloat("hud_text_scale_v1", valid.textScale)
+            .putString("hud_custom_metrics_v1", valid.customMetrics?.joinToString(",") { it.token })
             .putString("hud_metric_order_v1",
                 valid.metricOrder.joinToString(",") { it.token })
             .putBoolean("hud_locked_v2", valid.locked)

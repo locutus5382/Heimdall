@@ -280,6 +280,7 @@ internal class ComposeHudOverlay(context: Context) :
                     onSettle = ::settle,
                     onCycle = ::cycle,
                     onProfileChange = store::save,
+                    onHide = { store.setEnabled(false) },
                     onLock = { store.saveLock(true) },
                     onPositionLock = { store.savePositionLock(!store.positionLocked()) },
                     onStart = ::start,

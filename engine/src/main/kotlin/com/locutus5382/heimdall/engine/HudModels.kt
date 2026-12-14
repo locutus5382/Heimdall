@@ -124,12 +124,15 @@ data class HudProfile(
     val compactLocked: Boolean = true,
     val textShadow: Boolean = true,
     val canvasReadouts: Boolean = false,
+    // Snapshot only the visible order. Restoring it must never change lock or presentation.
+    val customMetrics: List<HudMetric>? = null,
 ) {
     fun sanitized(): HudProfile = copy(
         scale = scale.takeIf { it.isFinite() }?.coerceIn(0.85f, 1.25f) ?: 1f,
         opacity = opacity.takeIf { it.isFinite() }?.coerceIn(0f, 0.95f) ?: 0.76f,
         textScale = textScale.takeIf { it.isFinite() }?.coerceIn(0.75f, 1.55f) ?: 1f,
         metrics = metrics.ifEmpty { HudMetric.defaults },
+        customMetrics = customMetrics?.distinct()?.take(layout.metricLimit())?.ifEmpty { null },
         metricOrder = (metricOrder.distinct() + HudMetric.entries).distinct(),
     )
 
@@ -170,19 +173,25 @@ data class HudProfile(
         return copy(metrics = updated.toSet()).sanitized()
     }
 
-    /** Explicitly reorder visible metrics, retaining disabled metrics for
-     * later. No sensor is read and no recorder state is changed.
-     */
-    fun moveMetric(metric: HudMetric, direction: Int): HudProfile {
+    fun restoreCustom(): HudProfile {
+        val saved = customMetrics?.takeIf { it.isNotEmpty() } ?: return this
+        return copy(metrics = saved.toSet(), metricOrder = saved + metricOrder,
+            customMetrics = null).sanitized()
+    }
+
+    /** Reorder visible slots in one transaction on drop. Preserve hidden metric order. */
+    fun moveMetricTo(metric: HudMetric, index: Int): HudProfile {
         val current = selectedMetrics()
         val at = current.indexOf(metric)
-        val target = at + direction.coerceIn(-1, 1)
-        if (at < 0 || target !in current.indices || at == target) return this
+        if (at < 0 || index !in current.indices || at == index) return this
         val updated = current.toMutableList()
-        updated.add(target, updated.removeAt(at))
-        return copy(metricOrder = updated + metricOrder.filterNot { it in updated })
-            .sanitized()
+        updated.add(index, updated.removeAt(at))
+        return copy(metricOrder = updated + metricOrder.filterNot { it in updated }).sanitized()
     }
+
+    fun moveMetric(metric: HudMetric, direction: Int): HudProfile =
+        moveMetricTo(metric, selectedMetrics().indexOf(metric) + direction.coerceIn(-1, 1))
+
 }
 
 /** Monotonic bounded ring, reset at session boundaries. No separate sampler. */
