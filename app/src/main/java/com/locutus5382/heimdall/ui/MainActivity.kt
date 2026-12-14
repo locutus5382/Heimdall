@@ -46,24 +46,24 @@ class MainActivity : ComponentActivity() {
     private lateinit var multi: DukoMultiRunViewModel
     private lateinit var diagnostics: DiagnosticsViewModel
     private val displayPrefs by lazy { getSharedPreferences("heimdall_display", MODE_PRIVATE) }
-    private var immersive by mutableStateOf(false)
+    private var fullscreenEnabled by mutableStateOf(false)
 
     private fun applyDisplayMode() {
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (immersive) controller.hide(WindowInsetsCompat.Type.systemBars())
+        if (fullscreenEnabled) controller.hide(WindowInsetsCompat.Type.systemBars())
         else controller.show(WindowInsetsCompat.Type.systemBars())
     }
 
-    private fun setImmersiveMode(enabled: Boolean) {
-        immersive = enabled
+    private fun updateFullscreenPreference(enabled: Boolean) {
+        fullscreenEnabled = enabled
         displayPrefs.edit().putBoolean("immersive", enabled).apply()
         applyDisplayMode()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        immersive = displayPrefs.getBoolean("immersive", false)
+        fullscreenEnabled = displayPrefs.getBoolean("immersive", false)
         applyDisplayMode()
         val graph = (application as HeimdallApplication).graph
         dashboard = ViewModelProvider(this, DashboardViewModel.Factory(graph))
@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity() {
                         BifrostV2Destination.COMPARE -> V2CompareScreen(
                             compare, multi, finishedId)
                         BifrostV2Destination.TOOLS -> V2ToolsScreen(diagnostics,
-                            immersive = immersive, onImmersiveChange = ::setImmersiveMode)
+                            immersive = fullscreenEnabled, onImmersiveChange = ::updateFullscreenPreference)
                     }
                 }
             }
