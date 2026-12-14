@@ -40,17 +40,39 @@ if [[ -z "${ANDROID_HOME:-}" || ! -d "$ANDROID_HOME" ]]; then
   printf 'ERROR: Set ANDROID_HOME to your Android SDK folder.\n' >&2
   exit 1
 fi
-if [[ -x ./gradlew ]]; then
-  GRADLE=./gradlew
-elif command -v gradle >/dev/null 2>&1; then
-  GRADLE=gradle
-else
-  printf 'ERROR: Install Gradle 8.11.1 (or a compatible version) first.\n' >&2
+AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+if [[ ! -x "$AAPT" || ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ]]; then
+  printf 'ERROR: Install Android SDK Platform 36 and Build Tools 36.0.0 in Android Studio SDK Manager.\n' >&2
   exit 1
 fi
+if ! command -v python3 >/dev/null 2>&1; then
+  printf 'ERROR: Python 3.9+ is required.\n' >&2
+  exit 1
+fi
+# Check the official wrapper before running it, then use its pinned distribution.
+python3 - <<'PY'
+import hashlib
+from pathlib import Path
+p = Path("gradle/wrapper/gradle-wrapper.jar")
+expected = "2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046"
+if hashlib.sha256(p.read_bytes()).hexdigest() != expected:
+    raise SystemExit("ERROR: Gradle wrapper JAR checksum mismatch.")
+PY
+GRADLE=./gradlew
 export GITHUB_SHA="$SHA"
 printf 'Building source %s using persistent local debug signing...\n' "$SHA"
-"$GRADLE" --no-daemon :engine:test :app:assembleLeanDebug
+"$GRADLE" --no-daemon --stacktrace :engine:test :app:assembleDebug :app:assembleLeanDebug :app:assembleDebugAndroidTest
+# Compile the actual optimized test variant too, without requiring a device.
+"$GRADLE" --no-daemon --stacktrace -PheimdallAndroidTestBuildType=leanDebug :app:assembleLeanDebugAndroidTest
+python3 -m unittest scripts.test_verify_rc1_apk -v
+python3 scripts/check_apk_permissions.py "$AAPT" \
+  app/build/outputs/apk/debug/app-debug.apk \
+  app/build/outputs/apk/leanDebug/app-leanDebug.apk
+python3 scripts/check_lean_test_abi.py app/build/outputs/apk/leanDebug/app-leanDebug.apk \
+  kotlin.LazyKt kotlin.coroutines.intrinsics.IntrinsicsKt \
+  androidx.compose.runtime.MonotonicFrameClock kotlinx.coroutines.JobKt \
+  kotlinx.coroutines.BuildersKt kotlinx.coroutines.CoroutineScopeKt
+"$AAPT" dump badging app/build/outputs/apk/leanDebug/app-leanDebug.apk | grep -F "package: name='com.locutus5382.heimdall'"
 
 APK="app/build/outputs/apk/leanDebug/app-leanDebug.apk"
 MANIFEST="app/build/outputs/apk/leanDebug/heimdall-apk-sha256.txt"

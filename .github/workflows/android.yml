@@ -1,15 +1,8 @@
 name: Heimdall recorder quality gates
 
+# Local Mac builds are authoritative until Actions credits are restored.
+# Retain the full CI configuration for deliberate manual dispatch only.
 on:
-  # 'main' is currently a README-only bootstrap branch. The Android app's
-  # authoritative source and release candidate APKs live on this branch.
-  push:
-    branches: ['design/product-reset-v1', 'feature/agpl3-xendroid-perframe-foundation']
-  # PR checks validate the live app branch. The AGPL feature branch has an
-  # exact-head push gate above; do not duplicate its expensive emulator jobs
-  # for the same commit through a second pull_request trigger.
-  pull_request:
-    branches: ['design/product-reset-v1']
   workflow_dispatch:
 
 concurrency:
@@ -113,7 +106,7 @@ jobs:
       - name: Upload standalone debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: HEIMDALL-v0.9.6-runtime-aware-qa-debug
+          name: HEIMDALL-v0.9.7-mac-local-qa-debug
           if-no-files-found: error
           path: |
             app/build/outputs/apk/debug/app-debug.apk
@@ -149,7 +142,7 @@ jobs:
       - name: Upload optimized installable QA APK
         uses: actions/upload-artifact@v4
         with:
-          name: HEIMDALL-v0.9.6-runtime-aware-qa-lean-debug
+          name: HEIMDALL-v0.9.7-mac-local-qa-lean-debug
           if-no-files-found: error
           path: |
             app/build/outputs/apk/leanDebug/app-leanDebug.apk

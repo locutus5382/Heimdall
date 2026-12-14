@@ -45,8 +45,12 @@ internal class ComposeHudHost(context: Context) {
     /** Called only after window removal is confirmed; safe to repeat. */
     fun dispose() {
         if (attachment.terminated) return
-        view.disposeComposition()
-        attachment.terminate()
+        try {
+            view.disposeComposition()
+        } finally {
+            // Even a failed composition cleanup must retire its scoped owners.
+            attachment.terminate()
+        }
     }
 }
 
@@ -105,7 +109,10 @@ private class HudViewAttachment : LifecycleOwner, ViewModelStoreOwner, SavedStat
     fun terminate() {
         if (phase == Phase.RELEASED) return
         phase = Phase.RELEASED
-        lifecycleMachine.currentState = Lifecycle.State.DESTROYED
-        scopedModels.clear()
+        try {
+            lifecycleMachine.currentState = Lifecycle.State.DESTROYED
+        } finally {
+            scopedModels.clear()
+        }
     }
 }

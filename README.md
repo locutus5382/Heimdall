@@ -4,10 +4,10 @@
 Heimdall explains observed CPU, GPU, memory, power and thermal behavior; it
 does **not** estimate FPS, modify device frequencies, require root or upload data.
 
-**Development branch:** [`design/product-reset-v1`](https://github.com/locutus5382/Heimdall/tree/design/product-reset-v1)  
+**Consolidated local QA branch:** [`qa/v097-mac-local`](https://github.com/locutus5382/Heimdall/tree/qa/v097-mac-local)  
 **Application ID:** `com.locutus5382.heimdall`  
-**Current source version:** `0.9.6-runtime-aware-qa` (versionCode 25)  
-**Status as of 10 December 2026:** Odin QA candidate, **not** a public release or an
+**Current source version:** `0.9.7-mac-local-qa` (versionCode 26)  
+**Status as of 14 December 2026:** Odin QA candidate, **not** a public release or an
 Odin 2 Portal hardware-verified release.
 
 The default `main` branch is still a README-only bootstrap; **do not** build
@@ -104,43 +104,37 @@ candidate. They still require physical Odin/Eden acceptance testing.
   cannot establish true Eden guest game FPS. See
   [VTools source review](docs/VTOOLS_MONITORING_REVIEW.md).
 
-## Build and verification
+## Build and verification — local Mac workflow
 
-Requires JDK 17, Android SDK 36, Python 3.9+ and Gradle 8.11.1.
+Requires JDK 17, Android SDK Platform 36, Build Tools 36.0.0, Python 3.9+
+and internet on first dependency download. The checked-in official Gradle
+8.11.1 wrapper selects and verifies the distribution automatically; no
+system Gradle installation is required.
 
 ```bash
-gradle :engine:test :app:assembleDebug :app:assembleLeanDebug --no-daemon
-# With an API 35 emulator available:
-gradle :app:connectedDebugAndroidTest --no-daemon
+bash scripts/build_odin_qa.sh
+# On a dedicated Android API 35 test emulator only:
+./gradlew :app:connectedDebugAndroidTest --no-daemon
+./gradlew :app:connectedAndroidTest -PheimdallAndroidTestBuildType=leanDebug --no-daemon
 ```
 
-The **single** active workflow is
-[Android quality gates](.github/workflows/android.yml). It builds/test-checks
-the integrated development branch on push and validates changes submitted
-by pull request to that branch. Older stacked branches and README-only main
-are deliberately excluded from automatic Android builds.
+The QA helper runs engine tests, builds debug and optimized APKs,
+compiles both instrumentation variants, verifies permissions/ABI and
+package identity, then writes and verifies the exact source SHA-256 manifest.
+Compiling tests is not the same as executing them. Keep instrumentation on
+a dedicated emulator/test device, not a device containing valuable recordings.
+The GitHub workflow on this QA branch is manual-dispatch only; no automatic
+push or PR builds. Historical branches are retained, not used for development.
 
-The workflow checks engine tests, Android debug/R8 builds, APK permissions,
-ABI/size evidence, signed QA variants, exact-source APK SHA-256 manifests
-and API 35 emulator recorder/SQLite acceptance.
-
-For a physical test, use only a **fully green push-event** workflow run
-matching the exact integrated source commit, not a synthetic pull-request
-merge artifact. The optimized installable QA artifact is
-`HEIMDALL-v0.9.6-runtime-aware-qa-lean-debug`; verify its
-`heimdall-apk-sha256.txt` before installation.
-
-GitHub Actions uses temporary debug signing. If an upgrade fails due to
-signature mismatch, **do not uninstall or clear app data** just to force
-installation; doing so could erase saved sessions. Back up important exports.
-An emulator CI pass is **not** proof of stable Eden/Odin overlay behavior.
+The optimized local APK is
+`app/build/outputs/apk/leanDebug/app-leanDebug.apk`.
+Do not promote to public release until all physical and licensing gates clear.
 
 ## Repeated Odin QA installation from a Mac
 
 For repeated test builds **without losing SQLite recordings**, prefer building
 locally using one persistent debug certificate over downloading separately
-signed CI APKs. Install Java 17, Android SDK 36 and a compatible Gradle 8.11.1
-installation. In a clean checkout of this development branch run:
+signed CI APKs. Install Java 17, Android SDK 36 and Python 3.9+. The pinned Gradle wrapper is included. In a clean checkout of this development branch run:
 
 ```bash
 bash scripts/build_odin_qa.sh
@@ -149,7 +143,7 @@ bash scripts/build_odin_qa.sh --install
 ```
 
 The script verifies the Git worktree is clean, sets the actual source SHA in
-the APK Build ID, runs engine tests and the minified `leanDebug` build,
+the APK Build ID, runs engine tests, both instrumentation compilation checks and the minified `leanDebug` build,
 writes and verifies a SHA-256 manifest, and **never uninstalls** the app.
 Android's default local debug keystore remains in `~/.android/debug.keystore`
 between builds. Do not delete it if you want to update the same package and

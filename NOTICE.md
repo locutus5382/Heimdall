@@ -43,3 +43,10 @@ Third-party Android and Kotlin libraries are governed by their
 own respective license texts. Audit them in the release inventory.
 
 See `docs/OPEN_SOURCE_COMPLIANCE.md` before issuing any public binary.
+
+## Gradle Wrapper (build tooling, not bundled in the Android APK)
+Source: https://github.com/gradle/gradle/tree/v8.11.1
+Copyright: Gradle original authors; Apache License 2.0 and upstream component notices.
+Unmodified gradlew, gradlew.bat and gradle-wrapper.jar from the official v8.11.1 tag;
+upstream license and notices: `gradle/wrapper/UPSTREAM-LICENSE.txt`.
+Release checksum reference: https://gradle.org/release-checksums/.
