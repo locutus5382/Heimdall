@@ -1,8 +1,13 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp"
-    android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <path android:fillColor="#FFFFFFFF"
-        android:pathData="M12,2 L20,6 L20,12 C20,17.3 16.6,20.7 12,22 C7.4,20.7 4,17.3 4,12 L4,6 Z M12,5 L7,7.4 L7,12 C7,15.3 8.8,17.6 12,18.8 C15.2,17.6 17,15.3 17,12 L17,7.4 Z"/>
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Sentinel: original flat vector interpretation of the approved winged guardian. -->
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="1.42" android:scaleY="1.42">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M28,34 L42,46 L42,54 L30,46 Z M29,49 L42,58 L43,65 L32,58 Z M32,61 L44,69 L46,75 L36,69 Z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M80,34 L66,46 L66,54 L78,46 Z M79,49 L66,58 L65,65 L76,58 Z M76,61 L64,69 L62,75 L72,69 Z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M54,28 L62,37 L65,44 L65,51 L54,46 L43,51 L43,44 L46,37 Z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M43,54 L53,49 L53,57 L48,59 L48,67 L54,75 L54,83 L43,72 Z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M65,54 L55,49 L55,57 L60,59 L60,67 L54,75 L54,83 L65,72 Z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M54,43 L59,51 L56,64 L54,68 L52,64 L49,51 Z"/>
+    </group>
 </vector>

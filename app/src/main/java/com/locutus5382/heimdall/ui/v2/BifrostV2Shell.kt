@@ -1,6 +1,7 @@
 package com.locutus5382.heimdall.ui.v2
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.painterResource
+import com.locutus5382.heimdall.R
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.contentDescription
@@ -101,8 +104,11 @@ internal fun BifrostV2Shell(
                             .border(1.dp, V2Palette.border, RoundedCornerShape(14.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("H", color = V2Palette.cyan, fontSize = 24.sp,
-                            fontWeight = FontWeight.Black)
+                        Image(
+                            painter = painterResource(R.drawable.ic_heimdall_brand),
+                            contentDescription = null,
+                            modifier = Modifier.width(36.dp).height(36.dp),
+                        )
                     }
                     Text("HEIMDALL", color = V2Palette.muted, fontSize = 9.sp,
                         letterSpacing = 0.8.sp,
@@ -122,6 +128,11 @@ internal fun BifrostV2Shell(
                     .padding(horizontal = 18.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_heimdall_brand),
+                        contentDescription = null,
+                        modifier = Modifier.width(30.dp).height(30.dp).padding(end = 4.dp),
+                    )
                     Text("HEIMDALL", color = V2Palette.cyan, fontSize = 17.sp,
                         fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
                     Text("  /  OBSERVE", color = V2Palette.muted, fontSize = 10.sp)

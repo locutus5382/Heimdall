@@ -31,6 +31,14 @@ this issue. Read [NOTICE.md](NOTICE.md),
 [licensing release gates](docs/OPEN_SOURCE_COMPLIANCE.md) and
 [source provenance](docs/SOURCE_PROVENANCE.md).
 
+## Brand identity — Sentinel
+
+The approved winged guardian is Heimdall's app mark. The Android launcher
+(normal and round adaptive icons), Android themed icon, notification and
+Quick Settings tiles use related vector artwork; the application shell
+uses the colored mark in landscape and portrait. Cyan and ice-blue on
+deep charcoal are the primary colors. No bitmap or animation is required.
+
 ## Product
 
 - **LIVE:** start/stop-and-save one foreground recording; real-time evidence and
