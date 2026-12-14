@@ -12,6 +12,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.locutus5382.heimdall.HeimdallApplication
 import com.locutus5382.heimdall.recording.AppVisibilityHub
 import com.locutus5382.heimdall.engine.RecorderStatus
@@ -58,7 +61,13 @@ class MainActivity : ComponentActivity() {
 
         dashboard.inspect()
         setContent {
-            val current by dashboard.uiState.collectAsStateWithLifecycle()
+            // Only Live needs every new sensor sample. Other destinations observe
+            // the completed-session key instead of recomposing on every tick.
+            val completion = remember(dashboard) { dashboard.uiState.map {
+                (it.status as? RecorderStatus.Finished)?.sessionId ?: 0L
+            }.distinctUntilChanged() }
+            val finishedId by completion.collectAsStateWithLifecycle(initialValue =
+                (dashboard.uiState.value.status as? RecorderStatus.Finished)?.sessionId ?: 0L)
             val notifications = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission()
             ) { granted ->
@@ -72,19 +81,21 @@ class MainActivity : ComponentActivity() {
                     notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
             val stopRecording: () -> Unit = { dashboard.stop() }
-            val finishedId = (current.status as? RecorderStatus.Finished)?.sessionId ?: 0L
 
             BifrostV2Theme {
                 BifrostV2Shell { page, navigate ->
                     when (page) {
-                        BifrostV2Destination.LIVE -> V2LiveScreen(
+                        BifrostV2Destination.LIVE -> {
+                            val current by dashboard.uiState.collectAsStateWithLifecycle()
+                            V2LiveScreen(
                             state = current,
                             onStart = startRecording,
                             onStop = stopRecording,
                             onAnalyze = { navigate(BifrostV2Destination.ANALYZE) },
                             onRuns = { navigate(BifrostV2Destination.RUNS) },
                             onTools = { navigate(BifrostV2Destination.TOOLS) },
-                        )
+                            )
+                        }
                         BifrostV2Destination.ANALYZE -> V2AnalyticsScreen(
                             sessions, finishedId,
                             onCompare = { sessionId ->

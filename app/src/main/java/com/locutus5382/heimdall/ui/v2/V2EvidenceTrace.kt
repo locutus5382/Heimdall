@@ -40,11 +40,20 @@ import kotlin.math.max
  */
 internal data class V2Trace(val signal: TimedSignalSummary, val color: Color)
 
-internal fun nearestRecordedPoint(points: List<TimelinePoint>, requestedMs: Long): TimelinePoint? =
-    points.asSequence().filter { it.value.isFinite() }
-        .minWithOrNull(compareBy<TimelinePoint> {
-            abs(it.elapsedMs - requestedMs)
-        }.thenBy { it.elapsedMs })
+internal fun nearestRecordedPoint(points: List<TimelinePoint>, requestedMs: Long): TimelinePoint? {
+    var nearest: TimelinePoint? = null
+    var bestDistance = Long.MAX_VALUE
+    for (point in points) {
+        if (!point.value.isFinite()) continue
+        val distance = abs(point.elapsedMs - requestedMs)
+        if (nearest == null || distance < bestDistance ||
+            (distance == bestDistance && point.elapsedMs < nearest.elapsedMs)) {
+            nearest = point
+            bestDistance = distance
+        }
+    }
+    return nearest
+}
 
 /** A cursor over a genuine data gap must NOT show a stale, distant point as
  * though it were sampled at the cursor. Return null if no bin is nearby.

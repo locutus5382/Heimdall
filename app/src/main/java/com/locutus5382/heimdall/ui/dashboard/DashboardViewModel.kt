@@ -10,6 +10,7 @@ import com.locutus5382.heimdall.TestProfileRepository
 import com.locutus5382.heimdall.TestProfilePreview
 import com.locutus5382.heimdall.engine.RecorderStatus
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -41,6 +42,7 @@ class DashboardViewModel(
     private val overlay = MutableStateFlow(false)
     private val issue = MutableStateFlow<String?>(null)
     private val pending = MutableStateFlow<PendingCommand?>(null)
+    private var pendingTimeout: Job? = null
 
     val uiState: StateFlow<DashboardUiState> = combine(
         runtime.status, hud.enabled, overlay, issue, pending
@@ -64,7 +66,7 @@ class DashboardViewModel(
                         state is RecorderStatus.Recording ||
                         state is RecorderStatus.NeedsAttention
                     ) {
-                        pending.value = null
+                        clearPending()
                     }
                     PendingCommand.STOP -> if (
                         state is RecorderStatus.Stopping ||
@@ -72,7 +74,7 @@ class DashboardViewModel(
                         state is RecorderStatus.Finished ||
                         state is RecorderStatus.NeedsAttention
                     ) {
-                        pending.value = null
+                        clearPending()
                     }
                     null -> Unit
                 }
@@ -115,19 +117,29 @@ class DashboardViewModel(
         dispatch(PendingCommand.STOP) { runtime.stop() }
     }
 
+    private fun clearPending() {
+        pendingTimeout?.cancel()
+        pendingTimeout = null
+        pending.value = null
+    }
+
     private fun dispatch(command: PendingCommand, send: () -> String?): Boolean {
+        pendingTimeout?.cancel()
         issue.value = null
         pending.value = command
-        val error = send()
+        val error = try { send() } catch (problem: RuntimeException) {
+            "Recorder command rejected: " + problem.javaClass.simpleName
+        }
         if (error != null) {
-            pending.value = null
+            clearPending()
             issue.value = error
             return false
         }
-        viewModelScope.launch {
+        pendingTimeout = viewModelScope.launch {
             delay(8_000L)
             if (pending.value == command) {
                 pending.value = null
+                pendingTimeout = null
                 issue.value = "Recorder has not acknowledged the request; check status before retrying."
             }
         }

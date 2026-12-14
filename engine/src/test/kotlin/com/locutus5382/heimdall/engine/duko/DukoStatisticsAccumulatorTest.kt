@@ -59,6 +59,18 @@ class DukoStatisticsAccumulatorTest {
         equivalent(metric, DukoWindow(20_000_000L, 20_120_000L), rows)
     }
 
+    @Test fun primitiveBufferGrowthAndAllSupportedCadencesMatchReference() {
+        val metric = DukoMetric.CPU_LOAD
+        for (cadence in listOf(1_000L, 3_000L, 5_000L)) {
+            val rows = (0..4096).map { i ->
+                DukoObservation(i * cadence, metric,
+                    if (i % 19 == 0) null else (i % 101).toDouble(),
+                    sourceId = "/proc/stat", origin = MeasurementOrigin.VALIDATED_SYSFS)
+            }
+            equivalent(metric, DukoWindow(0L, 4096L * cadence), rows, cadence)
+        }
+    }
+
     @Test fun zeroValidRowsAndIrregularLongGapsMatchReference() {
         val metric = DukoMetric.GPU_LOAD
         val rows = listOf(

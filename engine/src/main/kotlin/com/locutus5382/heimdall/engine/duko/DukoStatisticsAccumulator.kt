@@ -28,10 +28,10 @@ class DukoStatisticsAccumulator(
     )
     // Primitive storage preserves exact order statistics without one boxed
     // Double object per valid metric per tick.
-    private var values = DoubleArray(128)
+    private var values = DoubleArray(0)
     private var valueCount = 0
     private fun appendValue(value: Double) {
-        if (valueCount == values.size) values = values.copyOf(values.size * 2)
+        if (valueCount == values.size) values = values.copyOf(maxOf(16, values.size * 2))
         values[valueCount++] = value
     }
     private var unverifiedSources = false

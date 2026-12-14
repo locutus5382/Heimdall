@@ -6,7 +6,7 @@ does **not** estimate FPS, modify device frequencies, require root or upload dat
 
 **Consolidated local QA branch:** [`qa/v097-mac-local`](https://github.com/locutus5382/Heimdall/tree/qa/v097-mac-local)  
 **Application ID:** `com.locutus5382.heimdall`  
-**Current source version:** `0.9.9-horizon-ui-qa` (versionCode 28)  
+**Current source version:** `0.9.9-horizon-audit-qa` (versionCode 29)  
 **Status as of 14 December 2026:** Odin QA candidate, **not** a public release or an
 Odin 2 Portal hardware-verified release.
 
@@ -87,6 +87,22 @@ On wide displays the matrix is adjacent to a two-lane CPU/GPU load and temperatu
 causal winner inference. HUD defaults to Ribbon on new profiles, uses
 category colors or white values, and offers an optional bounded CPU graph
 (default off). Existing profile settings remain readable.
+
+## Horizon audit QA (Build 29)
+
+This candidate removes the redundant A/B foundation scans by extracting
+bounded chart data during the original two sequential analyses. Exact
+statistics retain primitive doubles and use the same percentile definitions.
+Analysis checks cancellation during cursor scans and between metric summaries.
+Battery-terminal discharge statistics participate in qualified A/B and
+multi-run comparison. Hidden overlays do not prepare render snapshots;
+visible overlay preferences are cached and changes coalesced. Android
+touch-through uses the system's maximum obscuring opacity minus a margin
+(the unlock chip remains touchable). Live sample updates no longer invalidate
+non-Live screens. Command acknowledgement timers are cancelled on acknowledgement.
+Custom A/B window fields are reachable. Original recordings and permissions
+are unchanged. Run the existing local QA script; build and device validation
+are mandatory before claiming measured performance improvements.
 
 ## Horizon interface refinement (Build 28)
 

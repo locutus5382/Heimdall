@@ -26,6 +26,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import com.locutus5382.heimdall.ui.AbWindowPreset
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
@@ -117,6 +121,10 @@ internal fun V2CompareScreen(
                         Text("B: " + state.presetB.name, color = V2Palette.muted)
                     }
                 }
+                if (state.presetA == AbWindowPreset.CUSTOM) V2CustomAbRange("A", state.startA, state.endA,
+                    model::setStartA, model::setEndA, V2Palette.cyan)
+                if (state.presetB == AbWindowPreset.CUSTOM) V2CustomAbRange("B", state.startB, state.endB,
+                    model::setStartB, model::setEndB, V2Palette.violet)
                 Button(onClick = { editRuns = false; model.compare() }, enabled = state.canCompare, modifier = Modifier.fillMaxWidth()) {
                     Text(if (state.busy) "ANALYZING…" else "COMPARE SELECTED RUNS")
                 }
@@ -555,4 +563,18 @@ private fun V2SelectedRunSummary(run: SavedSession, tint: Color) {
         formatV2Time(run.endedAtMs - run.startedAtMs) + " · " +
         run.samples + " samples" + (run.sampleIntervalMs?.let { " · " + formatV2Number(it / 1000.0, 0) + "s" } ?: ""),
         color = tint, fontSize = 11.sp)
+}
+
+@Composable
+private fun V2CustomAbRange(label: String, start: String, end: String,
+    changeStart: (String) -> Unit, changeEnd: (String) -> Unit, tint: Color) {
+    Text("RUN $label · offsets in seconds from its first recorded tick", color = tint, fontSize = 11.sp)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(start, { changeStart(it.take(18)) }, Modifier.weight(1f),
+            label = { Text("Start (s)") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        OutlinedTextField(end, { changeEnd(it.take(18)) }, Modifier.weight(1f),
+            label = { Text("End (s)") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+    }
 }
