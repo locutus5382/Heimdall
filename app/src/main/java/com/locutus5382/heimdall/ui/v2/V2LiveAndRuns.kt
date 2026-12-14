@@ -148,6 +148,7 @@ internal fun V2LiveScreen(
     val recording = state.status as? RecorderStatus.Recording
     val latest = recording?.last
     BoxWithConstraints(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        val wideLayout = maxWidth >= 560.dp
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -157,7 +158,7 @@ internal fun V2LiveScreen(
                 }
                 OutlinedButton(onClick = { hudSettingsOpen = true }) { Text("HUD Studio") }
             }
-            if (maxWidth >= 560.dp) {
+            if (wideLayout) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.weight(1.15f)) { V2RecorderCard(state, recording, onStart, onStop) }
                     Box(Modifier.weight(1f)) { V2LiveHudEntry(compact = true) { hudSettingsOpen = true } }
