@@ -255,13 +255,13 @@ private fun AbTimelineLane(title: String, unit: String,
     val ap = at(a, pa)
     val bp = at(b, pb)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        Column(Modifier.height(125.dp), verticalArrangement = Arrangement.SpaceBetween,
+        Column(Modifier.height(90.dp), verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.End) {
             listOf(high, (low + high) / 2.0, low).forEach {
                 Text(formatV2Number(it, 0) + unit, color = V2Palette.subtle, fontSize = 9.sp)
             }
         }
-        Canvas(Modifier.weight(1f).height(125.dp).background(V2Palette.background, RoundedCornerShape(6.dp))) {
+        Canvas(Modifier.weight(1f).height(90.dp).background(V2Palette.background, RoundedCornerShape(6.dp))) {
             for (i in 0..4) {
                 val y = size.height * i / 4f
                 drawLine(V2Palette.border, Offset(0f, y), Offset(size.width, y), strokeWidth = .6.dp.toPx())
@@ -279,7 +279,8 @@ private fun AbTimelineLane(title: String, unit: String,
                     if (p.value.isFinite() && q.value.isFinite() && q.continuousFromPrevious &&
                         p.elapsedMs >= run.window.startMs && q.elapsedMs <= run.window.endMs &&
                         q.elapsedMs > p.elapsedMs) {
-                        drawLine(tint, coordinate(p), coordinate(q), strokeWidth = 1.5.dp.toPx())
+                        drawLine(tint, coordinate(p), coordinate(q), strokeWidth = 1.5.dp.toPx(),
+                            pathEffect = if (run.sessionId == b.sessionId) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 2.dp.toPx())) else null)
                     }
                 }
                 if (nearby != null) drawCircle(tint, radius = 3.dp.toPx(), center = coordinate(nearby))

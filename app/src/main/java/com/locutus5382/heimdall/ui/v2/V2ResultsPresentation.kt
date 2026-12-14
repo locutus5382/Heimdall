@@ -48,7 +48,7 @@ private fun ResultFactCard(fact: ResultFact) {
     Column(Modifier.fillMaxWidth()
         .background(V2Palette.panel, RoundedCornerShape(10.dp))
         .border(1.dp, V2Palette.divider, RoundedCornerShape(10.dp))
-        .padding(horizontal = 12.dp, vertical = 10.dp),
+        .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(fact.title, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
             color = V2Palette.muted, maxLines = 1)
@@ -66,11 +66,9 @@ internal fun V2ResultsHero(report: DukoFoundationReport,
     val cpuTemp = report.integrity.metrics[DukoMetric.CPU_TEMPERATURE]
     val facts = listOf(
         loadFact("CPU MEDIAN", cpu, false, V2Palette.cyan),
-        loadFact("CPU P95", cpu, true, V2Palette.cyan),
         loadFact("GPU MEDIAN", gpu, false, V2Palette.violet),
-        loadFact("GPU P95", gpu, true, V2Palette.violet),
         ResultFact("CPU PEAK", cpuTemp?.maximum?.let { formatV2Number(it) + "°C" } ?: "—", "Recorded maximum", V2Palette.amber),
-        ResultFact("CADENCE", session?.sampleIntervalMs?.let { formatV2Number(it / 1000.0, 0) + "s" } ?: "—", "Original sampling", V2Palette.text),
+        ResultFact("MEAN BAT DRAW", report.energy.timeWeightedDischargeWatts?.let { formatV2Number(it) + " W" } ?: "—", "Battery discharge", V2Palette.text),
     )
     V2Surface {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -82,11 +80,11 @@ internal fun V2ResultsHero(report: DukoFoundationReport,
         Text("Session #" + (session?.id ?: report.sessionId) +
             "  ·  analyzed " + formatV2Time(report.window.durationMs) +
             "  ·  " + (session?.samples?.toString() ?: "—") +
-            " full-run source samples" +
+            " samples · " + (session?.sampleIntervalMs?.let { "${it / 1000}s" } ?: "—") +
             (session?.reason?.let { "  ·  " + it } ?: ""),
             color = V2Palette.text, fontSize = 12.sp)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val perRow = if (maxWidth >= 780.dp) 6 else if (maxWidth >= 470.dp) 3 else 2
+            val perRow = if (maxWidth >= 520.dp) 4 else 2
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 facts.chunked(perRow).forEach { group ->
                     Row(Modifier.fillMaxWidth(),

@@ -11,6 +11,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
@@ -78,9 +79,11 @@ internal fun V2CompareScreen(
         model.refresh(refreshKey)
         multi.refresh(refreshKey)
     }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val workspaceHeight = (maxHeight - 24.dp).coerceAtLeast(220.dp)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-        .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)) {
         V2PageTitle("DUKO / MULTI-SESSION EVIDENCE", "Compare",
             "Descriptive analysis. Different workloads cannot produce a winner.")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -135,7 +138,12 @@ internal fun V2CompareScreen(
                     Box(Modifier.weight(1f)) { V2CompareRunCard("RUN A", state.sessions.firstOrNull { it.id == result.sessionA }, V2Palette.cyan) }
                     Box(Modifier.weight(1f)) { V2CompareRunCard("RUN B", state.sessions.firstOrNull { it.id == result.sessionB }, V2Palette.violet) }
                 }
+                var cautionsOpen by rememberSaveable(result.sessionA, result.sessionB) { mutableStateOf(false) }
                 V2Surface {
+                    androidx.compose.material3.TextButton(onClick = { cautionsOpen = !cautionsOpen }) {
+                        Text("△ " + result.quality + " · " + result.contextWarnings.size + " context warnings " + if (cautionsOpen) "▴" else "▾", color = V2Palette.yellow)
+                    }
+                    if (cautionsOpen) {
                     Text("A #" + result.sessionA + "  →  B #" + result.sessionB +
                         "   /   " + result.quality,
                         color = V2Palette.cyan, fontWeight = FontWeight.Bold)
@@ -156,6 +164,7 @@ internal fun V2CompareScreen(
                     result.contextWarnings.forEach { warning ->
                         Text(warning.replace('_', ' '), color = V2Palette.amber,
                             fontSize = 11.sp)
+                    }
                     }
                 }
                 val matrixPanel: @Composable () -> Unit = {
@@ -224,10 +233,10 @@ internal fun V2CompareScreen(
                     }
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    if (maxWidth >= 660.dp) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Box(Modifier.weight(1.13f)) { matrixPanel() }
-                            Box(Modifier.weight(1f)) { timelinePanel() }
+                    if (maxWidth >= 560.dp) {
+                        Row(Modifier.heightIn(max = workspaceHeight), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.weight(1.13f).verticalScroll(rememberScrollState())) { matrixPanel() }
+                            Box(Modifier.weight(1f).verticalScroll(rememberScrollState())) { timelinePanel() }
                         }
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -377,6 +386,7 @@ internal fun V2CompareScreen(
             }
         }
     }
+}
 }
 
 /**

@@ -28,6 +28,8 @@ import kotlin.math.max
 internal data class V2SharedTimeCursor(
     val fraction: Float,
     val onChange: (Float) -> Unit,
+    val zoom: Int = 1,
+    val onZoom: (Int) -> Unit = {},
 )
 
 internal val LocalV2SharedTimeCursor = compositionLocalOf<V2SharedTimeCursor?> { null }
@@ -57,6 +59,7 @@ internal fun V2TimeExplorerToolbar(
     fraction: Float,
     onFractionChange: (Float) -> Unit,
 ) {
+    val shared = LocalV2SharedTimeCursor.current
     val window = report.window
     val currentMs = windowTimeForFraction(window, fraction)
     // Derived once per evidence/window, not on every slider drag frame.
@@ -95,6 +98,12 @@ internal fun V2TimeExplorerToolbar(
                             }, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
+            }
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            listOf(1, 2, 4, 8).forEach { factor ->
+                androidx.compose.material3.FilterChip(selected = (shared?.zoom ?: 1) == factor,
+                    onClick = { shared?.onZoom?.invoke(factor) }, label = { Text(if (factor == 1) "Full" else "${factor}×") })
             }
         }
         Slider(

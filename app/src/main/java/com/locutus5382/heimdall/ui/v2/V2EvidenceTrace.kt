@@ -110,7 +110,8 @@ internal fun V2RecordedTrace(
             var zoomStart by rememberSaveable(title, shownWindow.startMs, shownWindow.endMs) {
                 mutableFloatStateOf(0f)
             }
-            val viewport = traceViewport(shownWindow, zoom, zoomStart)
+            val viewport = if (sharedCursor != null) traceViewport(shownWindow, sharedCursor.zoom,
+                traceStartAroundCursor(cursorFraction, sharedCursor.zoom)) else traceViewport(shownWindow, zoom, zoomStart)
             val cursorToleranceMs = max(4_000L,
                 shownWindow.durationMs / 150L + 2_000L)
 
@@ -294,6 +295,7 @@ internal fun V2RecordedTrace(
                 Text("+" + formatV2Time(viewport.endMs - shownWindow.startMs),
                     color = V2Palette.subtle, fontSize = 10.sp)
             }
+            if (sharedCursor == null) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 listOf(1, 2, 4, 8).forEach { factor ->
@@ -332,6 +334,7 @@ internal fun V2RecordedTrace(
                         moveCursor(windowFractionForTime(shownWindow, observedTime))
                     },
                     valueRange = 0f..1f, modifier = Modifier.weight(1f))
+            }
             }
             Row(Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {

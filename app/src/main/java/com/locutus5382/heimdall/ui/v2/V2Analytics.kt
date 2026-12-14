@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -74,9 +75,8 @@ internal fun V2AnalyticsScreen(
     val report = if (state.analysisWindow == null) state.detail?.duko
         else state.selectedAnalysis?.takeIf { it.window == state.analysisWindow }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-        .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 V2PageTitle("DUKO / RECORDED EVIDENCE", "Analysis",
@@ -93,13 +93,26 @@ internal fun V2AnalyticsScreen(
                 showExternalReport
             ) { showExternalReport = !showExternalReport }
         }
+        if (report != null && !showExternalReport) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    V2AnalysisSection.entries.forEach { item ->
+                        V2AnalysisChip(item.label, section == item.name) {
+                            section = item.name
+                        }
+                    }
+                }
+
+        }
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (showExternalReport) V2ExternalReportPanel()
         if (state.history.isNotEmpty()) {
             Text("RECORDING", color = V2Palette.muted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                (listOfNotNull(selected) + state.history).distinctBy { it.id }.take(12).forEach { run ->
-                    V2AnalysisChip("RUN #" + run.id, run.id == selectedId) {
+                (listOfNotNull(selected) + state.history).distinctBy { it.id }.take(12).sortedByDescending { it.startedAtMs }.forEach { run ->
+                    V2AnalysisChip("RUN #" + run.id + " · " + formatV2Time(run.endedAtMs - run.startedAtMs), run.id == selectedId) {
                         if (selectedId != run.id) model.focusSession(run.id)
                     }
                 }
@@ -115,7 +128,7 @@ internal fun V2AnalyticsScreen(
         if (report != null && selectedId != null) {
             // Primary results summary stays visible regardless of current
             // detail tab. It uses DUKO statistics for the actual active window.
-            V2ResultsHero(report, selected,
+            if (section == V2AnalysisSection.RESULTS.name) V2ResultsHero(report, selected,
                 fullRun = state.analysisWindow == null)
             var showRange by rememberSaveable(selectedId) {
                 mutableStateOf(false)
@@ -148,20 +161,15 @@ internal fun V2AnalyticsScreen(
             var timeFraction by rememberSaveable(
                 selectedId, report.window.startMs, report.window.endMs
             ) { mutableFloatStateOf(0f) }
+            var sharedZoom by rememberSaveable(selectedId, report.window.startMs, report.window.endMs) { androidx.compose.runtime.mutableIntStateOf(1) }
             CompositionLocalProvider(
                 LocalV2SharedTimeCursor provides V2SharedTimeCursor(
                     fraction = timeFraction,
                     onChange = { timeFraction = it },
+                    zoom = sharedZoom,
+                    onZoom = { sharedZoom = it },
                 )
             ) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    V2AnalysisSection.entries.forEach { item ->
-                        V2AnalysisChip(item.label, section == item.name) {
-                            section = item.name
-                        }
-                    }
-                }
                 when (V2AnalysisSection.entries.firstOrNull { it.name == section }
                     ?: V2AnalysisSection.RESULTS) {
                     V2AnalysisSection.RESULTS -> {
@@ -180,7 +188,7 @@ internal fun V2AnalyticsScreen(
                                 }
                             ),
                             fixedRange = 0.0..100.0,
-                            chartHeight = 190.dp,
+                            chartHeight = 145.dp,
                                 defaultShowMeans = true,
                                 defaultShowExtrema = true,
                             eventTimesMs = report.events?.events.orEmpty()
@@ -201,13 +209,13 @@ internal fun V2AnalyticsScreen(
                                     report.timelines["CPU TEMP"]?.let { V2Trace(it, V2Palette.amber) },
                                     report.timelines["GPU TEMP"]?.let { V2Trace(it, V2Palette.violet) }
                                 ),
-                                chartHeight = 190.dp,
+                                chartHeight = 145.dp,
                                 defaultShowMeans = true,
                                 defaultShowExtrema = true,
                             )
                         }
                         BoxWithConstraints(Modifier.fillMaxWidth()) {
-                            if (maxWidth >= 620.dp) {
+                            if (maxWidth >= 560.dp) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Box(Modifier.weight(1f)) { loadChart() }
                                     Box(Modifier.weight(1f)) { thermalChart() }
@@ -307,19 +315,20 @@ internal fun V2AnalyticsScreen(
             V2Surface { Text("No qualified monotonic DUKO analysis for this run.",
                 color = V2Palette.muted) }
         }
+        }
     }
 }
 
 @Composable
 private fun V2AnalysisChip(text: String, isSelected: Boolean, onClick: () -> Unit) {
     Box(Modifier.heightIn(min = 44.dp)
-        .background(if (isSelected) V2Palette.raised else V2Palette.panel,
+        .background(if (isSelected) V2Palette.selection else V2Palette.panel,
             RoundedCornerShape(9.dp))
         .border(1.dp, if (isSelected) V2Palette.cyan else V2Palette.divider, RoundedCornerShape(9.dp))
         .selectable(selected = isSelected, role = Role.Tab, onClick = onClick)
         .padding(horizontal = 13.dp, vertical = 11.dp),
         contentAlignment = Alignment.Center) {
-        Text(text, color = if (isSelected) V2Palette.cyan else V2Palette.muted,
+        Text(text, color = if (isSelected) V2Palette.text else V2Palette.muted,
             fontSize = 12.sp)
     }
 }
