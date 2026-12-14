@@ -17,3 +17,7 @@ __MACOSX/
 *.p12
 *.pem
 *.key
+
+# Local Python quality-gate caches
+__pycache__/
+*.pyc

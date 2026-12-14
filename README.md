@@ -63,6 +63,19 @@ the same as official Android thermal headroom.
 loss, and recorder-safe idle HUD service cleanup are included in this QA
 candidate. They still require physical Odin/Eden acceptance testing.
 
+## v0.9.7 local integration QA
+
+- Consolidates the v0.9.6 feature stack onto one Mac QA branch, preserving
+  the older application branch and its history.
+- Fixes the previously failing AndroidX owner lookup imports in the HUD
+  lifecycle instrumentation and adds independent-attachment regression coverage.
+- Guards synchronous HUD preparation, content setup, activation and detached
+  cleanup failures; preserves failed WindowManager detach ownership and records
+  forensic breadcrumbs. This does not claim all asynchronous Compose errors
+  or Android low-memory exits can be prevented.
+- Local wrapper and QA gates replace automatic CI. Device tests and public
+  distribution clearance remain outstanding.
+
 ## v0.9.6 runtime-aware QA
 
 - Setup offers Eden, Eden Nightly, Eden Duo, Peanuts Native, native Android, ARMSX2, ARMSX3, Xendroid Plus and the existing emulator catalog. No automatic app detection or new permissions.

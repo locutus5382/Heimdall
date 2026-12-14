@@ -2,6 +2,7 @@
 # Build a signed, R8-minified, read-only Odin QA APK on the developer's Mac.
 # Reuses ~/.android/debug.keystore; never deletes app data or app signing keys.
 set -euo pipefail
+export PYTHONDONTWRITEBYTECODE=1
 
 usage() {
   printf 'Usage: bash scripts/build_odin_qa.sh [--install]\n' >&2
@@ -40,6 +41,7 @@ if [[ -z "${ANDROID_HOME:-}" || ! -d "$ANDROID_HOME" ]]; then
   printf 'ERROR: Set ANDROID_HOME to your Android SDK folder.\n' >&2
   exit 1
 fi
+export PATH="$ANDROID_HOME/platform-tools:$PATH"
 AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
 if [[ ! -x "$AAPT" || ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ]]; then
   printf 'ERROR: Install Android SDK Platform 36 and Build Tools 36.0.0 in Android Studio SDK Manager.\n' >&2
@@ -59,6 +61,8 @@ if hashlib.sha256(p.read_bytes()).hexdigest() != expected:
     raise SystemExit("ERROR: Gradle wrapper JAR checksum mismatch.")
 PY
 GRADLE=./gradlew
+# A previous build's manifest cannot certify an interrupted new build.
+rm -f app/build/outputs/apk/leanDebug/heimdall-apk-sha256.txt
 export GITHUB_SHA="$SHA"
 printf 'Building source %s using persistent local debug signing...\n' "$SHA"
 "$GRADLE" --no-daemon --stacktrace :engine:test :app:assembleDebug :app:assembleLeanDebug :app:assembleDebugAndroidTest

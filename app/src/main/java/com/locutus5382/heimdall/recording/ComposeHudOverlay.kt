@@ -202,28 +202,56 @@ internal class ComposeHudOverlay(context: Context) :
         main.post { render(lastStatus, appForeground) }
     }
 
+    // Window ownership and recorder state are independent. Once removal is
+    // confirmed, a UI cleanup exception must not interrupt recorder callbacks.
+    private fun disposeDetachedHost(detached: ComposeHudHost) {
+        try {
+            detached.dispose()
+        } catch (problem: RuntimeException) {
+            RecorderForensics.note("HUD_DISPOSE_FAILED_" + problem.javaClass.simpleName)
+            Log.w("HeimdallHUD2", "Detached HUD cleanup failed", problem)
+        }
+    }
+
+    private fun noteAttachFailure(stage: String, problem: RuntimeException) {
+        lastAttachFailureAt = SystemClock.elapsedRealtime()
+        RecorderForensics.note("HUD_" + stage + "_FAILED_" + problem.javaClass.simpleName)
+        Log.w("HeimdallHUD2", "HUD attachment failed during " + stage, problem)
+    }
+
     private fun attach() {
         if (host != null || unlock != null || detachmentPending || disposed) return
-        val newHost = ComposeHudHost(app)
-        newHost.setContent {
-            val snapshot by stats.collectAsState()
-            val layout by profile.collectAsState()
-            val pinned by positionLocked.collectAsState()
-            val isMinimized by minimized.collectAsState()
-            HeimdallHud2(
-                state = snapshot, profile = layout,
-                onDrag = { dx, dy -> move(dx, dy) },
-                onSettle = ::settle,
-                onCycle = ::cycle,
-                onLock = { store.saveLock(true) },
-                onPositionLock = { store.savePositionLock(!store.positionLocked()) },
-                onStart = ::start,
-                onStop = ::stop,
-                onMinimize = ::minimize,
-                onRestore = ::restore,
-                minimized = isMinimized,
-                positionLocked = pinned
-            )
+        val newHost = try {
+            ComposeHudHost(app)
+        } catch (problem: RuntimeException) {
+            noteAttachFailure("PREPARE", problem)
+            return
+        }
+        try {
+            newHost.setContent {
+                val snapshot by stats.collectAsState()
+                val layout by profile.collectAsState()
+                val pinned by positionLocked.collectAsState()
+                val isMinimized by minimized.collectAsState()
+                HeimdallHud2(
+                    state = snapshot, profile = layout,
+                    onDrag = { dx, dy -> move(dx, dy) },
+                    onSettle = ::settle,
+                    onCycle = ::cycle,
+                    onLock = { store.saveLock(true) },
+                    onPositionLock = { store.savePositionLock(!store.positionLocked()) },
+                    onStart = ::start,
+                    onStop = ::stop,
+                    onMinimize = ::minimize,
+                    onRestore = ::restore,
+                    minimized = isMinimized,
+                    positionLocked = pinned
+                )
+            }
+        } catch (problem: RuntimeException) {
+            noteAttachFailure("CONTENT", problem)
+            disposeDetachedHost(newHost)
+            return
         }
         val layout = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -248,7 +276,7 @@ internal class ComposeHudOverlay(context: Context) :
                 conceal = { newHost.view.visibility = View.GONE },
                 report = { Log.w("HeimdallHUD2", "Attach rollback failed", it) }
             )
-            if (detached) newHost.dispose()
+            if (detached) disposeDetachedHost(newHost)
             else {
                 host = newHost
                 params = layout
@@ -261,7 +289,15 @@ internal class ComposeHudOverlay(context: Context) :
         appliedPosition = HudPixelPoint(layout.x, layout.y)
         dragRemainderX = 0f
         dragRemainderY = 0f
-        newHost.attached()
+        try {
+            newHost.attached()
+        } catch (problem: RuntimeException) {
+            noteAttachFailure("ACTIVATE", problem)
+            // WindowManager accepted the view. Follow normal detach ownership
+            // rules; if removal fails, retain it for the next recovery attempt.
+            detach()
+            return
+        }
         RecorderForensics.note("HUD_ATTACHED_COMPOSE")
         newHost.view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(view: View) {
@@ -390,7 +426,7 @@ internal class ComposeHudOverlay(context: Context) :
             publishWindowState()
             return
         }
-        h.dispose()
+        disposeDetachedHost(h)
         host = null
         params = null
         appliedPosition = null
