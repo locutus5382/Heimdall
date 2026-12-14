@@ -173,6 +173,12 @@ class RuntimeDiagnostics(context: Context) {
         }
         // Expensive memory diagnostics are intentionally ON DEMAND, not in
         // the 2-second sensor path or HUD frame render.
+        val hudPaint = com.locutus5382.heimdall.ui.hud2.HudPrecisionDiagnostics.snapshot()
+        line("HUD Compose readout draw calls", hudPaint.composeDraws)
+        line("HUD Compose readout CPU-side draw dispatch µs", hudPaint.composeNanos / 1000)
+        line("HUD Canvas readout draw calls", hudPaint.canvasDraws)
+        line("HUD Canvas readout CPU-side draw dispatch µs", hudPaint.canvasNanos / 1000)
+        line("HUD readout diagnostic caveat", "Process-lifetime totals; excludes Studio demo, GPU/compositor time, layout and other HUD chrome. Use controlled equal-duration A/B runs and PSS/CPU differences.")
         line("Heimdall process PSS KiB (on demand)",
             runCatching { android.os.Debug.getPss() }.getOrNull())
         line("Heimdall process native heap KiB (on demand)",

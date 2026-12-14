@@ -15,6 +15,12 @@ import androidx.compose.ui.platform.LocalConfiguration
 import kotlin.math.roundToInt
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.CornerRadius
@@ -130,7 +136,7 @@ private fun metricTint(item: HudMetric, profile: HudProfile): Color = if (!profi
     HudMetric.MEMORY_PSI, HudMetric.MEMORY_FULL_PSI -> Ink.violet
     HudMetric.CPU_TEMP, HudMetric.GPU_TEMP, HudMetric.BATTERY_TEMP, HudMetric.THERMAL_HEADROOM, HudMetric.THERMAL_STATUS -> Ink.amber
     HudMetric.CPU_LOAD, HudMetric.CPU_CLOCK, HudMetric.BUSIEST_CORE -> Ink.cyan
-    else -> if (item.coreIndex != null || item == HudMetric.CPU_PSI) Ink.cyan else Ink.white
+    else -> if (item.coreIndex != null || item.policyId != null || item == HudMetric.CPU_PSI) Ink.cyan else Ink.white
 }
 
 private fun slots(profile: HudProfile): List<HudMetric> =
@@ -160,24 +166,24 @@ fun HeimdallHud2(
         return
     }
     val values = remember(p) { slots(p) }
-    // Overlay windows do not inherit an Activity's width constraints.
-    // Always fit the available screen in portrait as well as landscape.
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    val desiredWidth = when (p.layout) {
-        HudLayout.PILL -> 400
-        HudLayout.RIBBON -> 640
-        HudLayout.CARD, HudLayout.SPINE -> 225
+    val configuration = LocalConfiguration.current
+    val systemFontScale = LocalDensity.current.fontScale
+    val fit = remember(p, values, configuration.screenWidthDp, configuration.screenHeightDp, systemFontScale) {
+        HudPrecisionFit.plan(p, values, configuration.screenWidthDp,
+            configuration.screenHeightDp, systemFontScale)
     }
-    val width = (desiredWidth * p.scale).roundToInt()
-        .coerceAtMost((screenWidthDp - 16).coerceAtLeast(180))
+    val width = fit.widthDp
+    val compact = p.locked && p.compactLocked
+    val shadow = if (p.textShadow) Shadow(Color.Black, Offset(1f, 1f), 3f) else null
+    val textStyle = TextStyle(shadow = shadow)
     Column(
         Modifier.width(width.dp)
             .clip(RoundedCornerShape(7.dp))
             .background(Ink.inner.copy(alpha = p.opacity))
             .border(1.dp, Ink.line.copy(alpha = 0.60f), RoundedCornerShape(7.dp))
             .testTag("hud2-" + p.layout.token)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+            .padding(horizontal = if (compact) 5.dp else 8.dp, vertical = if (compact) 3.dp else 6.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 3.dp),
     ) {
         Row(
             Modifier.fillMaxWidth().then(if (p.locked || positionLocked) Modifier
@@ -190,8 +196,8 @@ fun HeimdallHud2(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("HEIMDALL", color = Ink.white, fontSize = (9f * p.textScale).sp,
-                fontWeight = FontWeight.Medium)
+            if (!compact || demo) Text("HEIMDALL", color = Ink.white, fontSize = (9f * fit.fontScale).sp,
+                fontWeight = FontWeight.Medium, style = textStyle)
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 val recording = state.phase == Hud2Phase.RECORDING
@@ -206,52 +212,59 @@ fun HeimdallHud2(
                     Hud2Phase.SAVING -> "SAVING"
                     Hud2Phase.NEEDS_ATTENTION -> "REVIEW"
                 }, color = phaseTint,
-                    fontSize = (9f * p.textScale).sp, fontWeight = FontWeight.Bold)
+                    fontSize = (9f * fit.fontScale).sp, fontWeight = FontWeight.Bold, style = textStyle)
                 if (recording) Text(time(state.elapsedMs), color = Ink.white,
-                    fontSize = (10f * p.textScale).sp, fontWeight = FontWeight.SemiBold)
+                    fontSize = (10f * fit.fontScale).sp, fontWeight = FontWeight.SemiBold,
+                    style = textStyle, fontFamily = FontFamily.Monospace)
             }
         }
-        // Information density is the primary goal: eight actual slots in every
-        // approved layout, without decorative charts or oversized cards.
-        when (p.layout) {
-            HudLayout.PILL -> values.chunked(4).forEach { group ->
-                Row(Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    group.forEach { metric ->
-                        Box(Modifier.weight(1f)) {
-                            HudValue(metric, state, metricTint(metric, p),
-                                false, p.textScale, p.showLabels)
+        // The experimental Canvas paints readouts only. Window ownership, status,
+        // controls, graphs and unlock chip still use the same Compose host.
+        val readouts = remember(values, p.categoryColors, state.sample,
+            state.elapsedMs.takeIf { HudMetric.ELAPSED in values },
+            state.persistedSamples.takeIf { HudMetric.SAMPLE_COUNT in values }, state.phase) {
+            values.map { metric ->
+                val (name, value) = reading(metric, state)
+                PrecisionReadout(metric, name, value, metricTint(metric, p))
+            }
+        }
+        if (p.canvasReadouts && p.locked) {
+            PrecisionCanvasReadouts(readouts, fit, p.showLabels, p.textShadow, demo)
+        } else {
+            Column(Modifier.fillMaxWidth().drawWithContent {
+                if (demo) drawContent()
+                else {
+                    val started = System.nanoTime()
+                    drawContent()
+                    HudPrecisionDiagnostics.record(false, System.nanoTime() - started)
+                }
+            }, verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 3.dp)) {
+                if (fit.table) {
+                    readouts.forEach { item ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            if (p.showLabels) Text(item.label, color = Ink.muted,
+                                fontSize = (10f * fit.fontScale).sp, style = textStyle,
+                                modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(item.value, color = item.tint, fontWeight = FontWeight.SemiBold,
+                                fontFamily = FontFamily.Monospace, textAlign = TextAlign.End,
+                                style = textStyle, modifier = Modifier.weight(1.05f),
+                                fontSize = (11f * fit.fontScale).sp, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    repeat(4 - group.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-            HudLayout.RIBBON -> values.chunked(if (width >= 590 && p.textScale <= 1.05f) 8 else 4).forEach { group ->
-                Row(Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    group.forEach { metric ->
-                        Box(Modifier.weight(1f)) {
-                            HudValue(metric, state, metricTint(metric, p),
-                                false, p.textScale, p.showLabels)
+                } else {
+                    val columns = fit.columns
+                    readouts.chunked(columns).forEach { group ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            group.forEach { item ->
+                                Box(Modifier.weight(1f)) {
+                                    PrecisionHudValue(item, fit, p.showLabels, textStyle)
+                                }
+                            }
+                            repeat(columns - group.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
-                    repeat((if (width >= 590 && p.textScale <= 1.05f) 8 else 4) - group.size) { Spacer(Modifier.weight(1f)) }
                 }
-            }
-            HudLayout.CARD, HudLayout.SPINE -> values.forEach { metric ->
-                val (name, value) = remember(metric, state.sample, state.elapsedMs.takeIf { metric == HudMetric.ELAPSED },
-                    state.persistedSamples.takeIf { metric == HudMetric.SAMPLE_COUNT }, state.phase) { reading(metric, state) }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    if (p.showLabels) Text(name, color = Ink.muted, fontSize = (8f * p.textScale).sp,
-                        modifier = Modifier.weight(1f), maxLines = 1,
-                        overflow = TextOverflow.Ellipsis)
-                    if (!p.showLabels) Spacer(Modifier.weight(1f))
-                    Text(value, color = metricTint(metric, p), fontWeight = FontWeight.SemiBold,
-                        fontSize = (10f * p.textScale).sp, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis)
-                }
-                Box(Modifier.fillMaxWidth().height(0.5.dp)
-                    .background(Ink.line.copy(alpha = .35f)))
             }
         }
 
@@ -420,15 +433,27 @@ private fun TouchLockIcon(tint: Color) {
 }
 
 @Composable
-private fun HudValue(item: HudMetric, state: Hud2Snapshot, tint: Color,
-    large: Boolean, fontScale: Float = 1f, showLabels: Boolean = true) {
-    val (name, result) = remember(item, state.sample, state.elapsedMs.takeIf { item == HudMetric.ELAPSED },
-        state.persistedSamples.takeIf { item == HudMetric.SAMPLE_COUNT }, state.phase) { reading(item, state) }
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        if (showLabels) Text(name, fontSize = (8f * fontScale).sp, color = Ink.muted, maxLines = 1)
-        Text(result, color = tint, fontWeight = FontWeight.SemiBold,
-            fontSize = ((if (large) 16f else 12f) * fontScale).sp, maxLines = 1,
-            overflow = TextOverflow.Ellipsis)
+private fun PrecisionHudValue(item: PrecisionReadout, fit: HudFitPlan,
+    labels: Boolean, textStyle: TextStyle) {
+    val size = (12f * fit.fontScale).sp
+    if (fit.inline) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (labels) Text(shortHudLabel(item.label), fontSize = (9f * fit.fontScale).sp,
+                style = textStyle, color = Ink.muted, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(.85f))
+            Text(item.value, color = item.tint, fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Monospace, fontSize = size, style = textStyle,
+                textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1.4f))
+        }
+    } else {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            if (labels) Text(item.label, fontSize = (8f * fit.fontScale).sp, style = textStyle,
+                color = Ink.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.value, color = item.tint, fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Monospace, fontSize = size, style = textStyle,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

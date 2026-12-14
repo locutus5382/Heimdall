@@ -44,6 +44,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.locutus5382.heimdall.engine.DeviceSample
 import com.locutus5382.heimdall.engine.HudLayout
+import com.locutus5382.heimdall.engine.HudAnchor
+import com.locutus5382.heimdall.engine.HudDensity
 import com.locutus5382.heimdall.engine.HudMetric
 import com.locutus5382.heimdall.engine.HudMetricPreset
 import com.locutus5382.heimdall.engine.HudProfile
@@ -68,6 +70,7 @@ internal fun V2ComposeHudStudio() {
     var enabled by remember(store) { mutableStateOf(store.enabled()) }
     val hudWindow by HudWindowStatusHub.state.collectAsStateWithLifecycle()
     var positionLocked by remember(store) { mutableStateOf(store.positionLocked()) }
+    var anchor by remember(store) { mutableStateOf(store.anchor()) }
     var permission by remember(context) {
         mutableStateOf(Settings.canDrawOverlays(context))
     }
@@ -79,6 +82,7 @@ internal fun V2ComposeHudStudio() {
                 config = store.read()
                 enabled = store.enabled()
                 positionLocked = store.positionLocked()
+                anchor = store.anchor()
             }
         }
         store.prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -107,6 +111,11 @@ internal fun V2ComposeHudStudio() {
             gpuClockMHz = 601L,
             cpuTemperatureC = 41.3,
             gpuTemperatureC = 38.9,
+            cpuPolicyClocksMHz = mapOf("policy0" to 1400L, "policy4" to 2200L),
+            cpuPolicyLimitsMHz = mapOf("policy0" to 2000L, "policy4" to 2400L),
+            cpuPolicyHardwareMaxMHz = mapOf("policy0" to 2000L, "policy4" to 2800L),
+            batteryPlugged = false, batteryStatus = 3,
+            batteryCurrentUa = -1600000L, batteryVoltageMv = 4000, batteryChargeCounterUah = 3500000L,
         )
     }
     val preview = remember {
@@ -121,6 +130,8 @@ internal fun V2ComposeHudStudio() {
     var slotRevision by remember { mutableStateOf(0) }
     var confirmSlot by remember { mutableStateOf<Int?>(null) }
     var lightBackdrop by rememberSaveable { mutableStateOf(false) }
+    var customOpen by rememberSaveable { mutableStateOf(true) }
+    var previewLocked by rememberSaveable { mutableStateOf(false) }
     val appearance: @Composable () -> Unit = {
     V2Surface {
         Text("APPEARANCE / HUD STUDIO",
@@ -136,8 +147,8 @@ internal fun V2ComposeHudStudio() {
                     Text(when (layout) {
                         HudLayout.PILL -> "GRID 2×4"
                         HudLayout.CARD -> "VERTICAL"
-                        HudLayout.RIBBON -> "RIBBON"
-                        HudLayout.SPINE -> "VERTICAL"
+                        HudLayout.RIBBON -> "MICRO RIBBON"
+                        HudLayout.SPINE -> "INSTRUMENT TABLE"
                     }, color = if (config.layout == layout ||
                         (layout == HudLayout.SPINE && config.layout == HudLayout.CARD))
                         V2Palette.cyan else V2Palette.muted, fontSize = 10.sp)
@@ -155,6 +166,27 @@ internal fun V2ComposeHudStudio() {
         OutlinedButton(onClick = { store.save(config.copy(showLabels = !config.showLabels)); config = store.read() }) {
             Text(if (config.showLabels) "METRIC LABELS ON" else "METRIC LABELS OFF")
         }
+        Text("POSITION", color = V2Palette.cyan, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), maxItemsInEachRow = 3) {
+            HudAnchor.entries.forEach { option ->
+                FilterChip(selected = option == anchor, onClick = {
+                    store.saveAnchor(option); anchor = option
+                }, label = { Text(option.title, fontSize = 10.sp) })
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = config.compactLocked, onClick = {
+                store.save(config.copy(compactLocked = !config.compactLocked))
+            }, label = { Text("Compact when locked") })
+            FilterChip(selected = config.textShadow, onClick = {
+                store.save(config.copy(textShadow = !config.textShadow))
+            }, label = { Text("Text shadow") })
+            FilterChip(selected = config.canvasReadouts, onClick = {
+                store.save(config.copy(canvasReadouts = !config.canvasReadouts))
+            }, label = { Text("Canvas readouts (experimental)") })
+        }
+        Text("Canvas applies only to locked readouts. Controls, safety alerts and graph remain Compose. " +
+            "Select Locked preview to compare. No new sensor reads.", color = V2Palette.muted, fontSize = 10.sp)
         Text("TEXT SIZE / " + (config.textScale * 100).toInt() + "%",
             color = V2Palette.cyan, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
         Slider(
@@ -238,6 +270,15 @@ internal fun V2ComposeHudStudio() {
                 }) { Text(if (confirmSlot == slot) "REPLACE?" else "SAVE") }
             }
         }
+        Text("INFORMATION DENSITY", color = V2Palette.cyan, fontSize = 11.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            HudDensity.entries.forEach { density ->
+                FilterChip(selected = HudDensity.of(config) == density, onClick = {
+                    if (density == HudDensity.CUSTOM) customOpen = true
+                    else { store.save(density.applyTo(config)); config = store.read(); customOpen = false }
+                }, label = { Text(density.title, fontSize = 11.sp) })
+            }
+        }
         Text("METRIC PRESETS", color = V2Palette.cyan, fontSize = 11.sp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             HudMetricPreset.entries.forEach { preset ->
@@ -249,8 +290,10 @@ internal fun V2ComposeHudStudio() {
         Text("Choose up to eight readings. A missing sensor displays —. " +
             "PSI is a 10-second average; no live game FPS is claimed.",
             color = V2Palette.muted, fontSize = 10.sp)
-        Text("CUSTOMIZE / METRICS", color = V2Palette.cyan,
-            fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+        OutlinedButton(onClick = { customOpen = !customOpen }) {
+            Text(if (customOpen) "HIDE CUSTOM METRICS" else "CUSTOMIZE METRICS")
+        }
+        if (customOpen) {
         Text(config.selectedMetrics().size.toString() + " / " +
             config.layout.metricLimit() + " visible slots · select or remove below",
             color = V2Palette.muted, fontSize = 11.sp)
@@ -258,6 +301,7 @@ internal fun V2ComposeHudStudio() {
         val groups = remember { HudMetric.entries.groupBy { metric ->
             when {
                 metric.coreIndex != null -> "Individual CPU cores"
+                metric.policyId != null -> "CPU policy clocks & ceilings"
                 metric in listOf(HudMetric.CPU_LOAD, HudMetric.CPU_CLOCK, HudMetric.BUSIEST_CORE,
                     HudMetric.GPU_CLOCK, HudMetric.GPU_LOAD) -> "CPU & GPU"
                 metric in listOf(HudMetric.CPU_TEMP, HudMetric.GPU_TEMP, HudMetric.BATTERY_TEMP,
@@ -269,7 +313,7 @@ internal fun V2ComposeHudStudio() {
             }
         } }
         listOf("CPU & GPU", "Thermals", "Memory & pressure", "Battery & electrical",
-            "Individual CPU cores", "Recording").forEach { group ->
+            "Individual CPU cores", "CPU policy clocks & ceilings", "Recording").forEach { group ->
             Text(group, color = V2Palette.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -312,6 +356,7 @@ internal fun V2ComposeHudStudio() {
             }
         }
         }
+    }
     }
     val controls: @Composable () -> Unit = {
         V2Surface {
@@ -381,13 +426,14 @@ internal fun V2ComposeHudStudio() {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(selected = !lightBackdrop, onClick = { lightBackdrop = false }, label = { Text("Dark scene") })
                 FilterChip(selected = lightBackdrop, onClick = { lightBackdrop = true }, label = { Text("Bright scene") })
+                FilterChip(selected = previewLocked, onClick = { previewLocked = !previewLocked }, label = { Text("Locked preview") })
             }
             Box(Modifier.fillMaxWidth().background(
                 if (lightBackdrop) Color(0xFFBAC6CB) else Color(0xFF233642),
                 RoundedCornerShape(10.dp)).heightIn(min = 116.dp)
                 .horizontalScroll(rememberScrollState()).padding(10.dp),
                 contentAlignment = Alignment.CenterStart) {
-                HeimdallHud2(preview, config, positionLocked = positionLocked, demo = true)
+                HeimdallHud2(preview, config.copy(locked = previewLocked || config.locked), positionLocked = positionLocked, demo = true)
             }
             Text("Demo data only · scroll preview if needed. No overlay or recording is started.",
                 color = V2Palette.muted, fontSize = 10.sp)
