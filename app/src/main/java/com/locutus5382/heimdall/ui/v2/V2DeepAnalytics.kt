@@ -144,7 +144,7 @@ internal fun V2ClocksDashboard(report: DukoFoundationReport) {
         }))
     V2RecordedTrace("GPU CLOCK  /  MEASURED MHz",
         listOfNotNull(report.timelines["GPU CLOCK"]?.let {
-            V2Trace(it, V2Palette.amber)
+            V2Trace(it, V2Palette.violet)
         }))
     if (report.cpuPolicyResidency.isEmpty()) V2Surface {
         Text("CPU policy residency unavailable.", color = V2Palette.muted)
@@ -187,7 +187,7 @@ internal fun V2PressureDashboard(report: DukoFoundationReport) {
     V2RecordedTrace("MEMORY PRESSURE  /  avg10 (%)",
         listOfNotNull(
             report.timelines["MEMORY PSI SOME AVG10"]?.let {
-                V2Trace(it, V2Palette.amber)
+                V2Trace(it, V2Palette.violet)
             },
             report.timelines["MEMORY PSI FULL AVG10"]?.let {
                 V2Trace(it, V2Palette.coral)

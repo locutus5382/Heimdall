@@ -102,7 +102,11 @@ groups metrics by category and places permission/overlay controls first.
 The preview is simulated and never starts a service or samples sensors.
 
 The Android instrumentation tests track the updated navigation and preview.
-Visual acceptance and build execution remain local-device gates.
+Comparison traces load automatically when a requested A/B result is displayed;
+no extra sampling is performed. Charts scale to visible observed extrema and
+flat signals use a nonzero display axis. Live and detailed-statistics grids
+adapt to available width. Visual acceptance and build execution remain
+local-device gates.
 
 ## HUD profiles and expanded evidence
 

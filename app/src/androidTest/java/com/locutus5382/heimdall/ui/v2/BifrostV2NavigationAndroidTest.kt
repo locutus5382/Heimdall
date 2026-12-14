@@ -4,6 +4,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.locutus5382.heimdall.ui.MainActivity
@@ -28,6 +29,17 @@ class BifrostV2NavigationAndroidTest {
         compose.onNodeWithText("DUKO / RECORDED EVIDENCE").assertExists()
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("Live observatory").assertExists()
+    }
+
+    @Test fun destinationRetainsSaveableUiStateAcrossNavigation() {
+        compose.onNodeWithContentDescription("Navigate to Runs").performClick()
+        compose.onNodeWithText("Find loaded runs by ID or date").assertExists()
+        compose.onNodeWithText("Interrupted").performClick()
+        compose.onNodeWithContentDescription("Navigate to Live").performClick()
+        compose.onNodeWithContentDescription("Navigate to Runs").performClick()
+        compose.onNodeWithText("Interrupted").assertExists()
+        // The archive remains reachable; exact selection is checked via semantics below.
+        compose.onNodeWithText("Interrupted").assertIsSelected()
     }
 
     @Test fun setupGoesToIndependentToolsRatherThanOldHudStudio() {

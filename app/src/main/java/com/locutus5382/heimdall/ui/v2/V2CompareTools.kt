@@ -123,6 +123,8 @@ internal fun V2CompareScreen(
                 state.issue?.let { Text(it, color = V2Palette.coral) }
             }
             state.report?.let { result ->
+                // The user explicitly requested a comparison. Load its bounded visual traces once.
+                LaunchedEffect(result.sessionA, result.sessionB, state.selectedWindows) { model.loadTraces() }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.weight(1f)) { V2CompareRunCard("RUN A", state.sessions.firstOrNull { it.id == result.sessionA }, V2Palette.cyan) }
                     Box(Modifier.weight(1f)) { V2CompareRunCard("RUN B", state.sessions.firstOrNull { it.id == result.sessionB }, V2Palette.violet) }
@@ -159,7 +161,7 @@ internal fun V2CompareScreen(
                         "does not establish a performance winner or same workload.",
                         color = V2Palette.muted, fontSize = 11.sp)
                     Row(Modifier.fillMaxWidth()) {
-                        Text("MEAN", Modifier.weight(1.8f),
+                        Text("TIME MEAN", Modifier.weight(1.8f),
                             color = V2Palette.subtle, fontSize = 10.sp)
                         Text("A", Modifier.weight(1f),
                             color = V2Palette.cyan, fontSize = 10.sp)
@@ -177,12 +179,10 @@ internal fun V2CompareScreen(
                                 Text(item.quality.toString(),
                                     color = V2Palette.subtle, fontSize = 9.sp)
                             }
-                            Text(formatV2Number(item.aMean) +
-                                item.metric.unit.symbol,
+                            Text(item.aMean?.let { formatV2Number(it) + item.metric.unit.symbol } ?: "—",
                                 Modifier.weight(1f),
                                 color = V2Palette.cyan, fontSize = 12.sp)
-                            Text(formatV2Number(item.bMean) +
-                                item.metric.unit.symbol,
+                            Text(item.bMean?.let { formatV2Number(it) + item.metric.unit.symbol } ?: "—",
                                 Modifier.weight(1f),
                                 color = V2Palette.violet, fontSize = 12.sp)
                             Column(Modifier.weight(.9f)) {
@@ -205,13 +205,12 @@ internal fun V2CompareScreen(
                 }
                 val timelinePanel: @Composable () -> Unit = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        V2Surface {
+                        if (state.traceOverlays == null) V2Surface {
                     Text("RUN COMPARISON / RECORDED TRACES", color = V2Palette.cyan,
                         fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     OutlinedButton(enabled = !state.tracesBusy && state.traceOverlays == null && !state.busy,
                         onClick = model::loadTraces) {
-                        Text(if (state.tracesBusy) "READING TRACES…" else if (state.traceOverlays != null)
-                            "TRACES LOADED" else "SHOW A/B TIMELINES")
+                        Text(if (state.tracesBusy) "READING TRACES…" else "LOAD A/B TIMELINES")
                     }
                     state.tracesIssue?.let { Text(it, color = V2Palette.amber, fontSize = 11.sp) }
                 }
@@ -219,7 +218,7 @@ internal fun V2CompareScreen(
                     }
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    if (maxWidth >= 580.dp) {
+                    if (maxWidth >= 660.dp) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Box(Modifier.weight(1.13f)) { matrixPanel() }
                             Box(Modifier.weight(1f)) { timelinePanel() }

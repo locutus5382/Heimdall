@@ -113,7 +113,7 @@ internal fun V2ComposeHudStudio() {
         Hud2Snapshot(23L, 240_000L, 120L, demoSample,
             history = List(32) { i ->
                 HudTelemetryHistory.Point(
-                    i * 2000L, 32.0 + (i * 3 % 29), 600L, 36.0
+                    i * 3000L, 32.0 + (i * 3 % 29), 600L, 36.0
                 )
             }, phase = Hud2Phase.RECORDING, intervalMs = 3_000L)
     }
@@ -138,7 +138,8 @@ internal fun V2ComposeHudStudio() {
                         HudLayout.CARD -> "VERTICAL"
                         HudLayout.RIBBON -> "RIBBON"
                         HudLayout.SPINE -> "VERTICAL"
-                    }, color = if (config.layout == layout)
+                    }, color = if (config.layout == layout ||
+                        (layout == HudLayout.SPINE && config.layout == HudLayout.CARD))
                         V2Palette.cyan else V2Palette.muted, fontSize = 10.sp)
                 }
             }
@@ -164,7 +165,7 @@ internal fun V2ComposeHudStudio() {
             modifier = Modifier.fillMaxWidth(),
         )
 
-        Text("HUD WIDTH", color = V2Palette.cyan,
+        Text("HUD WIDTH / SCALE", color = V2Palette.cyan,
             fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
         FlowRow(Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -181,6 +182,9 @@ internal fun V2ComposeHudStudio() {
                 }
             }
         }
+        Slider(value = config.scale, onValueChange = { config = config.copy(scale = it) },
+            onValueChangeFinished = { store.save(config) }, valueRange = .85f..1.25f,
+            modifier = Modifier.fillMaxWidth())
         Text("PANEL OPACITY / " + (config.opacity * 100).toInt() + "%",
             color = V2Palette.cyan,
             fontWeight = FontWeight.SemiBold, fontSize = 11.sp)

@@ -86,7 +86,7 @@ internal fun V2ResultsHero(report: DukoFoundationReport,
             (session?.reason?.let { "  ·  " + it } ?: ""),
             color = V2Palette.text, fontSize = 12.sp)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val perRow = if (maxWidth >= 640.dp) 6 else if (maxWidth >= 470.dp) 3 else 2
+            val perRow = if (maxWidth >= 780.dp) 6 else if (maxWidth >= 470.dp) 3 else 2
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 facts.chunked(perRow).forEach { group ->
                     Row(Modifier.fillMaxWidth(),
@@ -169,7 +169,7 @@ internal fun V2RunStatisticsPanel(report: DukoFoundationReport) {
             DukoMetric.CPU_TEMPERATURE, DukoMetric.GPU_TEMPERATURE,
             DukoMetric.BATTERY_DISCHARGE_POWER, DukoMetric.AVAILABLE_RAM)
         val selected = if (expanded) DukoMetric.entries else primary
-        selected.forEach { metric ->
+        val statCard: @Composable (DukoMetric) -> Unit = { metric ->
             val data = if (metric == DukoMetric.BATTERY_DISCHARGE_POWER)
                 report.energy.statistics else report.integrity.metrics[metric]
             val tint = when (metric) {
@@ -209,6 +209,22 @@ internal fun V2RunStatisticsPanel(report: DukoFoundationReport) {
                     if (expanded) Text("Time-weighted mean " + value(data.timeWeightedMean) +
                         " · SD " + value(data.sampleStandardDeviation) + " · Valid " + data.validSamples,
                         color = V2Palette.muted, fontSize = 10.sp)
+                }
+            }
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth >= 620.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    selected.chunked(2).forEach { pair ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pair.forEach { metric -> Box(Modifier.weight(1f)) { statCard(metric) } }
+                            if (pair.size == 1) Box(Modifier.weight(1f)) {}
+                        }
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    selected.forEach { statCard(it) }
                 }
             }
         }

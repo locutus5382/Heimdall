@@ -125,16 +125,26 @@ internal fun V2RecordedTrace(
                 }
             }
 
-            val supportedValues = shown.flatMap { candidate ->
-                candidate.signal.trace.filter {
-                    it.elapsedMs in viewport.startMs..viewport.endMs
-                }.map { it.value }
-            }.filter { it.isFinite() }
-            val low = (fixedRange?.start ?: supportedValues.minOrNull() ?: 0.0)
-                .takeIf { it.isFinite() } ?: 0.0
-            val high = (fixedRange?.endInclusive ?: supportedValues.maxOrNull() ?: 1.0)
-                .takeIf { it.isFinite() } ?: 1.0
+            val range = remember(shown, viewport, fixedRange, showExtrema) {
+                val values = shown.flatMap { candidate ->
+                    val signal = candidate.signal
+                    val points = signal.trace.filter {
+                        it.elapsedMs in viewport.startMs..viewport.endMs
+                    }.map { it.value }
+                    // Real raw extrema can exceed a chart-bucket average. Include them
+                    // in the axis when shown rather than silently drawing them at its edge.
+                    val rawExtrema = if (showExtrema) listOfNotNull(
+                        signal.minimum?.takeIf { signal.minAtMs?.let { t -> t in viewport.startMs..viewport.endMs } == true },
+                        signal.maximum?.takeIf { signal.maxAtMs?.let { t -> t in viewport.startMs..viewport.endMs } == true }
+                    ) else emptyList()
+                    points + rawExtrema
+                }
+                fixedRange ?: v2ObservedAxis(values)
+            }
+            val low = range.start
+            val high = range.endInclusive
             val span = max(0.01, high - low)
+            val axisUnit = shown.firstOrNull()?.signal?.unit.orEmpty()
 
             // Values are above the plot, where the cursor is inspected.
             // If readings are absent at that point, display — rather than
@@ -158,13 +168,13 @@ internal fun V2RecordedTrace(
 
             Row(Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.width(55.dp).height(chartHeight),
+                Column(Modifier.width(50.dp).height(chartHeight),
                     verticalArrangement = Arrangement.SpaceBetween) {
-                    Text(formatV2Number(high), color = V2Palette.muted,
+                    Text(formatV2Number(high) + axisUnit, color = V2Palette.muted,
                         fontSize = 10.sp)
-                    Text(formatV2Number((high + low) / 2.0),
+                    Text(formatV2Number((high + low) / 2.0) + axisUnit,
                         color = V2Palette.subtle, fontSize = 10.sp)
-                    Text(formatV2Number(low), color = V2Palette.muted,
+                    Text(formatV2Number(low) + axisUnit, color = V2Palette.muted,
                         fontSize = 10.sp)
                 }
                 Canvas(Modifier.weight(1f).height(chartHeight)
@@ -229,7 +239,7 @@ internal fun V2RecordedTrace(
                                 point.elapsedMs in viewport.startMs..viewport.endMs) {
                                 drawLine(trace.color, position(prior.elapsedMs, prior.value),
                                     position(point.elapsedMs, point.value),
-                                    strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                                    strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
                             }
                         }
                         if (showExtrema) {
@@ -265,7 +275,7 @@ internal fun V2RecordedTrace(
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(start = 63.dp),
+            Row(Modifier.fillMaxWidth().padding(start = 58.dp),
                 horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("+" + formatV2Time(viewport.startMs - shownWindow.startMs),
                     color = V2Palette.subtle, fontSize = 10.sp)
@@ -349,4 +359,15 @@ internal fun V2RecordedTrace(
             }
         }
     }
+}
+
+/** A flat observed trace receives a symmetric, nonzero axis. Missing values
+ * do not contribute zeros; this is display scaling only. */
+internal fun v2ObservedAxis(values: List<Double>): ClosedFloatingPointRange<Double> {
+    val finite = values.filter { it.isFinite() }
+    val low = finite.minOrNull() ?: return 0.0..1.0
+    val high = finite.maxOrNull() ?: return 0.0..1.0
+    if (high > low) return low..high
+    val margin = max(0.5, kotlin.math.abs(low) * 0.02)
+    return (low - margin)..(high + margin)
 }

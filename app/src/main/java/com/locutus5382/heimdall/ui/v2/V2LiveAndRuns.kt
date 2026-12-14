@@ -292,7 +292,7 @@ private fun V2SamplingMode(state: DashboardUiState) {
                 verticalArrangement = Arrangement.Center) {
                 Text((ms / 1000).toString() + "s", color = if (selected) V2Palette.cyan else V2Palette.text,
                     fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Text(label, color = V2Palette.muted, fontSize = 9.sp,
+                Text(label, color = V2Palette.muted, fontSize = 10.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
@@ -335,50 +335,50 @@ private fun V2TestContextCard(
     }
 }
 
+private data class LiveFact(val label: String, val reading: String, val tint: Color)
+
 @Composable
 private fun V2LiveMetrics(sample: DeviceSample?) {
+    fun percent(value: Double?) = value?.takeIf { it.isFinite() && it in 0.0..100.0 }
+        ?.let { formatV2Number(it, 0) + "%" } ?: "—"
+    fun temp(value: Double?) = value?.takeIf { it.isFinite() && it in -30.0..150.0 }
+        ?.let { formatV2Number(it) + "°C" } ?: "—"
+    fun clock(value: Long?) = value?.takeIf { it > 0 }
+        ?.let { formatV2Number(it / 1000.0, 2) + " GHz" } ?: "—"
+    val facts = listOf(
+        LiveFact("CPU LOAD", percent(sample?.cpuLoadPercent), V2Palette.cyan),
+        LiveFact("GPU LOAD", percent(sample?.gpuLoadPercent), V2Palette.violet),
+        LiveFact("CPU TEMP", temp(sample?.cpuTemperatureC), V2Palette.amber),
+        LiveFact("GPU TEMP", temp(sample?.gpuTemperatureC), V2Palette.amber),
+        LiveFact("CPU CLOCK", clock(sample?.cpuClockMHz), V2Palette.cyan),
+        LiveFact("GPU CLOCK", clock(sample?.gpuClockMHz), V2Palette.violet),
+        LiveFact("FREE RAM", sample?.availableMemoryMiB?.takeIf { it >= 0 }
+            ?.let { formatV2Number(it / 1024.0) + " GiB" } ?: "—", V2Palette.violet),
+        LiveFact("BATTERY", percent(sample?.batteryLevelPercent?.toDouble()), V2Palette.text),
+        LiveFact("BAT TEMP", temp(sample?.batteryTemperatureC), V2Palette.amber),
+        LiveFact("BAT DRAW", com.locutus5382.heimdall.ui.hud2.batteryDischargeW(sample)
+            ?.let { formatV2Number(it) + " W" } ?: "—", V2Palette.text),
+    )
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Text("CURRENT DEVICE READINGS", color = V2Palette.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-        if (sample == null) Text("Start a recording to populate measurements.", color = V2Palette.muted, fontSize = 12.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Box(Modifier.weight(1f)) {
-                V2Value("CPU LOAD", sample?.cpuLoadPercent?.let {
-                    formatV2Number(it, 0) + "%"
-                } ?: "—")
-            }
-            Box(Modifier.weight(1f)) {
-                V2Value("GPU LOAD", sample?.gpuLoadPercent?.let {
-                    formatV2Number(it, 0) + "%"
-                } ?: "—", accent = V2Palette.violet)
-            }
-            Box(Modifier.weight(1f)) {
-                V2Value("BATTERY", sample?.batteryLevelPercent?.let {
-                    it.toString() + "%"
-                } ?: "—", accent = V2Palette.text)
+        Text("CURRENT DEVICE READINGS", color = V2Palette.muted, fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold)
+        if (sample == null) Text("Start a recording to populate measurements.",
+            color = V2Palette.muted, fontSize = 12.sp)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = if (maxWidth >= 560.dp) 4 else if (maxWidth >= 390.dp) 3 else 2
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                facts.chunked(columns).forEach { group ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        group.forEach { fact ->
+                            Box(Modifier.weight(1f)) { V2Value(fact.label, fact.reading, accent = fact.tint) }
+                        }
+                        repeat(columns - group.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Box(Modifier.weight(1f)) {
-                V2Value("CPU CLOCK", sample?.cpuClockMHz?.let {
-                    it.toString() + " MHz"
-                } ?: "—")
-            }
-            Box(Modifier.weight(1f)) {
-                V2Value("GPU CLOCK", sample?.gpuClockMHz?.let {
-                    it.toString() + " MHz"
-                } ?: "—", accent = V2Palette.amber)
-            }
-            Box(Modifier.weight(1f)) {
-                V2Value("BATTERY TEMP", sample?.batteryTemperatureC?.let {
-                    formatV2Number(it) + "°C"
-                } ?: "—", accent = V2Palette.teal)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Box(Modifier.weight(1f)) { V2Value("CPU TEMP", sample?.cpuTemperatureC?.let { formatV2Number(it) + "°C" } ?: "—", accent = V2Palette.amber) }
-            Box(Modifier.weight(1f)) { V2Value("GPU TEMP", sample?.gpuTemperatureC?.let { formatV2Number(it) + "°C" } ?: "—", accent = V2Palette.amber) }
-            Box(Modifier.weight(1f)) { V2Value("FREE RAM", sample?.availableMemoryMiB?.let { formatV2Number(it / 1024.0) + " GiB" } ?: "—", accent = V2Palette.violet) }
-        }
+        Text("Battery draw is battery-terminal discharge, not game-only power.",
+            color = V2Palette.muted, fontSize = 10.sp)
     }
 }
 
@@ -429,6 +429,7 @@ internal fun V2RunsScreen(
     var filter by rememberSaveable { mutableStateOf("All") }
     val shown = remember(state.history, query, filter) {
         val term = query.trim().removePrefix("#")
+        val dateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
         state.history.filter { run ->
             val matches = when (filter) {
                 "Completed" -> run.reason == "COMPLETED"
@@ -437,8 +438,7 @@ internal fun V2RunsScreen(
             }
             matches && (term.isEmpty() || run.id.toString().contains(term) ||
                 run.reason.contains(term, ignoreCase = true) ||
-                DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                    .format(Date(run.startedAtMs)).contains(term, ignoreCase = true))
+                dateFormat.format(Date(run.startedAtMs)).contains(term, ignoreCase = true))
         }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),

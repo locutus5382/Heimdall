@@ -30,6 +30,13 @@ class V2TimeExplorerAndroidTest {
         assertNull(recordedStep(actuallyObserved, 5_000L, 0))
     }
 
+    @Test fun observedAxisRetainsExtremaAndDoesNotInventZero() {
+        assertEquals(38.0..81.0, v2ObservedAxis(listOf(38.0, 64.0, 81.0, Double.NaN)))
+        val flat = v2ObservedAxis(listOf(70.0, 70.0))
+        assertTrue(flat.start < 70.0 && flat.endInclusive > 70.0)
+        assertEquals(0.0..1.0, v2ObservedAxis(listOf(Double.NaN)))
+    }
+
     @Test fun timestampsAndFractionsClampToSelectedRange() {
         val window = DukoWindow(20_000L, 100_000L)
         assertEquals(20_000L, windowTimeForFraction(window, -10f))
