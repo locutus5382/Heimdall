@@ -7,6 +7,11 @@ import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.locutus5382.heimdall.engine.duko.DukoComparisonReport
 import com.locutus5382.heimdall.engine.duko.DukoWindow
+import com.locutus5382.heimdall.engine.duko.DukoSessionIntegrity
+import com.locutus5382.heimdall.engine.duko.DukoSessionOutcome
+import com.locutus5382.heimdall.engine.duko.DukoEnergy
+import com.locutus5382.heimdall.engine.duko.DukoConfidence
+import com.locutus5382.heimdall.recording.DukoFoundationReport
 import com.locutus5382.heimdall.recording.SavedSession
 import com.locutus5382.heimdall.recording.SessionOverview
 import com.locutus5382.heimdall.ui.navigation.BifrostTestActivity
@@ -39,6 +44,42 @@ class BifrostM16WorkflowAndroidTest {
             Thread.sleep(30L)
         }
         throw AssertionError("M1.6 timed out at $stage")
+    }
+
+    @Test fun rejectedRangeCannotExportAndCanReturnToFullRecording() {
+        val full = DukoWindow(1000L, 11000L)
+        val part = DukoWindow(3000L, 8000L)
+        val integrity = DukoSessionIntegrity(DukoSessionOutcome.COMPLETED, emptyMap())
+        val energy = DukoEnergy.analyze(full, emptyList())
+        val report = DukoFoundationReport(old.id, full, integrity, energy, emptyMap(), false,
+            DukoConfidence.assess(integrity, energy))
+        val source = object : SessionScreenDataSource {
+            override suspend fun recent() = listOf(old)
+            override suspend fun details(id: Long) = SessionDetail(
+                SessionOverview(null, null, null, null, null, 6L), report, null)
+            override suspend fun exportCsv(id: Long, uri: Uri) = 6L
+            override suspend fun analyzeWindow(id: Long, window: DukoWindow) =
+                report.copy(sessionId = fresh.id, window = window)
+        }
+        lateinit var model: SessionScreenViewModel
+        activity.scenario.onActivity { host ->
+            model = ViewModelProvider(host, SessionScreenViewModel.Factory(source))
+                .get(SessionScreenViewModel::class.java)
+            model.focusSession(old.id)
+        }
+        waitFor("full report") { model.ui.value.detail?.duko == report }
+        activity.scenario.onActivity { model.selectAnalysisWindow(old.id, part) }
+        waitFor("rejected range") { !model.ui.value.readingSelection && model.ui.value.notice != null }
+        activity.scenario.onActivity {
+            assertFalse(model.requestExport(old.id, selectedOnly = true))
+            model.selectAnalysisWindow(old.id, null)
+            assertTrue(model.ui.value.analysisWindow == null && model.ui.value.notice == null)
+            assertEquals(report, model.ui.value.detail?.duko)
+            assertTrue(model.requestExport(old.id))
+            model.exportPickerUnavailable()
+            assertTrue(model.requestExport(old.id))
+            model.onExportResult(null)
+        }
     }
 
     @Test fun stopReviewOpensTheExactNewSessionAfterReload() {

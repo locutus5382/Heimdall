@@ -19,8 +19,8 @@ android {
         applicationId = "com.locutus5382.heimdall"
         minSdk = 31
         targetSdk = 36
-        versionCode = 39
-        versionName = "0.9.19-horizon-qa"
+        versionCode = 40
+        versionName = "0.9.20-horizon-qa"
         resValue("string", "heimdall_build_revision", heimdallBuildRevision)
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Only the minified instrumentation APK references JDK annotation APIs.

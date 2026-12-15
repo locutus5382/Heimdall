@@ -45,6 +45,7 @@ internal fun RecentRuns(model: SessionScreenViewModel, refreshKey: Long,
     val state by model.ui.collectAsStateWithLifecycle()
     LaunchedEffect(model, refreshKey) { model.refresh(refreshKey) }
     val recent = remember(state.history) { state.history.sortedByDescending { it.startedAtMs }.take(3) }
+    val names = rememberRunNames(recent)
     val dates = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Recent runs", Modifier.weight(1f), color = V2Palette.text,
@@ -72,9 +73,9 @@ internal fun RecentRuns(model: SessionScreenViewModel, refreshKey: Long,
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("Run #${run.id}  ·  " + formatV2Time(run.endedAtMs - run.startedAtMs),
+                                    Text(run.runCaption(names), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         color = V2Palette.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(dates.format(Date(run.startedAtMs)) +
+                                    Text(formatV2Time(run.endedAtMs - run.startedAtMs) + " · " + dates.format(Date(run.startedAtMs)) +
                                         if (complete) "  ·  ${run.samples} samples" else "  ·  Interrupted",
                                         color = if (complete) V2Palette.muted else accent, fontSize = 11.sp)
                                 }
@@ -84,7 +85,7 @@ internal fun RecentRuns(model: SessionScreenViewModel, refreshKey: Long,
                         } else Column(Modifier.weight(1f).horizonCard(accent).padding(11.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Run #${run.id}", Modifier.weight(1f), color = accent,
+                                Text(run.runCaption(names), Modifier.weight(1f), color = accent, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                     fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 Text(formatV2Time(run.endedAtMs - run.startedAtMs),
                                     color = V2Palette.text, fontSize = 18.sp, fontFamily = FontFamily.Monospace)

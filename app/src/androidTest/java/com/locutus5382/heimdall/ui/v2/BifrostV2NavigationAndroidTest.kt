@@ -29,7 +29,7 @@ class BifrostV2NavigationAndroidTest {
         compose.onNodeWithText("START").assertExists()
         compose.onNodeWithText("Recent runs").assertExists()
         compose.onNodeWithText("All runs  ›").performClick()
-        compose.onNodeWithText("Find loaded runs by ID or date").assertExists()
+        compose.onNodeWithText("Name, game, emulator, ID or date").assertExists()
         compose.onNodeWithContentDescription("Navigate to Live").performClick()
         compose.onNodeWithText("STOP & SAVE").assertDoesNotExist()
         compose.onNodeWithContentDescription("Navigate to Analyze").performClick()
@@ -41,7 +41,7 @@ class BifrostV2NavigationAndroidTest {
 
     @Test fun destinationRetainsSaveableUiStateAcrossNavigation() {
         compose.onNodeWithContentDescription("Navigate to Runs").performClick()
-        compose.onNodeWithText("Find loaded runs by ID or date").assertExists()
+        compose.onNodeWithText("Name, game, emulator, ID or date").assertExists()
         compose.onNodeWithText("Interrupted").performClick()
         compose.onNodeWithContentDescription("Navigate to Live").performClick()
         compose.onNodeWithContentDescription("Navigate to Runs").performClick()
@@ -78,11 +78,11 @@ class BifrostV2NavigationAndroidTest {
             }
         }
         press(KeyEvent.KEYCODE_BUTTON_X)
-        compose.onNodeWithText("Find loaded runs by ID or date").assertExists()
+        compose.onNodeWithText("Name, game, emulator, ID or date").assertExists()
         press(KeyEvent.KEYCODE_BUTTON_Y)
         compose.onNodeWithText("Back to Runs").assertExists()
         press(KeyEvent.KEYCODE_BUTTON_B)
-        compose.onNodeWithText("Find loaded runs by ID or date").assertExists()
+        compose.onNodeWithText("Name, game, emulator, ID or date").assertExists()
         press(KeyEvent.KEYCODE_BUTTON_R1)
         compose.onNodeWithContentDescription("Navigate to Compare").assertIsSelected()
     }
@@ -98,6 +98,17 @@ class BifrostV2NavigationAndroidTest {
         assertEquals(80.0, point.reading(2)!!, 0.0)
         assertEquals(4.0, point.reading(3)!!, 0.0)
         assertNull(livePoint(sample.copy(batteryPlugged = true)).watts)
+    }
+
+    @Test fun localNamesKeepRecordedTagsAndNeverTransferToAReusedId() {
+        val run = com.locutus5382.heimdall.recording.SavedSession(
+            7, 1000, 9000, 8, game = "Test game", emulator = "Eden")
+        assertEquals("Test game · Eden", run.runName(emptyMap()))
+        assertEquals("#7 · Docked", run.runCaption(mapOf(7L to "Docked")))
+        assertEquals("Test game · Eden", run.runName(mapOf(7L to "")))
+        assertNotEquals(run.nameKey, run.copy(startedAtMs = 9000).nameKey)
+        assertEquals("Peanuts Native", normalizedRunName("  Peanuts\n  Native  "))
+        assertEquals("Run #7", run.copy(game = "", emulator = "").runCaption(emptyMap()))
     }
 
     @Test fun liveRangesUsePercentBoundsAndPreserveMissingSensors() {

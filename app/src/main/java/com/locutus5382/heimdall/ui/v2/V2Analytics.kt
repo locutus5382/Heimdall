@@ -21,6 +21,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
@@ -72,9 +76,14 @@ internal fun V2AnalyticsScreen(
     LaunchedEffect(newest, state.loadingHistory, state.expandedId) {
         if (newest != null) model.focusNewestIfNone()
     }
+    val names = rememberRunNames(state.history)
+    val csvPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri -> model.onExportResult(uri) }
     val selectedId = state.expandedId
     val selected = state.history.firstOrNull { it.id == selectedId }
-    val report = if (state.analysisWindow == null) state.detail?.duko
+    val fullReport = state.detail?.duko
+    val report = if (state.analysisWindow == null) fullReport
         else state.selectedAnalysis?.takeIf { it.window == state.analysisWindow }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -85,13 +94,13 @@ internal fun V2AnalyticsScreen(
             horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Analysis", color = V2Palette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             if (!showExternalReport) {
-                V2AnalysisChip(selectedId?.let { "Run #$it ▾" } ?: "Runs ▾", runPicker) { runPicker = !runPicker }
-                if (report != null) {
+                V2AnalysisChip(selectedId?.let { "Run #$it ▾" } ?: "Runs ▾", runPicker) { runPicker = !runPicker; showRange = false }
+                if (fullReport != null) {
                     V2AnalysisSection.entries.forEach { item ->
                         V2AnalysisChip(item.label, section == item.name) { section = item.name }
                     }
                     V2AnalysisChip(if (state.analysisWindow == null) "Range & CSV" else "Custom range",
-                        showRange || state.analysisWindow != null) { showRange = !showRange }
+                        showRange || state.analysisWindow != null) { showRange = !showRange; runPicker = false }
                 }
                 if (selectedId != null) HorizonAction({ onCompare(selectedId) }) { Text("Compare") }
             }
@@ -101,22 +110,29 @@ internal fun V2AnalyticsScreen(
         }
         val bodyScroll = rememberScrollState()
         val scope = rememberCoroutineScope()
-        LaunchedEffect(section, selectedId, showExternalReport, hardware, exploreLane) { bodyScroll.scrollTo(0) }
+        LaunchedEffect(section, selectedId, showExternalReport, hardware, exploreLane, runPicker, showRange, state.analysisWindow) { bodyScroll.scrollTo(0) }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(bodyScroll),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (showExternalReport) {
             V2ExternalReportPanel()
         } else {
         if (runPicker && state.history.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                (listOfNotNull(selected) + state.history).distinctBy { it.id }.take(12).sortedByDescending { it.startedAtMs }.forEach { run ->
-                    V2AnalysisChip("RUN #" + run.id + " · " + formatV2Time(run.endedAtMs - run.startedAtMs), run.id == selectedId) {
+            LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                items(state.history, key = { it.id }) { run ->
+                    V2AnalysisChip(run.runCaption(names) + " · " +
+                        formatV2Time(run.endedAtMs - run.startedAtMs), run.id == selectedId) {
                         runPicker = false
-                        if (selectedId != run.id) model.focusSession(run.id)
+                        if (selectedId != run.id || state.detail == null) model.focusSession(run.id)
                     }
                 }
+                if (state.hasMoreHistory) item {
+                    HorizonAction(model::loadOlder, enabled = !state.loadingHistory) { Text("Load older") }
+                }
             }
+        }
+        selected?.runName(names)?.takeIf { it.isNotBlank() }?.let {
+            Text(it, color = V2Palette.muted, fontSize = 12.sp, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         if (state.loadingHistory || state.reading || state.readingSelection)
             Text("Reading saved evidence…", color = V2Palette.muted)
@@ -125,13 +141,18 @@ internal fun V2AnalyticsScreen(
                 color = V2Palette.muted) }
         state.notice?.let { Text(it, color = V2Palette.coral) }
 
-        if (report != null && selectedId != null) {
-            if (showRange) {
-                state.detail?.duko?.let { whole ->
-                    V2AnalysisRange(selectedId, whole, state, model)
+        if (showRange && selectedId != null && fullReport != null) {
+            V2AnalysisRange(selectedId, fullReport, state, model) { file ->
+                try {
+                    csvPicker.launch(file)
+                } catch (_: android.content.ActivityNotFoundException) {
+                    model.exportPickerUnavailable()
+                } catch (_: SecurityException) {
+                    model.exportPickerUnavailable()
                 }
             }
-
+        }
+        if (report != null && selectedId != null) {
             // One cursor across the Results and Explore panels. Changing
             // source window or run resets inspection, never saved evidence.
             var timeFraction by rememberSaveable(
@@ -297,9 +318,20 @@ internal fun V2AnalyticsScreen(
                     }
                 }
             }
-        } else if (!state.reading && selected != null) {
-            V2Surface { Text("No qualified monotonic DUKO analysis for this run.",
-                color = V2Palette.muted) }
+        } else if (!state.reading && !state.readingSelection && selected != null) {
+            val failedRange = state.analysisWindow
+            if (failedRange != null && fullReport != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HorizonAction({ model.selectAnalysisWindow(selected.id, null); showRange = false }) {
+                        Text("Return to full run")
+                    }
+                    HorizonAction({ model.selectAnalysisWindow(selected.id, failedRange) }) { Text("Retry range") }
+                }
+            } else if (state.detail == null) {
+                HorizonAction({ model.focusSession(selected.id) }) { Text("Retry run") }
+            } else V2Surface {
+                Text("This run has no timed readings.", color = V2Palette.muted)
+            }
         }
         }
         }

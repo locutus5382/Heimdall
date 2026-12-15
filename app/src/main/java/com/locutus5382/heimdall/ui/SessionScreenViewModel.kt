@@ -162,9 +162,10 @@ internal class SessionScreenViewModel(private val repo: SessionScreenDataSource)
                 val rows = retrieved.take(historyLimit)
                 mutable.update { old ->
                     val stillExpanded = old.expandedId?.takeIf { id -> rows.any { it.id == id } }
+                    val keepSelection = stillExpanded != null
                     old.copy(history = rows, loadingHistory = false,
                         hasMoreHistory = hasNext,
-                        expandedId = stillExpanded,
+                        expandedId = stillExpanded, reading = keepSelection && old.reading,
                         detail = if (stillExpanded != null) old.detail else null,
                         selectedAnalysis = if (stillExpanded != null) old.selectedAnalysis else null,
                         analysisWindow = if (stillExpanded != null) old.analysisWindow else null,
@@ -236,15 +237,16 @@ internal class SessionScreenViewModel(private val repo: SessionScreenDataSource)
         val state = mutable.value
         val full = state.detail?.duko?.window ?: return
         if (state.expandedId != id || state.exporting) return
+        // A rejected request must not cancel an in-flight valid read.
+        if (window != null && (window.startMs < full.startMs || window.endMs > full.endMs)) {
+            mutable.update { it.copy(notice = "Range falls outside this recording.") }
+            return
+        }
         selectionGeneration++
         selectionJob?.cancel()
         if (window == null || window == full) {
-            mutable.update { it.copy(analysisWindow = null,
+            mutable.update { it.copy(analysisWindow = null, notice = null,
                 selectedAnalysis = null, readingSelection = false) }
-            return
-        }
-        if (window.startMs < full.startMs || window.endMs > full.endMs) {
-            mutable.update { it.copy(notice = "Analysis range lies outside saved evidence.") }
             return
         }
         val request = selectionGeneration
@@ -253,13 +255,15 @@ internal class SessionScreenViewModel(private val repo: SessionScreenDataSource)
             selectedAnalysis = null, readingSelection = true, notice = null) }
         selectionJob = viewModelScope.launch {
             try {
-                val result = repo.analyzeWindow(id, window)
+                val result = repo.analyzeWindow(id, window)?.takeIf {
+                    it.sessionId == id && it.window == window
+                }
                 if (generation == ownerGeneration && selectionGeneration == request &&
                     mutable.value.expandedId == id) {
                     mutable.update {
                         it.copy(selectedAnalysis = result, readingSelection = false,
                             notice = if (result == null)
-                                "Selected interval lacks usable monotonic evidence."
+                                "No usable readings in this range."
                                 else null)
                     }
                 }
@@ -280,14 +284,19 @@ internal class SessionScreenViewModel(private val repo: SessionScreenDataSource)
             mutable.value.history.none { it.id == id }) return false
         val window = if (selectedOnly) {
             val state = mutable.value
+            val selected = state.selectedAnalysis ?: return false
             if (state.expandedId != id || state.readingSelection ||
-                state.selectedAnalysis?.window != state.analysisWindow ||
-                state.selectedAnalysis == null) return false
+                selected.sessionId != id || selected.window != state.analysisWindow) return false
             state.analysisWindow ?: return false
         } else null
         mutable.update { it.copy(pendingExportId = id,
             pendingExportWindow = window, notice = null) }
         return true
+    }
+
+    fun exportPickerUnavailable() {
+        mutable.update { it.copy(pendingExportId = null, pendingExportWindow = null,
+            notice = "Could not open the file picker. Try exporting again.") }
     }
 
     fun onExportResult(destination: Uri?) {

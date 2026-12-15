@@ -374,7 +374,12 @@ internal fun V2RunsScreen(
             else state.history.sortedByDescending { it.startedAtMs }
         sorted.map { it to dateFormat.format(Date(it.startedAtMs)) }
     }
-    val shown = remember(archive, query, filter) {
+    val names = rememberRunNames(state.history)
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    state.history.firstOrNull { it.nameKey == editing }?.let { run ->
+        RunNameDialog(run, names[run.id].orEmpty()) { editing = null }
+    }
+    val shown = remember(archive, query, filter, names) {
         val term = query.trim().removePrefix("#")
         archive.filter { (run, date) ->
             val matches = when (filter) {
@@ -383,6 +388,8 @@ internal fun V2RunsScreen(
                 else -> true
             }
             matches && (term.isEmpty() || run.id.toString().contains(term) ||
+                run.runName(names).contains(term, ignoreCase = true) ||
+                run.game.contains(term, ignoreCase = true) || run.emulator.contains(term, ignoreCase = true) ||
                 run.reason.contains(term, ignoreCase = true) ||
                 date.contains(term, ignoreCase = true))
         }
@@ -404,7 +411,7 @@ internal fun V2RunsScreen(
         item {
             val search: @Composable () -> Unit = {
                 OutlinedTextField(value = query, onValueChange = { query = it.take(80) },
-                    label = { Text("Find loaded runs by ID or date", fontSize = 12.sp) }, singleLine = true,
+                    label = { Text("Name, game, emulator, ID or date", fontSize = 12.sp) }, singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     trailingIcon = if (query.isBlank()) null else {
                         { HorizonAction({ query = "" }) { Text("Clear") } }
@@ -434,7 +441,7 @@ internal fun V2RunsScreen(
         if (state.loadingHistory) item { Text("Loading saved runs…", color = V2Palette.muted) }
         state.notice?.let { notice -> item { Text(notice, color = V2Palette.coral) } }
         items(shown, key = { it.first.id }) { (session, date) ->
-            V2RunRow(session, date) { onAnalyze(session.id) }
+            V2RunRow(session, date, session.runName(names), { editing = session.nameKey }) { onAnalyze(session.id) }
         }
         if (shown.isEmpty() && !state.loadingHistory) item {
             V2Surface {
@@ -452,7 +459,7 @@ internal fun V2RunsScreen(
 }
 
 @Composable
-private fun V2RunRow(s: SavedSession, date: String, onSelect: () -> Unit) {
+private fun V2RunRow(s: SavedSession, date: String, name: String, rename: () -> Unit, onSelect: () -> Unit) {
     Row(Modifier.fillMaxWidth()
         .horizonCard()
         .v2FocusOutline().clickable(onClick = onSelect).padding(horizontal = 12.dp, vertical = 9.dp),
@@ -461,12 +468,15 @@ private fun V2RunRow(s: SavedSession, date: String, onSelect: () -> Unit) {
         Text("#" + s.id, color = V2Palette.text, fontWeight = FontWeight.Bold,
             fontSize = 16.sp)
         Column(Modifier.weight(1f)) {
+            if (name.isNotBlank()) Text(name, color = V2Palette.text, fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(formatV2Time(s.endedAtMs - s.startedAtMs) + " · " + s.samples + " samples" +
                 (s.sampleIntervalMs?.let { " · " + formatV2Number(it / 1000.0, 0) + "s cadence" } ?: ""),
                 color = V2Palette.text, fontSize = 13.sp)
             Text(date + " · " + s.reason.replace('_', ' ').lowercase(Locale.ROOT),
                 color = V2Palette.muted, fontSize = 11.sp)
         }
-        Text("ANALYZE  ›", color = V2Palette.cyan, fontSize = 12.sp)
+        HorizonAction(rename) { Text(if (name.isBlank()) "Name" else "Rename") }
+        Text("›", color = V2Palette.orange, fontSize = 20.sp)
     }
 }

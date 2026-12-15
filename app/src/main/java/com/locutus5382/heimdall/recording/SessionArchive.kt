@@ -27,6 +27,8 @@ data class SavedSession(
     val samples: Long,
     val reason: String = "COMPLETED",
     val sampleIntervalMs: Long? = null,
+    val game: String = "",
+    val emulator: String = "",
 )
 
 data class SessionOverview(
@@ -66,8 +68,9 @@ class SessionArchive(
                 database.rawQuery(
                     """
                     SELECT s.id, s.started_at_ms, s.ended_at_ms,
-                           s.sample_count, s.end_reason, s.sample_interval_ms
+                           s.sample_count, s.end_reason, s.sample_interval_ms, ctx.game, ctx.emulator
                     FROM sessions s
+                    LEFT JOIN duko_session_contexts ctx ON ctx.session_id = s.id
                     WHERE s.status='COMPLETED' AND s.ended_at_ms IS NOT NULL
                     ORDER BY s.id DESC LIMIT $count
                     """.trimIndent(), null
@@ -80,7 +83,9 @@ class SessionArchive(
                                 endedAtMs = c.getLong(2),
                                 samples = c.getLong(3),
                                 reason = c.getString(4) ?: "COMPLETED",
-                                sampleIntervalMs = if (c.isNull(5)) null else c.getLong(5)
+                                sampleIntervalMs = if (c.isNull(5)) null else c.getLong(5),
+                                game = c.getString(6).orEmpty().trim(),
+                                emulator = c.getString(7).orEmpty().trim()
                             )
                         )
                     }

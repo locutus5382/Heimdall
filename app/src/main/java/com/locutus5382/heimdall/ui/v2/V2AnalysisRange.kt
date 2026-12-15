@@ -1,14 +1,11 @@
 package com.locutus5382.heimdall.ui.v2
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,40 +62,35 @@ internal fun V2AnalysisRange(
     original: DukoFoundationReport,
     state: SessionsUiState,
     model: SessionScreenViewModel,
+    export: (String) -> Unit,
 ) {
     val full = original.window
-    var from by rememberSaveable(sessionId, "v2-range-start") {
-        mutableFloatStateOf(0f)
+    val active = state.analysisWindow ?: full
+    var from by rememberSaveable(sessionId, active.startMs, active.endMs, "v2-range-start") {
+        mutableFloatStateOf(windowFractionForTime(full, active.startMs))
     }
-    var to by rememberSaveable(sessionId, "v2-range-end") {
-        mutableFloatStateOf(1f)
+    var to by rememberSaveable(sessionId, active.startMs, active.endMs, "v2-range-end") {
+        mutableFloatStateOf(windowFractionForTime(full, active.endMs))
     }
     val proposed = remember(full, from, to) {
         DukoRangeSelection.select(full, from, to)
     }
-    val active = state.analysisWindow ?: full
     val analyzing = state.readingSelection || state.reading || state.exporting
     val suggested = original.insights?.suggestions?.intervals.orEmpty()
         .filter { within(full, it.window) }.take(3)
-    val csvPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/csv")
-    ) { uri -> model.onExportResult(uri) }
-
     V2Surface {
-        Text("ANALYSIS WINDOW  /  ORIGINAL RECORDED TIME",
-            color = V2Palette.cyan, fontSize = 11.sp)
         Text("+" + offset(full, active.startMs) + "  –  +" +
             offset(full, active.endMs) +
             if (state.analysisWindow == null) "   ·   FULL RUN"
             else "   ·   SELECTED RANGE",
             color = V2Palette.text, fontSize = 12.sp)
         V2RangeActionGroup {
-            OutlinedButton(enabled = !analyzing, onClick = {
+            HorizonAction(enabled = !analyzing, onClick = {
                 from = 0f
                 to = 1f
                 model.selectAnalysisWindow(sessionId, null)
             }) { Text("FULL RUN") }
-            OutlinedButton(enabled = !analyzing && full.durationMs >= 2_000L,
+            HorizonAction(enabled = !analyzing && full.durationMs >= 2_000L,
                 onClick = {
                     DukoRangeSelection.select(full, 0.10f, 0.90f)?.let {
                         from = 0.10f
@@ -106,7 +98,7 @@ internal fun V2AnalysisRange(
                         model.selectAnalysisWindow(sessionId, it)
                     }
                 }) { Text("MIDDLE 80%") }
-            OutlinedButton(enabled = !analyzing && full.durationMs >= 2_000L,
+            HorizonAction(enabled = !analyzing && full.durationMs >= 2_000L,
                 onClick = {
                     DukoRangeSelection.select(full, 0.50f, 1.0f)?.let {
                         from = 0.50f
@@ -115,7 +107,7 @@ internal fun V2AnalysisRange(
                     }
                 }) { Text("LAST 50%") }
             suggested.forEachIndexed { index, candidate ->
-                OutlinedButton(enabled = !analyzing,
+                HorizonAction(enabled = !analyzing,
                     onClick = {
                         from = ((candidate.window.startMs - full.startMs).toDouble() /
                             full.durationMs.toDouble()).toFloat().coerceIn(0f, 1f)
@@ -126,7 +118,7 @@ internal fun V2AnalysisRange(
                 ) { Text("SUGGESTED " + (index + 1)) }
             }
         }
-        Text("CUSTOM RANGE  •  drag both handles, then Apply",
+        Text("Custom range",
             color = V2Palette.muted, fontSize = 11.sp)
         RangeSlider(
             value = from..to,
@@ -141,33 +133,27 @@ internal fun V2AnalysisRange(
                 contentDescription = "DUKO range start and end"
             },
         )
-        Text("Proposed: +" + (proposed?.let { offset(full, it.startMs) } ?: "—") +
+        Text("Preview  +" + (proposed?.let { offset(full, it.startMs) } ?: "—") +
             " to +" + (proposed?.let { offset(full, it.endMs) } ?: "—"),
             color = V2Palette.muted, fontSize = 11.sp)
         V2RangeActionGroup {
-            OutlinedButton(enabled = !analyzing && proposed != null &&
+            HorizonAction(enabled = !analyzing && proposed != null &&
                 proposed != active, onClick = {
                 proposed?.let { model.selectAnalysisWindow(sessionId, it) }
             }) { Text("APPLY RANGE") }
-            OutlinedButton(
+            HorizonAction(
                 enabled = !analyzing && state.pendingExportId == null &&
                     (state.analysisWindow == null ||
                         state.selectedAnalysis?.window == active),
                 onClick = {
                     val rangeOnly = state.analysisWindow != null
                     if (model.requestExport(sessionId, selectedOnly = rangeOnly)) {
-                        csvPicker.launch("Heimdall_Run_" + sessionId +
+                        export("Heimdall_Run_" + sessionId +
                             if (rangeOnly) "_selected.csv" else "_full.csv")
                     }
                 }
             ) { Text(if (state.analysisWindow == null) "EXPORT CSV" else "EXPORT RANGE CSV") }
         }
-        if (state.readingSelection) Text(
-            "Reanalyzing selected ORIGINAL rows; previous results are hidden.",
-            color = V2Palette.amber, fontSize = 11.sp)
-        if (state.exporting) Text("Writing original CSV evidence…",
-            color = V2Palette.muted, fontSize = 11.sp)
-        Text("No samples are rewritten. Short or invalid intervals are rejected.",
-            color = V2Palette.subtle, fontSize = 10.sp)
+        if (state.exporting) Text("Writing CSV…", color = V2Palette.muted, fontSize = 11.sp)
     }
 }

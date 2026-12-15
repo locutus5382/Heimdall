@@ -73,6 +73,8 @@ internal fun V2CompareScreen(
     var multiVisible by rememberSaveable { mutableIntStateOf(12) }
     // Paging is presentation-only; the current selected IDs and DUKO
     // comparison state continue to live in their existing ViewModels.
+    val names = rememberRunNames(state.sessions)
+    val multiNames = rememberRunNames(many.sessions)
     val abIds = state.sessions.map { it.id }
     LaunchedEffect(refreshKey) {
         model.refresh(refreshKey)
@@ -108,7 +110,7 @@ internal fun V2CompareScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(if (first) "A  ·  Baseline" else "B  ·  Candidate",
                             color = tint, fontWeight = FontWeight.Bold)
-                        V2RunChoiceGroup(abIds, id, abVisible, accent = tint) { run ->
+                        V2RunChoiceGroup(abIds, id, abVisible, accent = tint, captions = state.sessions.associate { it.id to it.runName(names) }) { run ->
                             if (first) model.selectA(run) else model.selectB(run)
                         }
                         state.sessions.firstOrNull { it.id == id }?.let { V2SelectedRunSummary(it, tint) }
@@ -168,8 +170,8 @@ internal fun V2CompareScreen(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (fixedWorkspace) {
                         val windows = state.selectedWindows
-                        Text("A #" + result.sessionA + " · " + (windows?.first?.durationMs?.let(::formatV2Time) ?: "—"), Modifier.weight(1f), color = V2Palette.orange, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Text("B #" + result.sessionB + " · " + (windows?.second?.durationMs?.let(::formatV2Time) ?: "—"), Modifier.weight(1f), color = V2Palette.cobalt, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("A " + (state.sessions.firstOrNull { it.id == result.sessionA }?.runCaption(names) ?: "#${result.sessionA}") + " · " + (windows?.first?.durationMs?.let(::formatV2Time) ?: "—"), Modifier.weight(1f), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = V2Palette.orange, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("B " + (state.sessions.firstOrNull { it.id == result.sessionB }?.runCaption(names) ?: "#${result.sessionB}") + " · " + (windows?.second?.durationMs?.let(::formatV2Time) ?: "—"), Modifier.weight(1f), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = V2Palette.cobalt, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         HorizonAction({ cautionsOpen = true }) {
                             Text(result.quality.name.replace('_', ' ') + " · Conditions ($conditionCount) ▾",
                                 color = V2Palette.yellow, fontSize = 11.sp)
@@ -339,7 +341,7 @@ internal fun V2CompareScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         HorizonAction(onClick = { multi.toggle(run.id) }) {
                             Text((if (run.id in many.selected) "✓ " else "+ ") +
-                                "#" + run.id, color = V2Palette.cyan)
+                                run.runCaption(multiNames), color = V2Palette.cyan)
                         }
                         if (run.id in many.selected) HorizonAction(
                             onClick = { multi.baseline(run.id) }
@@ -457,6 +459,7 @@ internal fun V2RunChoiceGroup(
     selectedId: Long?,
     visibleCount: Int,
     accent: Color = V2Palette.cyan,
+    captions: Map<Long, String> = emptyMap(),
     onSelect: (Long) -> Unit,
 ) {
     val shown = ids.take(visibleCount)
@@ -470,7 +473,8 @@ internal fun V2RunChoiceGroup(
             maxItemsInEachRow = 6,
         ) {
             shown.forEach { id ->
-                V2RunSelectButton("#" + id, selected = selectedId == id, accent = accent) {
+                val name = captions[id].orEmpty()
+                V2RunSelectButton(if (name.isBlank()) "#$id" else "#$id · $name", selected = selectedId == id, accent = accent) {
                     onSelect(id)
                 }
             }
@@ -510,7 +514,8 @@ internal fun V2RunPageControl(
 @Composable
 private fun V2RunSelectButton(label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
     HorizonChoice(selected, onClick, label = {
-        Text(label, color = if (selected) accent else V2Palette.muted, fontSize = 12.sp)
+        Text(label, color = if (selected) accent else V2Palette.muted, fontSize = 12.sp,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     })
 }
 
