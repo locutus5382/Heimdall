@@ -66,7 +66,7 @@ internal class LocalRecordingStore(
 
     override suspend fun begin(prepared: RecordingPreparation, intervalMs: Long): Long =
         withContext(Dispatchers.IO) {
-        require(intervalMs in 1_000L..60_000L)
+        require(intervalMs in 500L..60_000L)
         val preparedContext = prepared as? DukoSessionContextStore.PreparedSessionMetadata
             ?: error("INVALID_SESSION_PREPARATION")
         val database = db.writableDatabase

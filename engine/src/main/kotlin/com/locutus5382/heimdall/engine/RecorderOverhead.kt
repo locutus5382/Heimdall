@@ -129,7 +129,7 @@ class RecorderOverheadMonitor : RecorderOverheadSink {
     private var last: RecorderOverheadSnapshot? = null
 
     @Synchronized override fun begin(sessionId: Long, intervalMs: Long) {
-        require(sessionId > 0L && intervalMs >= 1_000L)
+        require(sessionId > 0L && intervalMs >= 500L)
         active?.let { last = it.snapshot() }
         active = Session(sessionId, intervalMs)
     }

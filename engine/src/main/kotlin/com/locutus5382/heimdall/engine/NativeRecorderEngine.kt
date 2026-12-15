@@ -39,7 +39,7 @@ class NativeRecorderEngine(
     private val processCpuNowMs: () -> Long? = { null },
 ) {
     init {
-        require(intervalMs >= 1_000L)
+        require(intervalMs >= 500L)
         require(maximumFailureDurationMs >= 1_000L)
         require(retryDelayMs >= 50L)
         require(maximumRetryDelayMs >= retryDelayMs)
@@ -129,7 +129,7 @@ class NativeRecorderEngine(
 
     /** The interval is captured once per accepted START, never mid-session. */
     suspend fun start(sessionIntervalMs: Long): Boolean {
-        require(sessionIntervalMs in 1_000L..60_000L)
+        require(sessionIntervalMs in 500L..60_000L)
         val generation = mutex.withLock {
             if (_status.value !is RecorderStatus.Idle &&
                 _status.value !is RecorderStatus.Finished &&

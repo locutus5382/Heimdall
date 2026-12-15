@@ -127,6 +127,18 @@ internal class DukoSessionContextStore(
         database.insertOrThrow("duko_device_profiles", null, profile)
     }
 
+    suspend fun previousSetup(game: String, runtime: String): DukoSessionContext? = withContext(Dispatchers.IO) {
+        if (game.isBlank() || runtime.isBlank()) return@withContext null
+        val id = helper.readableDatabase.rawQuery("""
+            SELECT t.session_id FROM duko_session_contexts t JOIN sessions s ON s.id=t.session_id
+            WHERE t.game=? COLLATE NOCASE AND t.emulator=? COLLATE NOCASE AND s.status='COMPLETED'
+            ORDER BY t.session_id DESC LIMIT 1
+        """.trimIndent(), arrayOf(game.trim(),runtime.trim())).use {
+            if (it.moveToFirst()) it.getLong(0) else null
+        }
+        id?.let { get(it) }
+    }
+
     suspend fun get(sessionId: Long): DukoSessionContext = withContext(Dispatchers.IO) {
         require(sessionId > 0L)
         helper.readableDatabase.rawQuery(

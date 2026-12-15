@@ -2,6 +2,8 @@ package com.locutus5382.heimdall.recording
 
 import android.content.Context
 import android.net.Uri
+import com.locutus5382.heimdall.engine.TuneObservation
+import com.locutus5382.heimdall.engine.FrameEvidenceValidator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -44,6 +46,31 @@ internal object ClusterTuneReadOnlyProbe {
         Thread(task,"Heimdall-ClusterTune").start()
         return try { task.get(800,java.util.concurrent.TimeUnit.MILLISECONDS) }
         catch (_: Exception) { "ClusterTune snapshot unavailable" }
+    }
+
+    // One outstanding vendor call at most, even when a content provider stalls.
+    private val probing = java.util.concurrent.atomic.AtomicBoolean()
+    private val worker by lazy {
+        java.util.concurrent.Executors.newSingleThreadExecutor { job ->
+            Thread(job,"Heimdall-AutoTune").apply { isDaemon = true }
+        }
+    }
+    suspend fun observe(context: Context): TuneObservation {
+        val app = context.applicationContext
+        if (app.packageManager.resolveContentProvider(AUTHORITY, 0) == null)
+            return TuneObservation(false, reason = "ClusterTune not detected")
+        if (!probing.compareAndSet(false,true)) return TuneObservation(null, reason = "ClusterTune busy")
+        val response = kotlinx.coroutines.CompletableDeferred<ClusterTuneProbeResult>()
+        worker.execute {
+            try { response.complete(query(app)) }
+            finally { probing.set(false) }
+        }
+        val result = kotlinx.coroutines.withTimeoutOrNull(800L) { response.await() }
+            ?: return TuneObservation(null, reason = "ClusterTune timed out")
+        if (result is ClusterTuneProbeResult.Unavailable) return TuneObservation(null, reason = result.explanation)
+        val state = (result as ClusterTuneProbeResult.Available).snapshot
+        return TuneObservation(state.autoActive, FrameEvidenceValidator.cluster(state.autoActive == true,
+            state.tunedPackage, state.backend, state.measuredFps, android.os.SystemClock.elapsedRealtime()))
     }
 
     private fun query(context: Context): ClusterTuneProbeResult = run {

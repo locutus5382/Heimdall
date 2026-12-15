@@ -92,7 +92,7 @@ internal fun RecentRuns(model: SessionScreenViewModel, refreshKey: Long,
                             }
                             Text(dates.format(Date(run.startedAtMs)), color = V2Palette.muted, fontSize = 12.sp)
                             Text(if (!complete) "Interrupted · ${run.samples} samples"
-                                else "${run.samples} samples" + (run.sampleIntervalMs?.let { " · ${it / 1000}s interval" } ?: ""),
+                                else "${run.samples} samples" + (run.sampleIntervalMs?.let { " · ${cadenceLabel(it)} interval" } ?: ""),
                                 color = if (complete) V2Palette.subtle else accent, fontSize = 11.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 HorizonAction({ analyze(run.id) }, Modifier.weight(1f)) {

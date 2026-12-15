@@ -8,13 +8,13 @@ internal class RecordingCadenceStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(
         "heimdall_recorder_v1", Context.MODE_PRIVATE)
 
-    fun intervalMs(): Long = RecordingCadence.normalize(prefs.getLong("interval_ms_v2", 3_000L))
+    fun intervalMs(): Long = RecordingCadence.normalize(prefs.getLong("interval_ms_v2", 1_000L))
 
     fun setIntervalMs(value: Long) {
         require(value in RecordingCadence.options)
         prefs.edit().putLong("interval_ms_v2", value).apply()
     }
 
-    /** Source compatibility for old callers; no 2s option for new sessions. */
-    fun setLightweight(enabled: Boolean) = setIntervalMs(if (enabled) 5_000L else 3_000L)
+    /** Source compatibility for old callers. */
+    fun setLightweight(enabled: Boolean) = setIntervalMs(if (enabled) 2_000L else 1_000L)
 }

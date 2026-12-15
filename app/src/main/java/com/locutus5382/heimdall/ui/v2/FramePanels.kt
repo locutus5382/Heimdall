@@ -1,6 +1,10 @@
 package com.locutus5382.heimdall.ui.v2
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import com.locutus5382.heimdall.engine.FpsMode
+import com.locutus5382.heimdall.engine.FrameSourceType
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -67,25 +71,86 @@ internal fun FrameSettings() {
         if (enabled) {
             val live by FrameMonitor.live.collectAsStateWithLifecycle()
             val status by FrameMonitor.statusText.collectAsStateWithLifecycle()
-            for ((key,label) in listOf("cluster" to "Use ClusterTune instead (read only)",
-                "save" to "Save FPS with runs","hud" to "Show FPS in HUD")) {
-                var value by remember(key) { mutableStateOf(settings.getBoolean(key,key!="cluster")) }
+            var source by remember { mutableStateOf(FrameMonitor.mode(context)) }
+            var diagnostics by remember { mutableStateOf(false) }
+            val plugin = FrameMonitor.hasPlugin
+            var allowed by remember { mutableStateOf(settings.getBoolean("plugin_allowed",false)) }
+            if (plugin) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Allow optional system transport", Modifier.weight(1f), color = V2Palette.text)
+                    Switch(checked = allowed, onCheckedChange = {
+                        allowed = it
+                        settings.edit().putBoolean("plugin_allowed",it).apply()
+                        FrameMonitor.refresh(context)
+                    })
+                }
+                Text("May use elevated access and reset shared display statistics. Enable only for a trusted provider.",
+                    color = V2Palette.muted,fontSize = 11.sp)
+            }
+            Text("Live source",color = V2Palette.text)
+            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FpsMode.values().filter { it != FpsMode.SURFACE || plugin && allowed }.forEach { mode ->
+                    HorizonChoice(source == mode, {
+                        source = mode
+                        settings.edit().putString("source",mode.name).apply()
+                        FrameMonitor.refresh(context)
+                    }, { Text(mode.label) })
+                }
+            }
+            if (source == FpsMode.SURFACE && (!allowed || !plugin))
+                Text("Presented FPS unavailable. Select Automatic or ClusterTune.",color = V2Palette.muted)
+            Text("Automatic checks ClusterTune first. Auto Tune reports its tuned app. Its reading age and foreground status are unverified.",
+                color=V2Palette.muted,fontSize=11.sp)
+            for ((key,label) in listOf("save" to "Save FPS with runs","hud" to "Show FPS in HUD",
+                "dashboard" to "Show FPS on Live")) {
+                var value by remember(key) { mutableStateOf(settings.getBoolean(key,true)) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(label,Modifier.weight(1f),color = V2Palette.text)
                     Switch(checked=value,onCheckedChange = {
                         settings.edit().putBoolean(key,it).apply()
                         value = it
-                        if (key == "cluster") FrameMonitor.refresh(context)
                         if (key == "hud") FrameMonitor.setHudVisible(it)
                     })
                 }
             }
-            Text("ClusterTune requires active Auto Tune. Reading age unknown. Heimdall never starts tuning.",
-                color=V2Palette.muted,fontSize=11.sp)
             Text(status,color=V2Palette.muted)
-            live?.let { Text("Recent poll mean   " + formatV2Number(it.mean) + " FPS",color=V2Palette.cyan) }
+            live?.let { Text("${formatV2Number(it.value.fps)} FPS · Recent mean ${formatV2Number(it.mean)}",
+                color=V2Palette.cyan) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HorizonAction({ diagnostics = !diagnostics }) { Text(if (diagnostics) "Close diagnostics" else "Diagnostics") }
+                HorizonAction({ FrameMonitor.refresh(context) }) { Text("Retry") }
+            }
+            if (diagnostics) {
+                val health by FrameMonitor.health.collectAsStateWithLifecycle()
+                Text("Since last start · ${health.valid} valid / ${health.attempts} checks · ${health.switches} changes",
+                    color = V2Palette.text,fontSize = 12.sp)
+                Text("Last source · ${health.source ?: "—"}",color=V2Palette.muted,fontSize=12.sp)
+                live?.value?.pacing?.let { bins ->
+                    Text("Display interval bins · ${bins.count} samples · P50 ${bins.median} ms · P95 ${bins.p95} ms" +
+                        (bins.p99?.let { " · P99 $it ms" } ?: ""),color=V2Palette.muted,fontSize=11.sp)
+                }
+                health.lastMs?.let { last ->
+                    val age by produceState(0L,last) {
+                        while (true) {
+                            value = (android.os.SystemClock.elapsedRealtime()-last).coerceAtLeast(0L)
+                            kotlinx.coroutines.delay(1000)
+                        }
+                    }
+                    Text("Last successful poll ${age / 1000}s ago",color=V2Palette.muted,fontSize=12.sp)
+                }
+            }
         }
     }
+}
+
+@Composable
+internal fun LiveFps(session: Long) {
+    if (!fpsEnabled() || !FrameMonitor.prefs(LocalContext.current).getBoolean("dashboard",true)) return
+    val current by FrameMonitor.live.collectAsStateWithLifecycle()
+    val reading = current?.takeIf { it.session == session } ?: return
+    val label = if (reading.value.origin == FrameSourceType.SURFACE_LAYER) "Presented" else "ClusterTune"
+    Text("$label · ${formatV2Number(reading.value.fps)} FPS    Recent mean ${formatV2Number(reading.mean)}    ${reading.value.app}",
+        color=V2Palette.cyan,fontSize=13.sp)
 }
 
 @Composable
@@ -107,16 +172,27 @@ internal fun rememberFpsTrace(id: Long?): FpsTrace? {
 @Composable
 internal fun FrameChart(first: FpsTrace?, second: FpsTrace? = null, comparing: Boolean = false) {
     if (first == null && second == null) return
-    var expanded by remember { mutableStateOf(false) }
-    HorizonChoice(expanded,{ expanded = !expanded },{ Text("Reported FPS · full runs") })
-    if (!expanded) return
-    val traces = listOfNotNull(first,second)
-    val duration = traces.maxOf { it.values.lastOrNull()?.first ?: 0L }.coerceAtLeast(1L)
+    val traces = listOfNotNull(first,second).flatMap { it.segments.ifEmpty { listOf(it) } }
+    val duration = traces.maxOf { maxOf(it.sessionMs, it.values.lastOrNull()?.first ?: 0L) }.coerceAtLeast(1L)
     val peak = traces.maxOf { it.values.maxOfOrNull { p -> p.second } ?: 0.0 }.coerceAtLeast(1.0)
-    @Composable fun plot(trace: FpsTrace?, prefix: String, tint: Color) {
-        if (trace == null) return
-        Text(prefix + if (trace.values.isEmpty()) trace.title else trace.summary,color=tint,fontSize=11.sp)
+    @Composable fun plot(group: FpsTrace?, prefix: String, tint: Color) {
+        if (group == null) return
+        var index by remember(group) { mutableStateOf(0) }
+        val trace = if (group.segments.isEmpty()) group else {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                HorizonAction({ index = (index - 1).coerceAtLeast(0) },enabled=index > 0) { Text("Earlier") }
+                Text("  $prefix segment ${index+1} / ${group.segments.size}  ",color=tint)
+                HorizonAction({ index++ },enabled=index < group.segments.lastIndex) { Text("Later") }
+            }
+            group.segments[index]
+        }
+        Text(prefix + trace.summary,color=tint,fontSize=12.sp)
         if (trace.values.isEmpty()) return
+        val (low, high) = trace.extremes
+        fun pointText(p: Pair<Long,Double>?) = p?.let { "${formatV2Number(it.second)} at ${formatV2Time(it.first)}" } ?: "—"
+        Text("Poll min ${pointText(low)} · max ${pointText(high)}" +
+            (trace.coverage?.let { " · ${formatV2Number(it)}% run coverage" } ?: ""),
+            color=V2Palette.muted,fontSize=11.sp)
         Canvas(Modifier.fillMaxWidth().height(62.dp)) {
             var previous: Offset? = null
             var time = 0L
@@ -124,7 +200,7 @@ internal fun FrameChart(first: FpsTrace?, second: FpsTrace? = null, comparing: B
                 val point = Offset(size.width * ms / duration.toFloat(),size.height * (1f - (fps/peak).toFloat()))
                 val last = previous
                 if (last != null && ms-time <= 5000) drawLine(tint,last,point,1.4.dp.toPx())
-                drawCircle(tint,1.5.dp.toPx(),point)
+                if (last == null || ms-time > 5000) drawCircle(tint,1.5.dp.toPx(),point)
                 previous = point
                 time = ms
             }
@@ -133,5 +209,5 @@ internal fun FrameChart(first: FpsTrace?, second: FpsTrace? = null, comparing: B
     plot(first,if (comparing) "A   " else "",V2Palette.runA)
     plot(second,"B   ",V2Palette.runB)
     Text("0–" + formatV2Number(peak) + " FPS   ·   00:00–" + formatV2Time(duration) +
-        "   ·   Poll times, source age unknown",color=V2Palette.muted,fontSize=11.sp)
+        "   ·   Full run · poll timestamps",color=V2Palette.muted,fontSize=11.sp)
 }

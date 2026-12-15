@@ -228,7 +228,7 @@ internal fun V2CompareScreen(
                     V2Surface {
                     FrameChart(polledA, polledB, comparing = true)
                     if (fpsA != null || fpsB != null) {
-                        var showFps by rememberSaveable(result.sessionA, result.sessionB) { mutableStateOf(false) }
+                        var showFps by rememberSaveable(result.sessionA, result.sessionB) { mutableStateOf(true) }
                         HorizonChoice(showFps, { showFps = !showFps }, { Text("Imported FPS · whole sessions") })
                         if (showFps) {
                             Text("A    " + (fpsA?.label() ?: "Unlinked"), color = V2Palette.runA, fontSize = 12.sp)
@@ -707,7 +707,7 @@ private fun V2CompareRunCard(label: String, run: SavedSession?, accent: Color) {
         Text(run?.let { "Session #" + it.id } ?: "—", color = V2Palette.text, fontSize = 14.sp)
         Text("Duration " + (run?.let { formatV2Time((it.endedAtMs - it.startedAtMs).coerceAtLeast(0L)) } ?: "—"),
             color = V2Palette.muted, fontSize = 11.sp)
-        Text("Cadence " + (run?.sampleIntervalMs?.let { formatV2Number(it / 1000.0, 0) + "s" } ?: "—") +
+        Text("Cadence " + (run?.sampleIntervalMs?.let { cadenceLabel(it) } ?: "—") +
             "  ·  Samples " + (run?.samples?.toString() ?: "—"),
             color = V2Palette.muted, fontSize = 11.sp)
     }
@@ -729,7 +729,7 @@ private fun V2SelectedRunSummary(run: SavedSession, tint: Color) {
     Text(java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
         .format(java.util.Date(run.startedAtMs)) + " · " +
         formatV2Time(run.endedAtMs - run.startedAtMs) + " · " +
-        run.samples + " samples" + (run.sampleIntervalMs?.let { " · " + formatV2Number(it / 1000.0, 0) + "s" } ?: ""),
+        run.samples + " samples" + (run.sampleIntervalMs?.let { " · " + cadenceLabel(it) } ?: ""),
         color = tint, fontSize = 11.sp)
 }
 

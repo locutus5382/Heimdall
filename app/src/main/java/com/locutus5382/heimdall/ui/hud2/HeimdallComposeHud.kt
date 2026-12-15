@@ -186,7 +186,8 @@ fun HeimdallHud2(
         com.locutus5382.heimdall.ui.v2.fpsEnabled())
         com.locutus5382.heimdall.recording.FrameMonitor.live.collectAsState().value else null
     val frameText = frame?.takeIf { !demo && it.show && it.session == state.sessionId &&
-        state.phase == Hud2Phase.RECORDING }?.let { "${it.value.origin} ${it.value.fps.roundToInt()} FPS" }
+        state.phase == Hud2Phase.RECORDING }?.let { "${it.value.fps.roundToInt()} FPS · " +
+            if (it.value.origin == com.locutus5382.heimdall.engine.FrameSourceType.CLUSTERTUNE) "CT" else "Display" }
     val ribbonStatus = ((if (frameText == null) 92 else 236) * systemFontScale * p.textScale).roundToInt().coerceAtLeast(64)
     if (fit.inline && fit.rows == 1 && !p.showGraph && !p.canvasReadouts &&
         state.phase in listOf(Hud2Phase.READY, Hud2Phase.FINISHED, Hud2Phase.RECORDING) &&

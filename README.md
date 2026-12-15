@@ -1,9 +1,9 @@
-# Bifröst QA / Build 56
+# Bifröst QA / Build 58
 
-Version 0.9.36-bifrost-qa adds **Tools → Frame monitoring → Enable FPS monitoring**. It defaults to off. Switch it off during a run to clear the live reading and cancel polling without stopping device telemetry. Already saved data stays with the run.
+Version 0.9.40-bifrost-qa includes **Tools → Frame monitoring → Enable FPS monitoring**. It defaults to off. Switch it off during a run to clear the live reading and cancel polling without stopping device telemetry. Already saved data stays with the run.
 
 - While enabled, the visible settings page previews the provider. Only a recording can save readings or show them on the recording HUD. The module sleeps outside both lifetimes. Saving and HUD visibility are independent.
-- No SurfaceFlinger transport ships in the APK. On the main thread call `FpsRuntime.install(applicationContext) { myTransport() }` from the recording package or import `com.locutus5382.heimdall.recording.FpsRuntime`. Pass null to disconnect. Return a fresh cancellation-cooperative implementation of `com.heimdall.fps.transport.TimestatsTransport` each time. The transport must own its counter session and support cleanup after partial startup.
+- See [B58 monitoring and Odin acceptance](docs/B58-MONITORING.md). The standard checkout has no transport. Only a discovered optional transport exposes the consent setting. Automatic checks Auto Tune before starting the presented FPS source.
 - SURFACE_LAYER shows the change in one foreground layer's cumulative frame count divided by monotonic elapsed time. The provider requests `-clear -enable`, then `-dump` about every two seconds, then `-disable` and stop. A foreground switch, ambiguous layer, reset or invalid interval requires another baseline. This measures layer activity, which can differ from emulator guest FPS.
 - The separate CLUSTERTUNE option reads existing Auto Tune measurements through the companion API. It never starts Auto Tune. A pending Android IPC call can finish after cancellation. Its late result is discarded.
 - Analyze → Results and Compare show full-run observations. A three-page comparison PDF can include the traces and package names by explicit selection. Mixed sources, packages or backends retain source labels and suppress the combined mean. Imported emulator reports stay separate.
@@ -75,7 +75,7 @@ does **not** estimate FPS, modify device frequencies, require root or upload dat
 
 **Consolidated local QA branch:** [`qa/v097-mac-local`](https://github.com/locutus5382/Heimdall/tree/qa/v097-mac-local)  
 **Application ID:** `com.locutus5382.heimdall`  
-**Current source version:** `0.9.20-horizon-qa` (versionCode 40)
+**Earlier source version:** `0.9.20-horizon-qa` (versionCode 40)
 **Status as of 14 December 2026:** Odin QA candidate, **not** a public release or an
 Odin 2 Portal hardware-verified release.
 

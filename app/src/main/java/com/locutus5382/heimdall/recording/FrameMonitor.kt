@@ -8,9 +8,14 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.util.Locale
 
-data class FpsTrace(val title: String, val values: List<Pair<Long,Double>>) {
-    val summary: String get() = if (values.isEmpty()) title else String.format(Locale.US,"%s · %.1f FPS poll mean · %d polls",
-        title, values.map { it.second }.average(),values.size)
+data class FpsTrace(val title: String, val values: List<Pair<Long,Double>>,
+                    val intervals: FrameIntervals = FrameIntervals(), val sessionMs: Long = 0,
+                    val presented: Boolean = false, val segments: List<FpsTrace> = emptyList()) {
+    val rate by lazy { intervals.rate ?: values.asSequence().map { it.second }.average() }
+    val coverage get() = intervals.coverage(sessionMs)
+    val extremes by lazy { values.minByOrNull { it.second } to values.maxByOrNull { it.second } }
+    val summary: String get() = if (values.isEmpty()) title else String.format(Locale.US,"%s · %.1f FPS %s · %d polls",
+        title,rate,if (intervals.rate != null) "interval mean" else "poll mean",values.size)
 }
 
 internal object FrameMonitor {
@@ -45,37 +50,54 @@ internal object FrameMonitor {
         live.value = live.value?.copy(show = visible)
     }
 
+    val hasPlugin get() = transport != null
+    data class Health(val attempts: Long = 0, val valid: Long = 0, val lastMs: Long? = null,
+                      val switches: Int = 0, val source: String? = null)
+    val health = MutableStateFlow(Health())
+
+    fun mode(context: Context): FpsMode {
+        val p = prefs(context)
+        return FpsMode.values().firstOrNull { it.name == p.getString("source", null) }
+            ?: if (p.getBoolean("cluster", false)) FpsMode.CLUSTER else FpsMode.AUTO
+    }
+
     fun refresh(context: Context) {
         controller?.disable()
         live.value = null
+        health.value = Health()
         val id = session
         val settings = prefs(context)
         if (!settings.getBoolean("enabled",false) || (id == null && !preview)) {
             statusText.value = "Idle"
             return
         }
-        val cluster = settings.getBoolean("cluster", false)
-        val factory = transport
+        val selection = mode(context)
+        val factory = transport?.takeIf { settings.getBoolean("plugin_allowed",false) }
         val module = controller ?: FpsModuleController(object : CoroutineScope {
             override val coroutineContext = Dispatchers.Main.immediate
         }).also { controller = it }
-        statusText.value = "Starting FPS provider"
-        module.enable(factory = {
-            when {
-                cluster -> ClusterTuneReader(context)
-                factory != null -> SurfaceFlingerTimestatsProvider(factory(), SystemClock::elapsedRealtime)
-                else -> null
+        statusText.value = "Checking FPS sources"
+        var denied: TuneObservation? = null
+        module.monitor(select = {
+            val tune = denied ?: ClusterTuneReadOnlyProbe.observe(context).also {
+                if (it.active == null && it.reason.contains("approve", ignoreCase = true)) denied = it
             }
-        }, status = {
-            live.value = null
-            statusText.value = it
-        }) { value, mean ->
-            if (value == null || value.app == context.packageName) {
+            frameRoute(selection, factory != null, tune)
+        }, create = {
+            SurfaceFlingerTimestatsProvider(checkNotNull(factory).invoke(), SystemClock::elapsedRealtime)
+        }) { raw, mean, reason ->
+            val value = raw?.takeUnless { it.app == context.packageName }
+            val old = health.value
+            val key = value?.let { "${it.origin} · ${it.app} · ${it.backend}" }
+            health.value = Health(old.attempts + 1,old.valid + (if (value == null) 0 else 1),
+                value?.timeMs ?: old.lastMs,old.switches + (if (key != null && old.source != null &&
+                    key != old.source) 1 else 0),key ?: old.source)
+            if (value == null) {
                 live.value = null
-                statusText.value = if (cluster) "Waiting for active Auto Tune data" else "Waiting for foreground layer"
+                statusText.value = if (raw != null) "Waiting for another app" else reason
             } else {
                 live.value = Live(id ?: -1L,value,mean,settings.getBoolean("hud",true))
-                statusText.value = "${value.origin} · ${value.app} · ${value.backend}"
+                statusText.value = key.orEmpty()
                 if (id != null && settings.getBoolean("save",true)) withContext(Dispatchers.IO) {
                     ensureActive()
                     HeimdallDatabase.helper(context).writableDatabase.execSQL("""
@@ -89,39 +111,37 @@ internal object FrameMonitor {
         }
     }
 
-    private class ClusterTuneReader(private val context: Context) : FrameProvider {
-        override suspend fun start() = true
-        override suspend fun stop() = Unit
-        override suspend fun read(): FrameEvidence? {
-            val result = ClusterTuneReadOnlyProbe.inspect(context)
-            val data = (result as? ClusterTuneProbeResult.Available)?.snapshot ?: return null
-            return FrameEvidenceValidator.cluster(data.autoActive == true,data.tunedPackage,
-                data.backend,data.measuredFps,SystemClock.elapsedRealtime())
-        }
-    }
-
     suspend fun history(context: Context,id: Long): FpsTrace? = withContext(Dispatchers.IO) {
-        val points = ArrayList<Pair<Long,Double>>()
+        val segments = mutableListOf<FpsTrace>()
+        var points = ArrayList<Pair<Long,Double>>()
         val sources = linkedSetOf<String>()
         var identity: List<String>? = null
         HeimdallDatabase.helper(context).readableDatabase.rawQuery("""
-            SELECT f.elapsed_ms-s.started_elapsed_ms, f.origin, f.package_name, f.backend, f.fps
+            SELECT f.elapsed_ms-s.started_elapsed_ms, f.origin, f.package_name, f.backend, f.fps, f.frames, f.duration_ms,
+                s.ended_at_ms-s.started_at_ms
             FROM frame_buckets f JOIN sessions s ON s.id=f.session_id
             WHERE f.session_id=? AND s.started_elapsed_ms IS NOT NULL ORDER BY f.elapsed_ms
         """.trimIndent(),arrayOf(id.toString())).use { rows ->
             while (rows.moveToNext()) {
                 val source = listOf(rows.getString(1),rows.getString(2),rows.getString(3))
                 sources += source.first()
-                if (identity != null && identity != source) {
-                    points.clear()
-                    while (rows.moveToNext()) sources += rows.getString(1)
-                    return@withContext FpsTrace(sources.joinToString(" / ") + " · Multiple sources or apps, no combined mean", emptyList())
+                if (identity != source) {
+                    points = ArrayList()
+                    segments += FpsTrace(source.joinToString(" · "),points,sessionMs = rows.getLong(7),
+                        presented = source.first() == FrameSourceType.SURFACE_LAYER.name)
+                    identity = source
                 }
-                identity = source
-                points.add(rows.getLong(0) to rows.getDouble(4))
+                val at = rows.getLong(0)
+                points.add(at to rows.getDouble(4))
+                if (segments.last().presented) segments.last().intervals.add(at,rows.getLong(5),rows.getLong(6))
             }
         }
-        identity?.let { FpsTrace(it.joinToString(" · "),points) }
+        when (segments.size) {
+            0 -> null
+            1 -> segments.single()
+            else -> FpsTrace(sources.joinToString(" / ") + " · Multiple sources or apps, no combined mean",
+                emptyList(), segments = segments)
+        }
     }
 }
 

@@ -162,6 +162,7 @@ internal fun V2LiveScreen(
                 V2LiveHudEntry(compact = true) { hudSettingsOpen = true }
             }
             if (recording != null) {
+                LiveFps(recording.sessionId)
                 V2LiveMetrics(recording)
             } else if (state.status is RecorderStatus.Idle || state.status is RecorderStatus.Finished) {
                 RecentRuns(sessions, (state.status as? RecorderStatus.Finished)?.sessionId ?: 0L,
@@ -227,7 +228,7 @@ private fun V2RecorderCard(
         } else if (canStop) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(recording?.let { "${it.intervalMs / 1000}s cadence · locked" } ?: "Review active session",
+                Text(recording?.let { "${cadenceLabel(it.intervalMs)} cadence · locked" } ?: "Review active session",
                     modifier = Modifier.weight(1f), color = V2Palette.muted, fontSize = 11.sp)
                 Button(onClick = onStop, enabled = !state.commandPending,
                     colors = ButtonDefaults.buttonColors(containerColor = V2Palette.coral,
@@ -248,16 +249,25 @@ private fun V2SamplingMode(state: DashboardUiState) {
     val canChange = !state.commandPending &&
         (state.status is RecorderStatus.Idle || state.status is RecorderStatus.Finished ||
             (state.status is RecorderStatus.NeedsAttention && state.status.sessionId == null))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text("Sample every", color = V2Palette.muted, fontSize = 11.sp)
-        val current = (state.status as? RecorderStatus.Recording)?.intervalMs ?: interval
-        listOf(1000L, 3000L, 5000L).forEach { ms ->
-            HorizonChoice(current == ms, { store.setIntervalMs(ms); interval = ms },
-                label = { Text("${ms / 1000}s") }, enabled = canChange)
+    val current = (state.status as? RecorderStatus.Recording)?.intervalMs ?: interval
+    var custom by remember { mutableStateOf(interval !in listOf(500L,1000L,2000L,3000L,5000L)) }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        listOf(2000L to "Light",1000L to "Balanced",500L to "Detail",3000L to "Eco",5000L to "Long").forEach { (ms,label) ->
+            HorizonChoice(current == ms, { store.setIntervalMs(ms); interval = ms; custom = false },
+                label = { Text("$label · ${cadenceLabel(ms)}") }, enabled = canChange)
         }
+        HorizonChoice(custom, { custom = !custom }, { Text("Custom") },enabled = canChange)
+    }
+    if (custom) {
+        Text("Sensor interval · ${cadenceLabel(current)}",color=V2Palette.muted,fontSize=11.sp)
+        androidx.compose.material3.Slider(value=current.toFloat(), valueRange=500f..5000f, steps=8,
+            enabled=canChange,onValueChange={ interval = (it / 500f).toInt().coerceIn(1,10) * 500L },
+            onValueChangeFinished={ store.setIntervalMs(interval) })
     }
 }
+
+internal fun cadenceLabel(ms: Long) = if (ms % 1000L == 0L) "${ms / 1000}s" else "${ms}ms"
 
 /** Avoid retaining the per-core and policy maps of sixty full device samples. */
 internal data class LivePoint(val time: Long, val cpu: Double?, val gpu: Double?,
@@ -471,7 +481,7 @@ private fun V2RunRow(s: SavedSession, date: String, name: String, rename: () -> 
             if (name.isNotBlank()) Text(name, color = V2Palette.text, fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(formatV2Time(s.endedAtMs - s.startedAtMs) + " · " + s.samples + " samples" +
-                (s.sampleIntervalMs?.let { " · " + formatV2Number(it / 1000.0, 0) + "s cadence" } ?: ""),
+                (s.sampleIntervalMs?.let { " · " + cadenceLabel(it) + " cadence" } ?: ""),
                 color = V2Palette.text, fontSize = 13.sp)
             Text(date + " · " + s.reason.replace('_', ' ').lowercase(Locale.ROOT),
                 color = V2Palette.muted, fontSize = 11.sp)

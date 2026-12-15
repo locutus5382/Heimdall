@@ -227,6 +227,24 @@ internal fun DukoTagEditor(sessionId: Long? = null) {
         OutlinedTextField(tags.emulator, { declared(tags.copy(emulator = it)) },
             label = { Text("Gaming runtime and version") }, singleLine = true,
             modifier = Modifier.fillMaxWidth())
+        if (sessionId == null && tags.game.isNotBlank() && tags.emulator.isNotBlank()) {
+            OutlinedButton(onClick = {
+                val original = tags
+                scope.launch {
+                    try {
+                        val prior = store.previousSetup(original.game, original.emulator)
+                        if (original == tags) {
+                            if (prior == null) message = "No matching completed run."
+                            else {
+                                declared(prior.copy(notes = original.notes))
+                                message = "Previous device and driver settings loaded. Review and save."
+                            }
+                        }
+                    } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+                    catch (_: Exception) { message = "Previous setup unavailable." }
+                }
+            }) { Text("Reuse last setup for this game and runtime") }
+        }
         OutlinedTextField(tags.graphicsDriver, {
             declared(tags.copy(graphicsDriver = it))
         }, label = { Text("Graphics driver and version") },
@@ -288,6 +306,12 @@ internal fun DukoTagEditor(sessionId: Long? = null) {
 
         }
         if (step == TagEditorPage.NOTES.name) {
+        if (tags.notes.isBlank()) {
+            OutlinedButton(onClick = { declared(tags.copy(notes =
+                "Resolution ·  \nFPS cap ·  \nCPU / GPU limits ·  \nPower source ·  \nRoom temperature ·  \nScene ·  ")) }) {
+                Text("Insert test conditions template")
+            }
+        }
         OutlinedTextField(tags.notes, { declared(tags.copy(notes = it)) },
             label = { Text("Test notes / resolution / FPS cap / frame generation") },
             maxLines = 3, modifier = Modifier.fillMaxWidth())

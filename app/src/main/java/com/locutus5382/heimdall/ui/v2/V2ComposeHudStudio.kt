@@ -152,6 +152,22 @@ internal fun V2ComposeHudStudio() {
             config = store.read()
             previewLocked = true
         }) { Text("Thin ribbon · 4 readings when locked") }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(6,8).forEach { size ->
+                HorizonAction({
+                    val fields = listOf(HudMetric.CPU_LOAD,HudMetric.GPU_LOAD,HudMetric.CPU_TEMP,
+                        HudMetric.FREE_MEMORY,HudMetric.BATTERY_POWER,HudMetric.BUSIEST_CORE,
+                        HudMetric.CPU_CLOCK,HudMetric.GPU_CLOCK).take(size)
+                    store.save(config.copy(layout = HudLayout.PILL,compactLocked = true,
+                        metrics = fields.toSet(),metricOrder = fields + config.metricOrder,
+                        customMetrics = config.customMetrics ?: config.selectedMetrics(),
+                        showGraph = false,scale = 1f))
+                    config = store.read()
+                    previewLocked = true
+                    previewMinimized = false
+                }) { Text(if (size == 6) "Compact · 6" else "Extended · 8") }
+            }
+        }
         Text("Layout", color = V2Palette.text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         FlowRow(Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

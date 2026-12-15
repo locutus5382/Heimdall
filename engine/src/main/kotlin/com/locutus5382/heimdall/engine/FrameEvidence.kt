@@ -6,7 +6,8 @@ import kotlinx.coroutines.*
 data class TimestatsSnapshot(val packageName: String, val elapsedMs: Long, val text: String)
 enum class FrameSourceType { SURFACE_LAYER, CLUSTERTUNE }
 data class FrameEvidence(val timeMs: Long, val app: String, val backend: String,
-    val fps: Double, val origin: FrameSourceType, val frames: Long? = null, val durationMs: Long? = null)
+    val fps: Double, val origin: FrameSourceType, val frames: Long? = null, val durationMs: Long? = null,
+    val pacing: PresentationBins? = null)
 
 object FrameEvidenceValidator {
     private val packagePattern = Regex("[A-Za-z0-9_]+(?:[.][A-Za-z0-9_]+)+")
@@ -138,7 +139,8 @@ class SurfaceFlingerTimestatsProvider(
         if (interval !in 250L..5000L || frames <= 0) return null
         val fps = frames * 1000.0 / interval
         if (!FrameEvidenceValidator.validRate(fps)) return null
-        return FrameEvidence(snapshot.elapsedMs,snapshot.packageName,source.id,fps,FrameSourceType.SURFACE_LAYER,frames,interval)
+        return FrameEvidence(snapshot.elapsedMs,snapshot.packageName,source.id,fps,FrameSourceType.SURFACE_LAYER,frames,interval,
+            PresentationBins.between(previous.layer.histogram,layer.histogram,frames))
     }
 }
 

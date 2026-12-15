@@ -117,7 +117,20 @@ internal fun V2AnalyticsScreen(
             androidx.compose.runtime.key(selected?.nameKey) { V2ExternalReportPanel(selected) }
         } else {
         LinkedReport(selected)
-        if (section == V2AnalysisSection.RESULTS.name) FrameChart(rememberFpsTrace(selected?.id))
+        if (section == V2AnalysisSection.RESULTS.name) {
+            val trace = rememberFpsTrace(selected?.id)
+            val linked = androidx.compose.ui.platform.LocalContext.current.linkedFps(selected)
+            if (trace?.presented == true && linked != null && trace.values.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(linked.label(),Modifier.weight(1f),color=V2Palette.runA,fontSize=12.sp)
+                    Text("Presented · ${formatV2Number(trace.rate)} FPS",Modifier.weight(1f),
+                        color=V2Palette.runB,fontSize=12.sp)
+                }
+                Text("Separate full-run measurements. Emulator and display rates can differ.",
+                    color=V2Palette.muted,fontSize=11.sp)
+            }
+            FrameChart(trace)
+        }
         if (runPicker && state.history.isNotEmpty()) {
             LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 items(state.history, key = { it.id }) { run ->

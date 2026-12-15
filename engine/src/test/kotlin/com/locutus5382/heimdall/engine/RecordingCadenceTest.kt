@@ -5,8 +5,8 @@ import org.junit.Test
 
 class RecordingCadenceTest {
     @Test fun choicesAndDefault() {
-        assertEquals(listOf(1_000L, 3_000L, 5_000L), RecordingCadence.options)
-        assertEquals(3_000L, RecordingCadence.normalize(2_000L))
+        assertEquals((500L..5_000L step 500L).toList(), RecordingCadence.options)
+        assertEquals(2_000L, RecordingCadence.normalize(2_000L))
         assertEquals(3_000L, RecordingCadence.normalize(-1L))
         RecordingCadence.options.forEach { assertEquals(it, RecordingCadence.normalize(it)) }
     }
