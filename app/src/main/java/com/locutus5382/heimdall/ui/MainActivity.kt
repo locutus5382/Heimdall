@@ -163,6 +163,11 @@ class MainActivity : ComponentActivity() {
                         )
                         BifrostV2Destination.RUNS -> V2RunsScreen(
                             sessions, finishedId,
+                            onPair = { a,b ->
+                                compare.selectPairFromRuns(a,b)
+                                navigate(BifrostV2Destination.COMPARE)
+                            },
+                            onRemoved = { compare.reload(); multi.reload() },
                             onAnalyze = { sessionId ->
                                 sessions.focusSession(sessionId)
                                 navigate(BifrostV2Destination.ANALYZE)

@@ -77,9 +77,9 @@ internal fun V2ResultsHero(report: DukoFoundationReport) {
     val cpuTemp = report.integrity.metrics[DukoMetric.CPU_TEMPERATURE]
     val facts = listOf(
         loadFact("CPU median", cpu, report.timelines["CPU LOAD"], V2Palette.cyan),
-        loadFact("GPU median", gpu, report.timelines["GPU LOAD"], V2Palette.violet),
-        ResultFact("Peak CPU temp", cpuTemp?.maximum?.let { formatV2Number(it) + "°C" } ?: "—", "GPU peak " + formatV2Number(report.integrity.metrics[DukoMetric.GPU_TEMPERATURE]?.maximum) + "°C", V2Palette.amber, report.timelines["CPU TEMP"]),
-        ResultFact("Mean battery draw", report.energy.timeWeightedDischargeWatts?.let { formatV2Number(it) + " W" } ?: "—", formatV2Time(report.window.durationMs) + " range", Color(0xFF81DBE9), report.timelines["BATTERY DISCHARGE POWER"]),
+        loadFact("GPU median", gpu, report.timelines["GPU LOAD"], V2Palette.amber),
+        ResultFact("Peak CPU temp", cpuTemp?.maximum?.let { formatV2Number(it) + "°C" } ?: "—", "GPU peak " + formatV2Number(report.integrity.metrics[DukoMetric.GPU_TEMPERATURE]?.maximum) + "°C", V2Palette.temperature, report.timelines["CPU TEMP"]),
+        ResultFact("Mean battery draw", report.energy.timeWeightedDischargeWatts?.let { formatV2Number(it) + " W" } ?: "—", formatV2Time(report.window.durationMs) + " range", V2Palette.yellow, report.timelines["BATTERY DISCHARGE POWER"]),
     )
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val perRow = if (maxWidth >= 520.dp) 4 else 2
@@ -113,7 +113,10 @@ internal fun V2RunContext(report: DukoFoundationReport, session: SavedSession?, 
             Text("CPU trend " + formatV2Number(cpuTrend) + "°C/min",
                 color = V2Palette.text, fontSize = 11.sp)
         }
-        Text("Device evidence · not a standardized benchmark. No FPS or game-only power.",
+        report.energy.measuredDischargeWh?.let {
+            Text("Measured discharge    ${formatV2Number(it,3)} Wh",color=V2Palette.yellow,fontSize=12.sp)
+        }
+        Text("Battery draw covers the entire device. Peaks refer to the selected time range.",
             color = V2Palette.subtle, fontSize = 10.sp)
     }
 }

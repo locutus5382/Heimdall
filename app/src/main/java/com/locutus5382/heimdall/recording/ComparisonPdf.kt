@@ -27,8 +27,10 @@ internal class ComparisonPdf(private val data: AbPrintData) {
             textAlign = if (right) Paint.Align.RIGHT else Paint.Align.LEFT
         }
         val measured = p.measureText(value)
-        if (measured > width) p.textScaleX = width / measured
-        c.drawText(value, x.toFloat(), y.toFloat(), p)
+        if (measured > width) p.textScaleX = (width / measured).coerceAtLeast(.86f)
+        val fitted = if (p.measureText(value) <= width) value else
+            value.take(p.breakText(value,true,(width-p.measureText("…")).coerceAtLeast(0f),null)).dropLastWhile { it.isHighSurrogate() } + "…"
+        c.drawText(fitted, x.toFloat(), y.toFloat(), p)
     }
     private fun line(y: Int) = c.drawLine(36f,y.toFloat(),559f,y.toFloat(),Paint().apply { color=rule; strokeWidth=.7f })
     fun render(target: Canvas, page: Int) {
@@ -36,7 +38,7 @@ internal class ComparisonPdf(private val data: AbPrintData) {
         require(page in 1..pages)
         c = target
         c.drawColor(Color.WHITE)
-        label(36,43,"HEIMDALL     /     RUN COMPARISON",11,blue,true)
+        label(36,43,"DUKO     /     HEIMDALL RUN COMPARISON",11,blue,true)
         label(559,43,"$page   /   $pages",10,muted,right=true)
         line(55)
         label(36,87,listOf("Results","Recorded trends","Measurement notes")[page-1],23,ink,true)
@@ -45,7 +47,7 @@ internal class ComparisonPdf(private val data: AbPrintData) {
         label(559,111,if (data.matched) "Matched duration" else "Selected windows",10,muted,right=true)
         when(page) { 1 -> summary(); 2 -> charts(); else -> notes() }
         line(787)
-        label(36,806,"Battery draw covers the whole device. Any linked FPS values come from separate, user-selected reports.",9,muted)
+        label(36,806,"Battery draw covers the whole device. Gaps indicate missing observations.",9,muted)
     }
     fun write(out: OutputStream) {
         val pages = data.pages.coerceIn(1,3)
@@ -174,27 +176,37 @@ internal class ComparisonPdf(private val data: AbPrintData) {
         }
         if (data.polls.any { it != null }) {
             val traces = data.polls.filterNotNull()
-            val duration = traces.maxOf { it.values.lastOrNull()?.first ?: 0L }.coerceAtLeast(1)
+            val duration = traces.maxOf { it.axisEndMs }.coerceAtLeast(1)
             val peak = traces.maxOf { it.values.maxOfOrNull { v -> v.second } ?: 0.0 }.coerceAtLeast(1.0)
-            label(36,608,"Full-run FPS polls · Source age unknown",11,ink,true)
+            label(36,608,"Full-run FPS · A solid / B dashed",11,ink,true)
             label(558,608,"0–" + number(peak) + " FPS   /   " + clock(duration),9,muted,right=true)
             data.polls.take(2).forEachIndexed { index, trace ->
                 if (trace == null) return@forEachIndexed
                 val y = 624 + index * 44
                 val tint = if (index == 0) blue else ochre
                 label(36,y,(if (index == 0) "A   " else "B   ") + trace.summary,9,tint)
-                val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { color=tint; strokeWidth=1.1f }
+                val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color=tint
+                    strokeWidth=1.1f
+                    style=Paint.Style.STROKE
+                    if (index == 1) pathEffect=DashPathEffect(floatArrayOf(5f,3f),0f)
+                }
+                val path = Path()
                 var last: PointF? = null
                 var previous = 0L
                 line(y+32)
                 for ((ms,fps) in trace.values) {
                     val point = PointF(36f + 522f * ms / duration.toFloat(), y+32f-26f*(fps/peak).toFloat())
                     val old = last
-                    if (old != null && ms-previous <= 5000) c.drawLine(old.x,old.y,point.x,point.y,pen)
-                    c.drawCircle(point.x,point.y,.9f,pen)
+                    if (old != null && ms-previous in 1..5000L) path.lineTo(point.x,point.y)
+                    else {
+                        path.moveTo(point.x,point.y)
+                        c.drawCircle(point.x,point.y,.9f,pen)
+                    }
                     previous = ms
                     last = point
                 }
+                c.drawPath(path,pen)
             }
             return
         }

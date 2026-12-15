@@ -10,7 +10,9 @@ fun matchedWindows(a: DukoWindow, b: DukoWindow): Pair<DukoWindow,DukoWindow> {
 
 data class AbPrintChart(val metric: DukoMetric, val a: List<TimelinePoint>, val b: List<TimelinePoint>)
 
-data class PrintPolls(val summary: String, val values: List<Pair<Long,Double>>)
+data class PrintPolls(val summary: String, val values: List<Pair<Long,Double>>, val durationMs: Long = 0L) {
+    val axisEndMs get() = maxOf(durationMs, values.lastOrNull()?.first ?: 0L)
+}
 
 data class AbPrintData(val report: DukoComparisonReport, val a: DukoWindow, val b: DukoWindow,
     val linked: List<String> = emptyList(), val includeSetup: Boolean = false, val charts: List<AbPrintChart> = emptyList(), val pages: Int = 2, val matched: Boolean = false,

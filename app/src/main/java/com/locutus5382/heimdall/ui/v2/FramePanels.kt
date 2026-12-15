@@ -211,3 +211,48 @@ internal fun FrameChart(first: FpsTrace?, second: FpsTrace? = null, comparing: B
     Text("0–" + formatV2Number(peak) + " FPS   ·   00:00–" + formatV2Time(duration) +
         "   ·   Full run · poll timestamps",color=V2Palette.muted,fontSize=11.sp)
 }
+
+@Composable
+internal fun WindowFrames(trace: FpsTrace?, window: com.locutus5382.heimdall.engine.duko.DukoWindow,
+                          linked: com.locutus5382.heimdall.engine.duko.LinkedFps?, events: List<Long>) {
+    if (trace == null) return
+    val slices = remember(trace,window) { trace.windows(window) }
+    if (slices.isEmpty()) {
+        Text(if (trace.values.isEmpty() && trace.segments.isEmpty()) trace.title
+            else "No complete FPS observations inside this range.", color=V2Palette.muted,fontSize=12.sp)
+        return
+    }
+    var selected by remember(trace,window) { mutableStateOf(0) }
+    if (slices.size > 1) {
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            slices.forEachIndexed { index, part ->
+                HorizonChoice(selected == index,{ selected = index },{
+                    Text("${index+1} · ${part.signal.label}")
+                })
+            }
+        }
+    }
+    val slice = slices[selected]
+    val signal = slice.signal
+    val cursor = LocalV2SharedTimeCursor.current
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        Text(signal.label + "   " + formatV2Number(slice.rate) + " FPS",color=V2Palette.teal,fontSize=16.sp)
+        Text(slice.coverage?.let { "${formatV2Number(it)}% of range · time weighted" }
+            ?: "Poll mean · source age unknown",color=V2Palette.muted,fontSize=11.sp)
+        listOf("Min" to (signal.minAtMs to signal.minimum),"Max" to (signal.maxAtMs to signal.maximum)).forEach { (label,pair) ->
+            pair.first?.let { at ->
+                HorizonAction({ cursor?.onChange?.invoke(windowFractionForTime(window,at)) }) {
+                    Text("$label ${formatV2Number(pair.second)} · +${formatV2Time(at-window.startMs)}")
+                }
+            }
+        }
+    }
+    Text(slice.identity + " · ${signal.samples} polls",color=V2Palette.muted,fontSize=11.sp)
+    V2RecordedTrace("Frame rate",listOf(V2Trace(signal.copy(arithmeticMean=slice.rate),V2Palette.teal)),
+        chartHeight=96.dp,eventTimesMs=events,defaultShowMeans=true,defaultShowExtrema=true)
+    if (linked != null && slice.presented) {
+        Text("External · whole run    ${linked.label()}    /    Presented · selected range    ${formatV2Number(slice.rate)} FPS",
+            color=V2Palette.muted,fontSize=11.sp)
+    }
+}

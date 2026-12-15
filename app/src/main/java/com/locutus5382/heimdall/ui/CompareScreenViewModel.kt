@@ -144,6 +144,14 @@ internal class CompareScreenViewModel(private val repo: ComparisonDataSource) : 
      * when entering Compare instead of deleting A because our default first
      * page contains only the newest 20 recordings.
      */
+    fun selectPairFromRuns(a: Long,b: Long) {
+        if (a <= 0 || b <= 0 || a == b) return
+        historyLimit = 100
+        changeDraft { it.copy(a = a,b = b,matched = false,presetA = AbWindowPreset.FULL,
+            presetB = AbWindowPreset.FULL,startA = "0",startB = "0",endA = "",endB = "") }
+        refresh(refreshKey ?: 0L,force = true)
+    }
+
     fun selectBaselineFromSessions(id: Long) {
         if (id <= 0L) return
         selectA(id)

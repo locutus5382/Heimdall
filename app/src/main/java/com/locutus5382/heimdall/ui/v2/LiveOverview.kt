@@ -117,7 +117,7 @@ internal fun liveRange(points: List<LivePoint>, metric: Int): Pair<Double, Doubl
     val max = values.maxOrNull()!!
     val pad = maxOf(if (metric == 2) 1.0 else .25, (max - min) * .1)
     val floor = kotlin.math.floor((min - pad) * 10) / 10
-    return (if (metric == 3) floor.coerceAtLeast(0.0) else floor) to
+    return (if (metric == 3 || metric == 4) floor.coerceAtLeast(0.0) else floor) to
         kotlin.math.ceil((max + pad) * 10) / 10
 }
 
@@ -153,7 +153,7 @@ internal fun LiveTrace(points: List<LivePoint>, metric: Int, interval: Long, col
                     drawPath(area, wash)
                     drawLine(color, prior, dot, (if (small) 1.4.dp else 2.dp).toPx(), StrokeCap.Round)
                 }
-                drawCircle(color, (if (index == points.lastIndex) 2.6.dp else 1.dp).toPx(), dot)
+                if (index == points.lastIndex || prior == null) drawCircle(color, 2.dp.toPx(), dot)
             }
             previous = dot
             lastTime = point.time

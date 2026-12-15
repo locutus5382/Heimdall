@@ -10,9 +10,20 @@ import java.util.Locale
 
 data class FpsTrace(val title: String, val values: List<Pair<Long,Double>>,
                     val intervals: FrameIntervals = FrameIntervals(), val sessionMs: Long = 0,
-                    val presented: Boolean = false, val segments: List<FpsTrace> = emptyList()) {
+                    val presented: Boolean = false, val segments: List<FpsTrace> = emptyList(),
+                    val polls: List<FramePoll> = emptyList()) {
+    fun windows(range: com.locutus5382.heimdall.engine.duko.DukoWindow) =
+        segments.ifEmpty { listOf(this) }.mapNotNull { frameWindow(range,it.polls,it.presented,it.title) }
+
     val rate by lazy { intervals.rate ?: values.asSequence().map { it.second }.average() }
     val coverage get() = intervals.coverage(sessionMs)
+    val printSummary get() = if (values.isEmpty()) title else buildString {
+        append(if (presented) "Presented" else "ClusterTune")
+        append(String.format(Locale.US," %.1f FPS",rate))
+        append(if (presented) " interval mean" else " poll mean")
+        coverage?.let { append(String.format(Locale.US," · %.1f%% coverage",it)) }
+        append(" · ").append(values.size).append(" polls · ").append(title.substringAfter(" · "))
+    }
     val extremes by lazy { values.minByOrNull { it.second } to values.maxByOrNull { it.second } }
     val summary: String get() = if (values.isEmpty()) title else String.format(Locale.US,"%s · %.1f FPS %s · %d polls",
         title,rate,if (intervals.rate != null) "interval mean" else "poll mean",values.size)
@@ -114,11 +125,12 @@ internal object FrameMonitor {
     suspend fun history(context: Context,id: Long): FpsTrace? = withContext(Dispatchers.IO) {
         val segments = mutableListOf<FpsTrace>()
         var points = ArrayList<Pair<Long,Double>>()
+        var polls = ArrayList<FramePoll>()
         val sources = linkedSetOf<String>()
         var identity: List<String>? = null
         HeimdallDatabase.helper(context).readableDatabase.rawQuery("""
             SELECT f.elapsed_ms-s.started_elapsed_ms, f.origin, f.package_name, f.backend, f.fps, f.frames, f.duration_ms,
-                s.ended_at_ms-s.started_at_ms
+                s.ended_at_ms-s.started_at_ms, f.elapsed_ms
             FROM frame_buckets f JOIN sessions s ON s.id=f.session_id
             WHERE f.session_id=? AND s.started_elapsed_ms IS NOT NULL ORDER BY f.elapsed_ms
         """.trimIndent(),arrayOf(id.toString())).use { rows ->
@@ -127,11 +139,15 @@ internal object FrameMonitor {
                 sources += source.first()
                 if (identity != source) {
                     points = ArrayList()
+                    polls = ArrayList()
                     segments += FpsTrace(source.joinToString(" · "),points,sessionMs = rows.getLong(7),
-                        presented = source.first() == FrameSourceType.SURFACE_LAYER.name)
+                        polls = polls, presented = source.first() == FrameSourceType.SURFACE_LAYER.name)
                     identity = source
                 }
                 val at = rows.getLong(0)
+                polls.add(FramePoll(rows.getLong(8), rows.getDouble(4),
+                    if (rows.isNull(5)) null else rows.getLong(5),
+                    if (rows.isNull(6)) null else rows.getLong(6)))
                 points.add(at to rows.getDouble(4))
                 if (segments.last().presented) segments.last().intervals.add(at,rows.getLong(5),rows.getLong(6))
             }

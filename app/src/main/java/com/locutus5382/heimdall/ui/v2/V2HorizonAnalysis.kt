@@ -55,6 +55,16 @@ internal fun HorizonRunSummary(report: DukoFoundationReport) {
         color = V2Palette.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     findings.firstOrNull()?.let { finding ->
         Text(finding.limitation, color = V2Palette.muted, fontSize = 11.sp)
+        val next = when (finding.kind) {
+            DukoFindingKind.CPU_PRESSURE -> "Compare busiest-core load and clock limits in the same scene."
+            DukoFindingKind.GPU_PRESSURE -> "Repeat this scene one resolution step lower and compare GPU load."
+            DukoFindingKind.THERMAL_TREND -> "Repeat from a similar starting temperature with a different fan profile."
+            DukoFindingKind.POLICY_CEILING -> "Check the declared clock limit against policy residency."
+            DukoFindingKind.SYSTEM_PRESSURE -> "Repeat with background apps closed and compare CPU and memory pressure."
+            DukoFindingKind.INSUFFICIENT_DATA -> "Capture a longer run and check sensor coverage."
+            DukoFindingKind.WORKLOAD -> "Select the same active scene in both recordings before comparing."
+        }
+        Text("Next test · $next",color=V2Palette.cyan,fontSize=12.sp)
         val start = finding.window?.startMs
         if (cursor != null && start != null && start in report.window.startMs..report.window.endMs) {
             HorizonAction(onClick = { cursor.onChange(windowFractionForTime(report.window, start)) }) {

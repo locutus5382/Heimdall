@@ -64,28 +64,29 @@ internal enum class BifrostV2Destination(val label: String, val short: String) {
 }
 
 internal object V2Palette {
-    val background = Color(0xFF05070C)
-    val rail = Color(0xFF0D111B)
-    val panel = Color(0xFF191F2D)
-    val raised = Color(0xFF252E40)
-    val border = Color(0xFF536784)
-    val divider = Color(0xFF32405A)
-    val text = Color(0xFFF4F7FF)
-    val muted = Color(0xFFBDC9DE)
-    val subtle = Color(0xFFA4B0C7)
-    val electric = Color(0xFF155BFA)
-    val cyan = Color(0xFF62E4FF)
-    val violet = Color(0xFFB5ACFF)
-    val yellow = Color(0xFFFFD65A)
-    val coral = Color(0xFFFF6578)
-    val teal = Color(0xFF7DE4C2)
-    val selection = Color(0xFF193C79)
+    val background = Color(0xFF0B1017)
+    val rail = Color(0xFF0F1620)
+    val panel = Color(0xFF131C27)
+    val raised = Color(0xFF1B2735)
+    val border = Color(0xFF566F88)
+    val divider = Color(0xFF34495E)
+    val text = Color(0xFFF1F5F9)
+    val muted = Color(0xFFC0CBD9)
+    val subtle = Color(0xFFA5B4C5)
+    val electric = Color(0xFF145EA9)
+    val cyan = Color(0xFF55C9F0)
+    val violet = Color(0xFFBAACFF)
+    val yellow = Color(0xFFF0E442)
+    val coral = Color(0xFFFF8997)
+    val teal = Color(0xFF53D5CF)
+    val selection = Color(0xFF173D5E)
+    val temperature = Color(0xFFE78AC3)
     val runA = cyan
-    val runB = Color(0xFFFFBA54)
+    val runB = Color(0xFFF2B44B)
     val amber = runB
-    val horizon = Brush.linearGradient(listOf(background, Color(0xFF0D162C), Color(0xFF0A1020), background))
+    val horizon = Brush.linearGradient(listOf(background, Color(0xFF0E1721), Color(0xFF0D151F), background))
     val surfaceGlow: Brush = Brush.linearGradient(listOf(raised, panel))
-    val quietGlow: Brush = Brush.verticalGradient(listOf(panel, Color(0xFF151B28)))
+    val quietGlow: Brush = Brush.verticalGradient(listOf(panel, Color(0xFF111A25)))
 }
 
 internal fun controllerDestination(current: BifrostV2Destination, action: BifrostAction): BifrostV2Destination {

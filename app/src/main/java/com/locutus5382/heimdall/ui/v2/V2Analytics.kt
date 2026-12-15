@@ -117,20 +117,9 @@ internal fun V2AnalyticsScreen(
             androidx.compose.runtime.key(selected?.nameKey) { V2ExternalReportPanel(selected) }
         } else {
         LinkedReport(selected)
-        if (section == V2AnalysisSection.RESULTS.name) {
-            val trace = rememberFpsTrace(selected?.id)
-            val linked = androidx.compose.ui.platform.LocalContext.current.linkedFps(selected)
-            if (trace?.presented == true && linked != null && trace.values.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(linked.label(),Modifier.weight(1f),color=V2Palette.runA,fontSize=12.sp)
-                    Text("Presented · ${formatV2Number(trace.rate)} FPS",Modifier.weight(1f),
-                        color=V2Palette.runB,fontSize=12.sp)
-                }
-                Text("Separate full-run measurements. Emulator and display rates can differ.",
-                    color=V2Palette.muted,fontSize=11.sp)
-            }
-            FrameChart(trace)
-        }
+        val trace = if (section == V2AnalysisSection.RESULTS.name || section == V2AnalysisSection.EXPLORE.name)
+            rememberFpsTrace(selectedId) else null
+        if (report == null && state.analysisWindow == null) FrameChart(trace)
         if (runPicker && state.history.isNotEmpty()) {
             LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 items(state.history, key = { it.id }) { run ->
@@ -167,7 +156,7 @@ internal fun V2AnalyticsScreen(
                 }
             }
         }
-        if (report != null && selectedId != null) {
+        if (report != null && selectedId != null && report.sessionId == selectedId) {
             // One cursor across the Results and Explore panels. Changing
             // source window or run resets inspection, never saved evidence.
             var timeFraction by rememberSaveable(
@@ -196,6 +185,12 @@ internal fun V2AnalyticsScreen(
                     },
                 )
             ) {
+                val fpsEvents = remember(report) {
+                    inspectionEvents(report.window,report.events?.events.orEmpty()).map { it.startMs }.distinct()
+                }
+                val fpsTimes = remember(trace,report.window) {
+                    trace?.windows(report.window)?.flatMap { part -> part.signal.trace.map { it.elapsedMs } }.orEmpty()
+                }
                 when (V2AnalysisSection.entries.firstOrNull { it.name == section }
                     ?: V2AnalysisSection.RESULTS) {
                     V2AnalysisSection.RESULTS -> {
@@ -208,12 +203,12 @@ internal fun V2AnalyticsScreen(
                                     V2Trace(it, V2Palette.cyan)
                                 },
                                 report.timelines["GPU LOAD"]?.let {
-                                    V2Trace(it, V2Palette.violet)
+                                    V2Trace(it, V2Palette.amber)
                                 }
                             ),
                             fixedRange = 0.0..100.0,
                             chartHeight = 110.dp,
-                                defaultShowMeans = false,
+                                defaultShowMeans = true,
                                 defaultShowExtrema = false,
                             eventTimesMs = remember(report) {
                                 inspectionEvents(report.window, report.events?.events.orEmpty())
@@ -225,16 +220,17 @@ internal fun V2AnalyticsScreen(
                             V2RecordedTrace(
                                 title = "Temperature",
                                 traces = listOfNotNull(
-                                    report.timelines["CPU TEMP"]?.let { V2Trace(it, V2Palette.amber) },
-                                    report.timelines["GPU TEMP"]?.let { V2Trace(it, V2Palette.violet) }
+                                    report.timelines["CPU TEMP"]?.let { V2Trace(it, V2Palette.temperature) },
+                                    report.timelines["GPU TEMP"]?.let { V2Trace(it, V2Palette.teal) }
                                 ),
                                 chartHeight = 110.dp,
-                                defaultShowMeans = false,
+                                defaultShowMeans = true,
                                 defaultShowExtrema = false,
                             )
                         }
+                        WindowFrames(trace, report.window, androidx.compose.ui.platform.LocalContext.current.linkedFps(selected),fpsEvents)
                         PairedCharts(loadChart, thermalChart)
-                        V2TimeExplorerToolbar(report, timeFraction, moveSharedCursor)
+                        V2TimeExplorerToolbar(report, timeFraction, moveSharedCursor, fpsTimes)
                         V2Surface {
                             V2RunContext(report, selected, state.analysisWindow == null)
                             HorizonRunSummary(report)
@@ -248,7 +244,8 @@ internal fun V2AnalyticsScreen(
                         V2ResultsEvidenceSummary(report)
                     }
                     V2AnalysisSection.EXPLORE -> {
-                        V2TimeExplorerToolbar(report, timeFraction, moveSharedCursor)
+                        WindowFrames(trace,report.window,null,fpsEvents)
+                        V2TimeExplorerToolbar(report, timeFraction, moveSharedCursor, fpsTimes)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             V2ExploreLane.entries.forEach { lane ->
@@ -267,7 +264,7 @@ internal fun V2AnalyticsScreen(
                                         V2Trace(it, V2Palette.cyan)
                                     },
                                     report.timelines["GPU LOAD"]?.let {
-                                        V2Trace(it, V2Palette.violet)
+                                        V2Trace(it, V2Palette.amber)
                                     }
                                 ),
                                 fixedRange = 0.0..100.0, chartHeight = 165.dp,
@@ -295,7 +292,7 @@ internal fun V2AnalyticsScreen(
                             "Memory" -> V2PressureDashboard(report)
                             else -> V2CoreDashboard(report)
                         }
-                        V2TimeExplorerToolbar(report, timeFraction, moveSharedCursor)
+                        V2TimeExplorerToolbar(report, timeFraction, moveSharedCursor, fpsTimes)
                     }
                     V2AnalysisSection.EVENTS -> {
                         V2SessionContextTimeline(report, state.detail?.context)
@@ -365,7 +362,7 @@ private fun V2Overview(report: DukoFoundationReport) {
         title = "CPU / GPU LOAD   •   RECORDED TIMELINE",
         traces = listOfNotNull(
             report.timelines["CPU LOAD"]?.let { V2Trace(it, V2Palette.cyan) },
-            report.timelines["GPU LOAD"]?.let { V2Trace(it, V2Palette.violet) },
+            report.timelines["GPU LOAD"]?.let { V2Trace(it, V2Palette.amber) },
         ),
         fixedRange = 0.0..100.0,
     )

@@ -59,15 +59,16 @@ internal fun V2TimeExplorerToolbar(
     report: DukoFoundationReport,
     fraction: Float,
     onFractionChange: (Float) -> Unit,
+    extraTimes: List<Long> = emptyList(),
 ) {
     val shared = LocalV2SharedTimeCursor.current
     val window = report.window
     val currentMs = windowTimeForFraction(window, fraction)
     // Derived once per evidence/window, not on every slider drag frame.
-    val allTimes = remember(report) {
+    val allTimes = remember(report,extraTimes) {
         report.timelines.values.asSequence()
             .flatMap { it.trace.asSequence() }
-            .map { it.elapsedMs }
+            .map { it.elapsedMs }.plus(extraTimes.asSequence())
             .filter { it in window.startMs..window.endMs }
             .distinct().sorted().toList()
     }

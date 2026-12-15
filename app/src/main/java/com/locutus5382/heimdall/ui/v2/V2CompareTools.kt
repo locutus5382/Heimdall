@@ -226,7 +226,11 @@ internal fun V2CompareScreen(
                 val polledB = rememberFpsTrace(result.sessionB)
                 val matrixPanel: @Composable () -> Unit = {
                     V2Surface {
-                    FrameChart(polledA, polledB, comparing = true)
+                    if (polledA != null || polledB != null) {
+                        var details by rememberSaveable(result.sessionA,result.sessionB) { mutableStateOf(false) }
+                        HorizonAction({ details = !details }) { Text(if (details) "Hide full-run FPS" else "Inspect full-run FPS") }
+                        if (details) FrameChart(polledA, polledB, comparing = true)
+                    }
                     if (fpsA != null || fpsB != null) {
                         var showFps by rememberSaveable(result.sessionA, result.sessionB) { mutableStateOf(true) }
                         HorizonChoice(showFps, { showFps = !showFps }, { Text("Imported FPS · whole sessions") })
@@ -313,7 +317,7 @@ internal fun V2CompareScreen(
                     }
                     state.tracesIssue?.let { Text(it, color = V2Palette.amber, fontSize = 11.sp) }
                 }
-                state.traceOverlays?.let { V2AbRunOverlay(it, selectedTrace, compact = fixedWorkspace && !expanded) { metric -> selectedTraceName = metric?.name } }
+                state.traceOverlays?.let { V2AbRunOverlay(it, selectedTrace, compact = fixedWorkspace && !expanded, framesA = polledA, framesB = polledB) { metric -> selectedTraceName = metric?.name } }
                     }
                 }
                 if (!showExports) BoxWithConstraints(if (fixedWorkspace) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth()) {
@@ -374,7 +378,7 @@ internal fun V2CompareScreen(
                         HorizonChoice(showPolls, { showPolls = !showPolls }, { Text("Include full-run FPS polls and package names") })
                     val polls = if (pages == 3 && showPolls) listOf(polledA,polledB).map { trace ->
                         trace?.let {
-                            com.locutus5382.heimdall.engine.duko.PrintPolls(it.summary,it.values)
+                            com.locutus5382.heimdall.engine.duko.PrintPolls(it.printSummary,it.values,it.sessionMs)
                         }
                     } else emptyList()
                     val attachments = if (include && pages == 3)

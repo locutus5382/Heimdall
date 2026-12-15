@@ -29,6 +29,8 @@ data class SavedSession(
     val sampleIntervalMs: Long? = null,
     val game: String = "",
     val emulator: String = "",
+    val performanceMode: String = "",
+    val hasFps: Boolean = false,
 )
 
 data class SessionOverview(
@@ -68,7 +70,8 @@ class SessionArchive(
                 database.rawQuery(
                     """
                     SELECT s.id, s.started_at_ms, s.ended_at_ms,
-                           s.sample_count, s.end_reason, s.sample_interval_ms, ctx.game, ctx.emulator
+                           s.sample_count, s.end_reason, s.sample_interval_ms, ctx.game, ctx.emulator,
+                           ctx.performance_mode, EXISTS(SELECT 1 FROM frame_buckets f WHERE f.session_id=s.id)
                     FROM sessions s
                     LEFT JOIN duko_session_contexts ctx ON ctx.session_id = s.id
                     WHERE s.status='COMPLETED' AND s.ended_at_ms IS NOT NULL
@@ -85,7 +88,9 @@ class SessionArchive(
                                 reason = c.getString(4) ?: "COMPLETED",
                                 sampleIntervalMs = if (c.isNull(5)) null else c.getLong(5),
                                 game = c.getString(6).orEmpty().trim(),
-                                emulator = c.getString(7).orEmpty().trim()
+                                emulator = c.getString(7).orEmpty().trim(),
+                                performanceMode = c.getString(8).orEmpty().trim(),
+                                hasFps = c.getInt(9) != 0
                             )
                         )
                     }

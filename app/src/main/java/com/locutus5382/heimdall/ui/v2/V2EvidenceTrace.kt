@@ -1,6 +1,10 @@
 package com.locutus5382.heimdall.ui.v2
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -70,7 +74,33 @@ internal fun V2RecordedTrace(
     eventTimesMs: List<Long> = emptyList(),
     defaultShowMeans: Boolean = false,
     defaultShowExtrema: Boolean = false,
+    allowExpansion: Boolean = true,
 ) {
+    var expanded by remember(title) { mutableStateOf(false) }
+    if (expanded && allowExpansion) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { expanded = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            BoxWithConstraints(Modifier.fillMaxSize().background(V2Palette.background).safeDrawingPadding().padding(10.dp)) {
+                val plotHeight = (maxHeight - 166.dp).coerceAtLeast(110.dp)
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    val shared = LocalV2SharedTimeCursor.current
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        HorizonAction({ expanded = false }) { Text("Close") }
+                        if (shared != null) {
+                            HorizonAction({ shared.onPan(-1) }) { Text("Earlier") }
+                            listOf(1,2,4,8).forEach { level ->
+                                HorizonChoice(shared.zoom == level,{ shared.onZoom(level) },{ Text("${level}×") })
+                            }
+                            HorizonAction({ shared.onPan(1) }) { Text("Later") }
+                        }
+                    }
+                    V2RecordedTrace(title,traces,fixedRange,plotHeight,eventTimesMs,
+                        defaultShowMeans,defaultShowExtrema,allowExpansion=false)
+                    if (shared != null) Slider(value=shared.fraction,onValueChange=shared.onChange)
+                }
+            }
+        }
+    }
     V2Surface {
         var chartDetails by rememberSaveable(title) { mutableStateOf(false) }
         val emptyTrace = traces.none { it.signal.trace.isNotEmpty() }
@@ -102,6 +132,7 @@ internal fun V2RecordedTrace(
                 else localFraction = fraction
             }
             val latestMoveCursor by rememberUpdatedState(moveCursor)
+            val latestShared by rememberUpdatedState(sharedCursor)
             val cursorTime = windowTimeForFraction(shownWindow, cursorFraction)
             var zoom by rememberSaveable(title, shownWindow.startMs, shownWindow.endMs) {
                 mutableIntStateOf(1)
@@ -111,7 +142,7 @@ internal fun V2RecordedTrace(
             }
             val viewport = if (sharedCursor != null) traceViewport(shownWindow, sharedCursor.zoom,
                 sharedCursor.viewportStart ?: traceStartAroundCursor(cursorFraction, sharedCursor.zoom)) else traceViewport(shownWindow, zoom, zoomStart)
-            val cursorToleranceMs = max(4_000L,
+            val cursorToleranceMs = if (title == "Frame rate") 1500L else max(4_000L,
                 shownWindow.durationMs / 150L + 2_000L)
 
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -119,6 +150,7 @@ internal fun V2RecordedTrace(
                 HorizonAction({ chartDetails = !chartDetails }) {
                     Text(title + if (chartDetails) " ▴" else " ▾", fontSize = 11.sp)
                 }
+                if (allowExpansion) HorizonAction({ expanded = true }) { Text("Expand",fontSize=11.sp) }
                 traces.forEach { trace ->
                     val selected = trace.signal.label in shownLabels
                     HorizonChoice(
@@ -177,6 +209,26 @@ internal fun V2RecordedTrace(
                 }
                 Canvas(Modifier.weight(1f).height(chartHeight)
                     .background(V2Palette.background, RoundedCornerShape(8.dp))
+                    .pointerInput(sharedCursor != null) {
+                        if (latestShared != null) awaitPointerEventScope {
+                            var scale = 1f
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (event.changes.count { it.pressed } < 2) {
+                                    scale = 1f
+                                    continue
+                                }
+                                scale *= event.calculateZoom()
+                                val shared = latestShared ?: continue
+                                if (scale > 1.32f || scale < .76f) {
+                                    shared.onZoom(if (scale > 1f) (shared.zoom * 2).coerceAtMost(8)
+                                        else (shared.zoom / 2).coerceAtLeast(1))
+                                    scale = 1f
+                                }
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
+                    }
                     .scrubTrace { fraction ->
                         latestMoveCursor(windowFractionForTime(shownWindow, traceTimeAtPosition(viewport, fraction)))
                     }) {
@@ -245,6 +297,12 @@ internal fun V2RecordedTrace(
                         }
                         drawPath(path, trace.color, style = Stroke(width = 1.5.dp.toPx(),
                             cap = StrokeCap.Round, pathEffect = if (dashed) secondaryDash else null))
+                        points.forEachIndexed { index, p ->
+                            if (!p.continuousFromPrevious && points.getOrNull(index+1)?.continuousFromPrevious != true &&
+                                p.elapsedMs in viewport.startMs..viewport.endMs) {
+                                drawCircle(trace.color,2.dp.toPx(),position(p.elapsedMs,p.value))
+                            }
+                        }
                         if (showExtrema) {
                             listOfNotNull(
                                 trace.signal.minAtMs?.let { t ->

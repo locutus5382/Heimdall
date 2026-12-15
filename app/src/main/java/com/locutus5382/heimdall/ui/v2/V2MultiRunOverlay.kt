@@ -219,6 +219,8 @@ internal fun V2MultiRunOverlay(
 @Composable
 internal fun V2AbRunOverlay(runs: List<V2RunTracePreview>,
     selectedMetric: V2AbTraceMetric? = null, compact: Boolean = false,
+    framesA: com.locutus5382.heimdall.recording.FpsTrace? = null,
+    framesB: com.locutus5382.heimdall.recording.FpsTrace? = null,
     onSelect: (V2AbTraceMetric?) -> Unit = {},
 ) {
     if (runs.size != 2) return
@@ -282,6 +284,24 @@ internal fun V2AbRunOverlay(runs: List<V2RunTracePreview>,
                 if (gpu) "GPU TEMPERATURE" else "CPU TEMPERATURE", "°C",
                 a, b, ta, tb, duration, elapsed, cursor, tempRange.start, tempRange.endInclusive, height, normalized) { cursor = it }
         }
+        val fa = remember(framesA,a.window) { framesA?.windows(a.window).orEmpty() }
+        val fb = remember(framesB,b.window) { framesB?.windows(b.window).orEmpty() }
+        if (fa.size == 1 && fb.size == 1 && fa.first().presented == fb.first().presented) {
+            val left = fa.first()
+            val right = fb.first()
+            val peak = maxOf(left.signal.maximum ?: 0.0,right.signal.maximum ?: 0.0,1.0)
+            AbTimelineLane(left.signal.label," FPS",a,b,left.signal.trace,right.signal.trace,
+                duration,elapsed,cursor,0.0,peak,90.dp,normalized) { cursor = it }
+            fun summary(slice: com.locutus5382.heimdall.engine.FrameWindow) =
+                formatV2Number(slice.rate) + " FPS" + (slice.coverage?.let { " · ${formatV2Number(it,0)}% coverage" } ?: " · poll mean")
+            Text("A    ${summary(left)}",color=V2Palette.runA,fontSize=11.sp)
+            Text("B    ${summary(right)}",color=V2Palette.runB,fontSize=11.sp)
+            if (left.identity != right.identity) Text("Different app or backend. Inspect each source before comparing.",
+                color=V2Palette.muted,fontSize=11.sp)
+        } else if (fa.isNotEmpty() || fb.isNotEmpty()) {
+            Text("FPS overlay needs one matching source type in each window. Review individual traces in Results.",
+                color=V2Palette.muted,fontSize=11.sp)
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(if (normalized) "${(cursor*100).toInt()}%" else "+" + formatV2Time(elapsed), color = V2Palette.text, fontSize = 11.sp)
             Slider(value = cursor, onValueChange = { cursor = it }, modifier = Modifier.weight(1f))
@@ -306,7 +326,7 @@ private fun AbTimelineLane(title: String, unit: String,
         return
     }
     fun at(run: V2RunTracePreview, points: List<TimelinePoint>): TimelinePoint? =
-        alignedReading(run, points, if (normalized) elapsedAtFraction(run.window.durationMs,cursor) else elapsed, max(4_000L, run.window.durationMs / 150L + 2_000L))
+        alignedReading(run, points, if (normalized) elapsedAtFraction(run.window.durationMs,cursor) else elapsed, if (unit == " FPS") 1500L else max(4_000L, run.window.durationMs / 150L + 2_000L))
     val ap = at(a, pa)
     val bp = at(b, pb)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
