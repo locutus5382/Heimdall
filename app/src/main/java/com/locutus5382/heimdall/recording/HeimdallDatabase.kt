@@ -11,8 +11,8 @@ import android.database.sqlite.SQLiteOpenHelper
  */
 internal object HeimdallDatabase {
     const val NAME = "heimdall_v1.db"
-    // v8 adds an independent annotation table; original sample rows stay untouched.
-    private const val VERSION = 8
+    // v9 adds optional FPS observations; original sample rows stay untouched.
+    private const val VERSION = 9
     private val instances = mutableMapOf<String, SQLiteOpenHelper>()
 
     @Synchronized
@@ -94,11 +94,16 @@ internal object HeimdallDatabase {
                     db.execSQL("CREATE INDEX sessions_state_idx ON sessions(status,id)")
                     createDukoTables(db)
                     createMarkerTable(db)
+                    createFrameTable(db)
                 }
 
                 override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-                    require(oldVersion in 1..7 && newVersion == 8) {
+                    require(oldVersion in 1..8 && newVersion == 9) {
                         "UNSUPPORTED_MIGRATION_${oldVersion}_${newVersion}"
+                    }
+                    if (oldVersion == 8) {
+                        createFrameTable(db)
+                        return
                     }
                     if (oldVersion <= 6) {
                     if (oldVersion == 1) {
@@ -188,9 +193,26 @@ internal object HeimdallDatabase {
                     }
                     // v8: additive annotations, no changes to historical samples.
                     createMarkerTable(db)
+                    createFrameTable(db)
                 }
             }
         }
+    }
+
+    private fun createFrameTable(db: SQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS frame_buckets (
+                session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                elapsed_ms INTEGER NOT NULL,
+                origin TEXT NOT NULL,
+                package_name TEXT NOT NULL,
+                backend TEXT NOT NULL,
+                fps REAL NOT NULL CHECK(fps BETWEEN 0 AND 1000),
+                frames INTEGER,
+                duration_ms INTEGER,
+                PRIMARY KEY(session_id, elapsed_ms)
+            ) WITHOUT ROWID
+        """.trimIndent())
     }
 
     private fun createMarkerTable(db: SQLiteDatabase) {

@@ -114,7 +114,7 @@ class DukoM20MarkersAndRangeExportAndroidTest {
         assertEquals(1, markers.list(71L).size)
         SQLiteDatabase.openDatabase(file.absolutePath,
             null, SQLiteDatabase.OPEN_READONLY).use { db ->
-            assertEquals(8, db.version)
+            assertEquals(9, db.version)
             db.rawQuery("SELECT id,elapsed_ms,time_ms FROM samples WHERE id=44",
                 null).use { c ->
                 assertTrue(c.moveToFirst())

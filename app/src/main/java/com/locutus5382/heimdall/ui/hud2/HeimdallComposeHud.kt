@@ -182,7 +182,12 @@ fun HeimdallHud2(
     var drawer by remember(p.locked) { mutableStateOf(false) }
     // A compact locked ribbon shares the status row. Fall back to the full renderer
     // when the user's type size, graph or field count needs more space.
-    val ribbonStatus = (92 * systemFontScale * p.textScale).roundToInt().coerceAtLeast(64)
+    val frame = if (!demo && state.phase == Hud2Phase.RECORDING &&
+        com.locutus5382.heimdall.ui.v2.fpsEnabled())
+        com.locutus5382.heimdall.recording.FrameMonitor.live.collectAsState().value else null
+    val frameText = frame?.takeIf { !demo && it.show && it.session == state.sessionId &&
+        state.phase == Hud2Phase.RECORDING }?.let { "${it.value.origin} ${it.value.fps.roundToInt()} FPS" }
+    val ribbonStatus = ((if (frameText == null) 92 else 236) * systemFontScale * p.textScale).roundToInt().coerceAtLeast(64)
     if (fit.inline && fit.rows == 1 && !p.showGraph && !p.canvasReadouts &&
         state.phase in listOf(Hud2Phase.READY, Hud2Phase.FINISHED, Hud2Phase.RECORDING) &&
         fit.widthDp + ribbonStatus <= configuration.screenWidthDp - 16 &&
@@ -199,6 +204,7 @@ fun HeimdallHud2(
                 else -> "LIVE"
             }, color = if (rec) Ink.coral else Ink.cyan, fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace, fontSize = (10 * fit.fontScale).sp, maxLines = 1)
+            if (frameText != null) Text(frameText,color=Ink.cyan,fontSize=(10 * fit.fontScale).sp,maxLines=1)
             values.forEach { metric ->
                 val (label, value) = reading(metric, state)
                 Box(Modifier.weight(1f)) {
@@ -269,6 +275,7 @@ fun HeimdallHud2(
                 Action("›", Ink.white, "Minimize Heimdall HUD to edge dock", onMinimize)
             }
         }
+        if (frameText != null) Text(frameText, color = Ink.cyan, fontSize = (10 * fit.fontScale).sp)
         if (drawer) {
             MetricDrawer(p, positionLocked, onPositionLock, onProfileChange, onHide)
         } else {

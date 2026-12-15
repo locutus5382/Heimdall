@@ -222,8 +222,11 @@ internal fun V2CompareScreen(
                 val fpsChange = LinkedFps.difference(fpsA, fpsB,
                     result.quality != DukoComparisonQuality.NOT_COMPARABLE &&
                     "CROSS_RUNTIME_COMPARE_DEVICE_SIGNALS_NOT_GAME_PERFORMANCE" !in result.contextWarnings)
+                val polledA = rememberFpsTrace(result.sessionA)
+                val polledB = rememberFpsTrace(result.sessionB)
                 val matrixPanel: @Composable () -> Unit = {
                     V2Surface {
+                    FrameChart(polledA, polledB, comparing = true)
                     if (fpsA != null || fpsB != null) {
                         var showFps by rememberSaveable(result.sessionA, result.sessionB) { mutableStateOf(false) }
                         HorizonChoice(showFps, { showFps = !showFps }, { Text("Imported FPS · whole sessions") })
@@ -366,19 +369,27 @@ internal fun V2CompareScreen(
                     var setup by rememberSaveable(result.sessionA,result.sessionB) { mutableStateOf(false) }
                     if (pages == 3 && result.setups.any { it.isNotBlank() })
                         HorizonChoice(setup, { setup = !setup }, { Text("Include game, runtime and settings tags") })
+                    var showPolls by rememberSaveable(result.sessionA,result.sessionB) { mutableStateOf(false) }
+                    if (pages == 3 && (polledA != null || polledB != null))
+                        HorizonChoice(showPolls, { showPolls = !showPolls }, { Text("Include full-run FPS polls and package names") })
+                    val polls = if (pages == 3 && showPolls) listOf(polledA,polledB).map { trace ->
+                        trace?.let {
+                            com.locutus5382.heimdall.engine.duko.PrintPolls(it.summary,it.values)
+                        }
+                    } else emptyList()
                     val attachments = if (include && pages == 3)
                         linked + listOfNotNull(fpsChange.takeIf { fpsA != null && fpsB != null }) else emptyList()
                     var preview by rememberSaveable { mutableStateOf(false) }
                     HorizonAction({ preview = !preview }) { Text(if (preview) "Close preview" else "Preview PDF") }
                     if (preview) {
-                        val snapshot = androidx.compose.runtime.remember(result, pages, state.traceOverlays, attachments, setup) {
-                            model.previewDocument(pages, attachments, setup && pages == 3)?.printData
+                        val snapshot = androidx.compose.runtime.remember(result, pages, state.traceOverlays, attachments, setup, polls) {
+                            model.previewDocument(pages, attachments, setup && pages == 3, polls)?.printData
                         }
                         if (snapshot != null) ComparisonPreview(snapshot)
                     }
                     V2VisualReportExportActions(
                         allowed = allowed && (pages == 1 || state.traceOverlays != null),
-                        onPrepare = { model.preparePrint(it, pages, attachments, setup && pages == 3) },
+                        onPrepare = { model.preparePrint(it, pages, attachments, setup && pages == 3, polls) },
                         onResult = model::onVisualResult,
                     )
                     state.exportStatus?.let {
@@ -594,7 +605,7 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel, immersive: Boolean = fal
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             V2PageTitle("Tools")
-            (listOf("Diagnostics", "ClusterTune", "HUD Studio") +
+            (listOf("Diagnostics", "Frame monitoring", "ClusterTune", "HUD Studio") +
                 if (onImmersiveChange != null) listOf("Display") else emptyList()).forEach { label ->
                 HorizonChoice(selected = section == label, onClick = { section = label }, label = { Text(label) })
             }
@@ -661,6 +672,8 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel, immersive: Boolean = fal
                 }
             }
         }
+        } else if (section == "Frame monitoring") {
+            FrameSettings()
         } else if (section == "ClusterTune") {
             V2ClusterTuneCard()
             CompanionApps()

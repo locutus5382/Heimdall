@@ -408,19 +408,21 @@ internal class CompareScreenViewModel(private val repo: ComparisonDataSource) : 
     /** Freeze an A/B comparison before the external SAF picker is opened. */
     fun prepareVisual(format: DukoVisualRenderer.Format): String? = preparePrint(format, 2)
 
-    fun preparePrint(format: DukoVisualRenderer.Format, pages: Int, linked: List<String> = emptyList(), includeSetup: Boolean = false): String? {
+    fun preparePrint(format: DukoVisualRenderer.Format, pages: Int, linked: List<String> = emptyList(), includeSetup: Boolean = false,
+        polls: List<com.locutus5382.heimdall.engine.duko.PrintPolls?> = emptyList()): String? {
         val state = mutable.value
         if (state.pendingExport != null || state.writing ||
             state.pendingVisual != null || state.visualWriting) return null
         val report = state.report ?: return null
-        val document = previewDocument(pages, linked, includeSetup) ?: return null
+        val document = previewDocument(pages, linked, includeSetup, polls) ?: return null
         mutable.update { it.copy(pendingVisual = PendingDukoVisualExport(format, document),
             visualStatus = null) }
         val extension = if (format == DukoVisualRenderer.Format.PDF) ".pdf" else ".png"
         return "DUKO_AB_" + report.sessionA + "_" + report.sessionB + extension
     }
 
-    fun previewDocument(pages: Int, linked: List<String>, includeSetup: Boolean): DukoVisualDocument? {
+    fun previewDocument(pages: Int, linked: List<String>, includeSetup: Boolean,
+        polls: List<com.locutus5382.heimdall.engine.duko.PrintPolls?> = emptyList()): DukoVisualDocument? {
         val state = mutable.value
         val report = state.report ?: return null
         val (wa, wb) = state.selectedWindows ?: return null
@@ -435,7 +437,7 @@ internal class CompareScreenViewModel(private val repo: ComparisonDataSource) : 
                 metric.points(pair[0]).toList(), metric.points(pair[1]).toList())
         }.filter { it.a.isNotEmpty() || it.b.isNotEmpty() }
         return base.copy(printData = base.printData?.copy(
-            charts = charts, linked = linked.toList(), includeSetup = includeSetup, pages = pages.coerceIn(1, 3), matched = state.matched))
+            charts = charts, polls = polls.toList(), linked = linked.toList(), includeSetup = includeSetup, pages = pages.coerceIn(1, 3), matched = state.matched))
     }
 
     fun onVisualResult(format: DukoVisualRenderer.Format, uri: Uri?) {

@@ -161,6 +161,7 @@ class HeimdallRecorderService : Service() {
             var previousPhase: String? = null
             engine.status.collect { state ->
                 RecorderStatusHub.publish(state)
+                FrameMonitor.recording(applicationContext, (state as? RecorderStatus.Recording)?.sessionId)
                 // HUD 2.0 receives only the recorder's committed state.
                 // Any overlay failure is isolated from SQLite and engine state.
                 runCatching {
@@ -480,6 +481,7 @@ class HeimdallRecorderService : Service() {
     }
 
     override fun onDestroy() {
+        FrameMonitor.recording(applicationContext, null)
         RecorderForensics.note("RECORDER_SERVICE_DESTROY")
         // Android calls onDestroy on its main thread. NEVER runBlocking here:
         // the sampler has a Main dispatcher and cancelAndJoin could wait for

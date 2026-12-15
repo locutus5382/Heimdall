@@ -117,6 +117,7 @@ internal fun V2AnalyticsScreen(
             androidx.compose.runtime.key(selected?.nameKey) { V2ExternalReportPanel(selected) }
         } else {
         LinkedReport(selected)
+        if (section == V2AnalysisSection.RESULTS.name) FrameChart(rememberFpsTrace(selected?.id))
         if (runPicker && state.history.isNotEmpty()) {
             LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 items(state.history, key = { it.id }) { run ->

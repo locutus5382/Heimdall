@@ -1,6 +1,13 @@
-# Horizon QA / Build 40
+# Bifröst QA / Build 56
 
-**Version 0.9.20-horizon-qa** is ready for local compilation and Odin testing. Android compilation and device performance remain unverified.
+Version 0.9.36-bifrost-qa adds **Tools → Frame monitoring → Enable FPS monitoring**. It defaults to off. Switch it off during a run to clear the live reading and cancel polling without stopping device telemetry. Already saved data stays with the run.
+
+- While enabled, the visible settings page previews the provider. Only a recording can save readings or show them on the recording HUD. The module sleeps outside both lifetimes. Saving and HUD visibility are independent.
+- No SurfaceFlinger transport ships in the APK. On the main thread call `FpsRuntime.install(applicationContext) { myTransport() }` from the recording package or import `com.locutus5382.heimdall.recording.FpsRuntime`. Pass null to disconnect. Return a fresh cancellation-cooperative implementation of `com.heimdall.fps.transport.TimestatsTransport` each time. The transport must own its counter session and support cleanup after partial startup.
+- SURFACE_LAYER shows the change in one foreground layer's cumulative frame count divided by monotonic elapsed time. The provider requests `-clear -enable`, then `-dump` about every two seconds, then `-disable` and stop. A foreground switch, ambiguous layer, reset or invalid interval requires another baseline. This measures layer activity, which can differ from emulator guest FPS.
+- The separate CLUSTERTUNE option reads existing Auto Tune measurements through the companion API. It never starts Auto Tune. A pending Android IPC call can finish after cancellation. Its late result is discarded.
+- Analyze → Results and Compare show full-run observations. A three-page comparison PDF can include the traces and package names by explicit selection. Mixed sources, packages or backends retain source labels and suppress the combined mean. Imported emulator reports stay separate.
+- On Odin, check the disconnected state, opt-in and off during recording, repeated toggles, foreground switches, stop and restart, HUD lock and minimized mode. Inspect saved labels and export both with and without the package option. Compare memory and recording gaps in the same scene with monitoring off and on.
 
 - Runs shows recorded game and emulator tags. Use Name or Rename to set a local label up to 48 characters. Save a blank name to restore the default. Search covers loaded names, tags, dates and IDs. Local names stay outside reports and exports.
 - In Analysis, the run picker includes all loaded runs and can load older entries. An empty time range offers Retry range and Return to full run. Selected CSV export requires a matching run and time window.
@@ -20,9 +27,9 @@
 
 ### Mac build and Odin checks
 
-Run `bash scripts/build_odin_qa.sh` from a clean checkout of `qa/v097-mac-local` with JDK 17, Android SDK 36, Build Tools 36.0.0 and Python 3.9+. Use `--install` with a connected Odin to update the existing installation. Keep your local debug signing key.
+Run `bash scripts/build_odin_qa.sh` from a clean checkout of `feature/b56-modular-fps` with JDK 17, Android SDK 36, Build Tools 36.0.0 and Python 3.9+. Use `--install` with a connected Odin to update the existing installation. Keep your local debug signing key.
 
-1. In Tools, check Build 40 and the revision against your checkout. Test shoulder navigation, text entry and Back.
+1. In Tools, check Build 56 and the revision against your checkout. Test shoulder navigation, text entry and Back.
 2. Start a HUD recording over a game. Change presets, restore Custom and reorder readings. Lock, unlock, minimize, restore and hide the HUD. Verify one continuous saved run.
 3. Start another run. Tap Stop twice quickly and verify that only the current run is finalized. Start a third run and verify that it remains active.
 4. Compare two saved runs. Send Heimdall to the background, then return. Reload charts if offered and check that the run IDs and selected windows are unchanged.

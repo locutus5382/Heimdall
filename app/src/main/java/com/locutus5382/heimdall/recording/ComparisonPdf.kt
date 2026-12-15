@@ -172,6 +172,32 @@ internal class ComparisonPdf(private val data: AbPrintData) {
                 }
             }
         }
+        if (data.polls.any { it != null }) {
+            val traces = data.polls.filterNotNull()
+            val duration = traces.maxOf { it.values.lastOrNull()?.first ?: 0L }.coerceAtLeast(1)
+            val peak = traces.maxOf { it.values.maxOfOrNull { v -> v.second } ?: 0.0 }.coerceAtLeast(1.0)
+            label(36,608,"Full-run FPS polls · Source age unknown",11,ink,true)
+            label(558,608,"0–" + number(peak) + " FPS   /   " + clock(duration),9,muted,right=true)
+            data.polls.take(2).forEachIndexed { index, trace ->
+                if (trace == null) return@forEachIndexed
+                val y = 624 + index * 44
+                val tint = if (index == 0) blue else ochre
+                label(36,y,(if (index == 0) "A   " else "B   ") + trace.summary,9,tint)
+                val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { color=tint; strokeWidth=1.1f }
+                var last: PointF? = null
+                var previous = 0L
+                line(y+32)
+                for ((ms,fps) in trace.values) {
+                    val point = PointF(36f + 522f * ms / duration.toFloat(), y+32f-26f*(fps/peak).toFloat())
+                    val old = last
+                    if (old != null && ms-previous <= 5000) c.drawLine(old.x,old.y,point.x,point.y,pen)
+                    c.drawCircle(point.x,point.y,.9f,pen)
+                    previous = ms
+                    last = point
+                }
+            }
+            return
+        }
         label(36,625,"Interpretation",14,ink,true)
         listOf("Averages are weighted by recorded time. Missing intervals are not zero readings.",
             "A blocked change means the sessions or the sensor evidence could not be compared.",

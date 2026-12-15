@@ -8,7 +8,7 @@ import org.json.JSONObject
 
 /**
  * Explicitly initiated read-only ClusterTune API query.
- * No copied vendor source, tuning commands, privileged access or polling.
+ * No copied vendor source, tuning commands, privileged access or writes.
  * Upstream contract: https://github.com/AurelioB/ClusterTune
  */
 internal object ClusterTuneReadOnlyProbe {
@@ -55,7 +55,7 @@ internal object ClusterTuneReadOnlyProbe {
                     )
                 }
                 // Provider may request user authorization. It is never called
-                // automatically during a recording or on the sample path.
+                // by the sensor sampler. FPS polling requires separate opt-in.
                 val reply = app.contentResolver.call(endpoint, METHOD, null, null)
                     ?: return@run ClusterTuneProbeResult.Unavailable(
                         "ClusterTune did not return a response."
@@ -105,6 +105,9 @@ internal data class ClusterTuneStateSnapshot(
     val executionMethod: String?,
     val autoActive: Boolean? = null,
     val targetFps: Int? = null,
+    val measuredFps: Double? = null,
+    val tunedPackage: String? = null,
+    val backend: String? = null,
 )
 
 /** Treat explicit JSON null, an absent key and blank text equally. */
@@ -132,7 +135,12 @@ internal fun parseClusterTuneState(json: String): ClusterTuneStateSnapshot {
     }
     val gpuHz = root.optJSONObject("gpu")
         ?.optLong("max_hz", -1L)?.takeIf { it > 0L }
+    val tune = root.optJSONObject("auto_tune")
+    val valid = optionalText(tune,"status",32) in setOf("monitoring","recovering","optimizing","watching_trial")
     return ClusterTuneStateSnapshot(
+        measuredFps = if (valid) (tune?.opt("measured_fps") as? Number)?.toDouble() else null,
+        tunedPackage = optionalText(tune,"package",256),
+        backend = optionalText(tune,"frame_backend",64),
         profile = profile,
         effectiveName = optionalText(effective, "name", 100),
         effectiveSource = optionalText(effective, "source", 50),
