@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableFloatStateOf
@@ -62,6 +64,7 @@ internal fun V2AnalyticsScreen(
     val state by model.ui.collectAsStateWithLifecycle()
     var section by rememberSaveable { mutableStateOf(V2AnalysisSection.RESULTS.name) }
     var exploreLane by rememberSaveable { mutableStateOf(V2ExploreLane.LOAD.name) }
+    var hardware by rememberSaveable { mutableStateOf("Cores") }
     var eventPage by rememberSaveable { mutableStateOf("EVENTS") }
     var showExternalReport by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(refreshKey) { model.refresh(refreshKey) }
@@ -97,7 +100,8 @@ internal fun V2AnalyticsScreen(
             }
         }
         val bodyScroll = rememberScrollState()
-        LaunchedEffect(section, selectedId, showExternalReport) { bodyScroll.scrollTo(0) }
+        val scope = rememberCoroutineScope()
+        LaunchedEffect(section, selectedId, showExternalReport, hardware, exploreLane) { bodyScroll.scrollTo(0) }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(bodyScroll),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (showExternalReport) {
@@ -193,25 +197,18 @@ internal fun V2AnalyticsScreen(
                                 defaultShowExtrema = false,
                             )
                         }
-                        BoxWithConstraints(Modifier.fillMaxWidth()) {
-                            if (maxWidth >= 560.dp) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Box(Modifier.weight(1f)) { loadChart() }
-                                    Box(Modifier.weight(1f)) { thermalChart() }
-                                }
-                            } else {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    loadChart()
-                                    thermalChart()
-                                }
-                            }
-                        }
+                        PairedCharts(loadChart, thermalChart)
                         V2TimeExplorerToolbar(report, timeFraction, moveSharedCursor)
                         V2Surface {
                             V2RunContext(report, selected, state.analysisWindow == null)
                             HorizonRunSummary(report)
                         }
-                        V2RunStatisticsPanel(report)
+                        V2RunStatisticsPanel(report) { time ->
+                            showRange = false
+                            runPicker = false
+                            moveSharedCursor(windowFractionForTime(report.window, time))
+                            scope.launch { bodyScroll.scrollTo(0) }
+                        }
                         V2ResultsEvidenceSummary(report)
                     }
                     V2AnalysisSection.EXPLORE -> {
@@ -228,7 +225,7 @@ internal fun V2AnalyticsScreen(
                             it.name == exploreLane
                         } ?: V2ExploreLane.LOAD) {
                             V2ExploreLane.LOAD -> V2RecordedTrace(
-                                title = "CPU / GPU UTILIZATION  /  RECORDED TIME",
+                                title = "Utilization",
                                 traces = listOfNotNull(
                                     report.timelines["CPU LOAD"]?.let {
                                         V2Trace(it, V2Palette.cyan)
@@ -237,7 +234,7 @@ internal fun V2AnalyticsScreen(
                                         V2Trace(it, V2Palette.violet)
                                     }
                                 ),
-                                fixedRange = 0.0..100.0, chartHeight = 225.dp,
+                                fixedRange = 0.0..100.0, chartHeight = 165.dp,
                             )
                             V2ExploreLane.LINKED -> V2LinkedMetrics(report)
                             V2ExploreLane.THERMALS -> {
@@ -246,17 +243,23 @@ internal fun V2AnalyticsScreen(
                             }
                             V2ExploreLane.CLOCKS -> V2ClocksDashboard(report)
                             V2ExploreLane.MEMORY -> V2PressureDashboard(report)
-                            V2ExploreLane.CORES -> {
-                                V2CpuBottleneckInspector(report)
-                                V2CoreDashboard(report)
-                            }
+                            V2ExploreLane.CORES -> V2CoreDashboard(report)
                         }
                     }
                     V2AnalysisSection.HARDWARE -> {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Cores", "Clocks", "CPU activity", "Memory").forEach { lane ->
+                                V2AnalysisChip(lane, hardware == lane) { hardware = lane }
+                            }
+                        }
+                        when (hardware) {
+                            "Clocks" -> V2ClocksDashboard(report)
+                            "CPU activity" -> V2CpuBottleneckInspector(report)
+                            "Memory" -> V2PressureDashboard(report)
+                            else -> V2CoreDashboard(report)
+                        }
                         V2TimeExplorerToolbar(report, timeFraction, moveSharedCursor)
-                        V2CpuBottleneckInspector(report)
-                        V2CoreDashboard(report)
-                        V2ClocksDashboard(report)
                     }
                     V2AnalysisSection.EVENTS -> {
                         V2SessionContextTimeline(report, state.detail?.context)

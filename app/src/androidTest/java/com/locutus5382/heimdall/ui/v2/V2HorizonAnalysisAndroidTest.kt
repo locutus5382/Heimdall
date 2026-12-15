@@ -47,6 +47,21 @@ class V2HorizonAnalysisAndroidTest {
         assertTrue(highlightMetrics(report.copy(metrics = mapOf(gpu.metric to gpu.copy(delta = Double.NaN)))).isEmpty())
     }
 
+    @Test fun pairBarsUseOneScaleAndSkipUnreliableDifferences() {
+        val load = DukoMetricDifference(DukoMetric.CPU_LOAD, 55.0, 68.0, 13.0,
+            null, DukoComparisonQuality.COMPARABLE, emptyList())
+        assertEquals(100.0, comparisonScale(load)!!, 0.0)
+        val power = load.copy(metric = DukoMetric.BATTERY_DISCHARGE_POWER,
+            aMean = 6.0, bMean = 3.0, delta = -3.0)
+        assertEquals(6.0, comparisonScale(power)!!, 0.0)
+        assertNull(comparisonScale(power.copy(quality = DukoComparisonQuality.NOT_COMPARABLE)))
+        assertNull(comparisonScale(power.copy(aMean = null)))
+        assertNull(comparisonScale(power.copy(bMean = Double.NaN)))
+        assertNull(comparisonScale(power.copy(delta = null)))
+        assertNull(comparisonScale(power.copy(aMean = 0.0, bMean = 0.0, delta = 0.0)))
+        assertNull(comparisonScale(power.copy(metric = DukoMetric.BATTERY_CURRENT, aMean = -100.0)))
+    }
+
     @Test fun lateOrInvalidTemperaturesCannotRepresentTheOpening() {
         fun run(at: Long, value: Double) = V2RunTracePreview(2L, range, emptyList(), emptyList(),
             cpuTemp = listOf(TimelinePoint(at, value)))

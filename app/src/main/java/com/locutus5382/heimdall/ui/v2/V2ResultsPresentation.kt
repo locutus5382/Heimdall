@@ -155,13 +155,18 @@ internal fun V2ResultsEvidenceSummary(report: DukoFoundationReport) {
 
 /** All values come from the already-computed selected window, no second scan. */
 @Composable
-internal fun V2RunStatisticsPanel(report: DukoFoundationReport) {
+internal fun V2RunStatisticsPanel(report: DukoFoundationReport, inspect: (Long) -> Unit) {
     var expanded by rememberSaveable(report.sessionId, report.window.startMs, report.window.endMs) {
         mutableStateOf(false)
     }
     V2Surface {
-        Text("Statistics", color = V2Palette.cyan,
-            fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Statistics", Modifier.weight(1f), color = V2Palette.text,
+                fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            HorizonAction({ expanded = !expanded }) {
+                Text(if (expanded) "Key metrics" else "All metrics")
+            }
+        }
         val primary = listOf(DukoMetric.CPU_LOAD, DukoMetric.GPU_LOAD,
             DukoMetric.CPU_TEMPERATURE, DukoMetric.GPU_TEMPERATURE,
             DukoMetric.BATTERY_DISCHARGE_POWER, DukoMetric.AVAILABLE_RAM)
@@ -184,7 +189,7 @@ internal fun V2RunStatisticsPanel(report: DukoFoundationReport) {
             Column(Modifier.fillMaxWidth().horizonCard(raised = true)
                 .padding(9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(metric.name.replace('_', ' '), color = tint,
+                    Text(metricCaption(metric), color = tint,
                         fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     Text(data?.evidence?.name ?: "UNAVAILABLE", color = V2Palette.muted, fontSize = 10.sp)
                 }
@@ -200,9 +205,22 @@ internal fun V2RunStatisticsPanel(report: DukoFoundationReport) {
                     }
                 }
                 if (data != null && data.validSamples > 0) {
-                    Text("Min at " + at(data.minimumAtElapsedMs) + " · Max at " +
-                        at(data.maximumAtElapsedMs) + " · Coverage " +
-                        formatV2Number(data.coverage * 100, 0) + "%", color = V2Palette.muted, fontSize = 10.sp)
+                    if (data.coverage.isFinite()) MetricFill(data.coverage, tint)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Coverage " + formatV2Number(data.coverage * 100, 0) + "%",
+                            color = V2Palette.muted, fontSize = 10.sp)
+                        listOf("Min" to data.minimumAtElapsedMs, "Max" to data.maximumAtElapsedMs)
+                            .forEach { (name, time) ->
+                                if (time != null && time in report.window.startMs..report.window.endMs &&
+                                    report.window.durationMs > 0) {
+                                    HorizonAction({ inspect(time) }) {
+                                        Text("$name ${at(time)} ›", fontSize = 10.sp)
+                                    }
+                                }
+                            }
+                    }
                     if (expanded) Text("Time-weighted mean " + value(data.timeWeightedMean) +
                         " · SD " + value(data.sampleStandardDeviation) + " · Valid " + data.validSamples,
                         color = V2Palette.muted, fontSize = 10.sp)
@@ -225,16 +243,9 @@ internal fun V2RunStatisticsPanel(report: DukoFoundationReport) {
                 }
             }
         }
-        HorizonAction(onClick = { expanded = !expanded }) {
-            Text(if (expanded) "KEY MEASUREMENTS" else "ALL MEASUREMENTS / EXTENDED STATISTICS",
-                fontSize = 11.sp)
-        }
-        Text("Battery discharge energy: " +
+        Text("Device discharge  ·  " +
             (report.energy.measuredDischargeMWh?.let { formatV2Number(it) + " mWh" } ?: "—") +
-            " · Time-mean draw: " +
-            (report.energy.timeWeightedDischargeWatts?.let { formatV2Number(it) + " W" } ?: "—"),
+            "  ·  " + (report.energy.timeWeightedDischargeWatts?.let { formatV2Number(it) + " W average" } ?: "—"),
             color = V2Palette.amber, fontSize = 11.sp)
-        Text("Battery-terminal evidence is not game-only power. Missing values are not zero.",
-            color = V2Palette.subtle, fontSize = 10.sp)
     }
 }

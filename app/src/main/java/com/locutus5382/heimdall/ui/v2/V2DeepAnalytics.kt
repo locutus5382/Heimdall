@@ -1,7 +1,9 @@
 package com.locutus5382.heimdall.ui.v2
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.mutableStateOf
@@ -59,58 +60,56 @@ internal fun V2CoreDashboard(report: DukoFoundationReport) {
         mutableIntStateOf(activity?.busiestCore ?: cores.first().coreId)
     }
     V2Surface {
-        Text("CORE ACTIVITY / MEASURED DISTRIBUTION",
-            color = V2Palette.cyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        Text("Average load is system-wide. Busiest share counts qualified intervals " +
-            "where a core led visible cores; it is not a game-thread measurement.",
-            color = V2Palette.muted, fontSize = 11.sp)
-        Text("Core data coverage " + formatV2Number(
-            activity?.coverageFraction?.times(100), 0) + "%",
-            color = V2Palette.text, fontSize = 11.sp)
-        cores.forEach { core ->
-            val selected = selectedCore == core.coreId
-            Column(Modifier.fillMaxWidth().background(
-                if (selected) V2Palette.raised else V2Palette.panel,
-                RoundedCornerShape(9.dp))
-                .clickable { selectedCore = core.coreId }
-                .padding(horizontal = 10.dp, vertical = 9.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("CORE " + core.coreId, color = if (selected)
-                        V2Palette.cyan else V2Palette.text,
-                        fontWeight = FontWeight.SemiBold, fontSize = 12.sp,
-                        modifier = Modifier.weight(1f))
-                    Text("Mean " + formatV2Number(core.averageLoadPercent) +
-                        "%  ·  Peak " + formatV2Number(core.maximumLoadPercent) + "%",
-                        color = V2Palette.muted, fontSize = 11.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Mean core load", color = V2Palette.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("Coverage " + formatV2Number(activity?.coverageFraction?.times(100), 0) + "%",
+                color = V2Palette.muted, fontSize = 11.sp)
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val count = if (maxWidth >= 520.dp) 4 else 2
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                cores.chunked(count).forEach { group ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        group.forEach { core ->
+                            val active = core.coreId == selectedCore
+                            val tint = if (active) V2Palette.orange else V2Palette.cobalt
+                            Column(Modifier.weight(1f).horizonCard(tint, active).v2FocusOutline()
+                                .selectable(selected = active, role = Role.Tab, onClick = { selectedCore = core.coreId })
+                                .padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("C${core.coreId}" + if (active) " •" else "", color = tint,
+                                        fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text(core.averageLoadPercent?.let { formatV2Number(it) + "%" } ?: "—",
+                                        color = V2Palette.text, fontSize = 12.sp)
+                                }
+                                core.averageLoadPercent?.let { MetricFill(it / 100.0, tint) }
+                            }
+                        }
+                        repeat(count - group.size) { Box(Modifier.weight(1f)) {} }
+                    }
                 }
-                V2PercentBar(core.averageLoadPercent, V2Palette.cyan)
-                Text("Busiest " +
-                    if (leadingMs <= 0L) "—"
-                    else formatV2Number(
-                        100.0 * core.ledObservedMs / leadingMs, 0) + "%" +
-                        " of measured leading time" +
-                        "  ·  Peak at +" + (core.maximumAtMs?.let {
-                            formatV2Time(it - report.window.startMs)
-                        } ?: "—"),
-                    color = V2Palette.subtle, fontSize = 10.sp)
             }
         }
-        if (activity?.clusters?.isNotEmpty() == true) {
-            Text("RECORDED CLUSTERS", color = V2Palette.amber, fontSize = 11.sp)
-            activity.clusters.forEach { cluster ->
-                Text(cluster.policyId + "  /  cores " + cluster.cores.joinToString() +
-                    "   mean " + formatV2Number(cluster.averageLoadPercent) + "%",
-                    color = V2Palette.text, fontSize = 11.sp)
-            }
+        cores.firstOrNull { it.coreId == selectedCore }?.let { core ->
+            val peak = core.maximumLoadPercent?.let { formatV2Number(it) + "%" } ?: "—"
+            val at = core.maximumAtMs?.takeIf { it in report.window.startMs..report.window.endMs }
+                ?.let { " at +" + formatV2Time(it - report.window.startMs) }.orEmpty()
+            val share = if (leadingMs <= 0L) "—" else formatV2Number(100.0 * core.ledObservedMs / leadingMs, 0) + "%"
+            Text("Core $selectedCore · Peak $peak$at · Busiest for $share of observed lead time",
+                color = V2Palette.muted, fontSize = 11.sp)
         }
     }
     val selected = report.perCoreTimelines[selectedCore]
-    V2RecordedTrace(
-        title = "CORE " + selectedCore + "  /  RECORDED LOAD TRACE",
-        traces = listOfNotNull(selected?.let { V2Trace(it, V2Palette.cyan) }),
-        fixedRange = 0.0..100.0
-    )
+    V2RecordedTrace(title = "Core $selectedCore", traces = listOfNotNull(selected?.let { V2Trace(it, V2Palette.cyan) }),
+        fixedRange = 0.0..100.0, chartHeight = 114.dp)
+    val clusters = activity?.clusters.orEmpty()
+    if (clusters.isNotEmpty()) V2Surface {
+        Text("CPU clusters", color = V2Palette.text, fontWeight = FontWeight.SemiBold)
+        clusters.forEach { cluster ->
+            Text(cluster.policyId + " · Cores " + cluster.cores.joinToString() +
+                " · Mean " + formatV2Number(cluster.averageLoadPercent) + "%", color = V2Palette.muted, fontSize = 11.sp)
+        }
+    }
 }
 
 @Composable
@@ -135,6 +134,7 @@ private fun V2ResidencySummary(name: String, signal: ClockResidencyResult) {
                     "> " + signal.bandUpperMHz.last() + " MHz"
                 else -> "Frequency band unknown"
             }
+            if (signal.coveredMs > 0L) MetricFill(indexed.value.toDouble() / signal.coveredMs, V2Palette.cobalt)
             Text(band + "  /  " + formatV2Time(indexed.value),
                 color = V2Palette.muted, fontSize = 11.sp)
         }
@@ -143,14 +143,14 @@ private fun V2ResidencySummary(name: String, signal: ClockResidencyResult) {
 
 @Composable
 internal fun V2ClocksDashboard(report: DukoFoundationReport) {
-    V2RecordedTrace("CPU CLOCK  /  MEASURED MHz",
-        listOfNotNull(report.timelines["CPU CLOCK"]?.let {
-            V2Trace(it, V2Palette.cyan)
-        }))
-    V2RecordedTrace("GPU CLOCK  /  MEASURED MHz",
-        listOfNotNull(report.timelines["GPU CLOCK"]?.let {
-            V2Trace(it, V2Palette.violet)
-        }))
+    PairedCharts(
+        first = { V2RecordedTrace("CPU", listOfNotNull(report.timelines["CPU CLOCK"]?.let {
+            V2Trace(it, V2Palette.orange)
+        }), chartHeight = 134.dp) },
+        second = { V2RecordedTrace("GPU", listOfNotNull(report.timelines["GPU CLOCK"]?.let {
+            V2Trace(it, V2Palette.cobalt)
+        }), chartHeight = 134.dp) }
+    )
     V2PolicyClockDashboard(report)
     if (report.cpuPolicyResidency.isEmpty()) V2Surface {
         Text("CPU policy residency unavailable.", color = V2Palette.muted)
@@ -295,7 +295,7 @@ private fun V2PolicyClockDashboard(report: DukoFoundationReport) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             policies.forEach { p ->
-                FilterChip(selected = p.policyId == policy.policyId, onClick = { selected = p.policyId },
+                HorizonChoice(selected = p.policyId == policy.policyId, onClick = { selected = p.policyId },
                     label = { Text(p.policyId) })
             }
         }

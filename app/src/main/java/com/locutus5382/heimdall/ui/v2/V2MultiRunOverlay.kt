@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Slider
@@ -228,18 +229,14 @@ internal fun V2AbRunOverlay(runs: List<V2RunTracePreview>,
         a.window.endMs, b.window.startMs, b.window.endMs) { mutableFloatStateOf(0f) }
     var gpu by rememberSaveable(a.sessionId, b.sessionId) { mutableStateOf(false) }
     val elapsed = elapsedAtFraction(duration, cursor)
-    val height = if (compact) 72.dp else 120.dp
+    val height = if (!compact) 120.dp else if (selectedMetric == null) 68.dp else 148.dp
     V2Surface {
         Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HorizonAction(onClick = { gpu = false; onSelect(null) }) {
-                Text("CPU", color = if (selectedMetric == null && !gpu) V2Palette.cyan else V2Palette.muted, fontSize = 11.sp)
-            }
-            HorizonAction(onClick = { gpu = true; onSelect(null) }) {
-                Text("GPU", color = if (selectedMetric == null && gpu) V2Palette.cyan else V2Palette.muted, fontSize = 11.sp)
-            }
-            Text("A #" + a.sessionId, color = V2Palette.cyan, fontSize = 11.sp)
-            Text("B #" + b.sessionId + " · dashed", color = V2Palette.violet, fontSize = 11.sp)
+            HorizonChoice(selectedMetric == null && !gpu, { gpu = false; onSelect(null) }, label = { Text("CPU") })
+            HorizonChoice(selectedMetric == null && gpu, { gpu = true; onSelect(null) }, label = { Text("GPU") })
+            Text("━ A #${a.sessionId}", color = V2Palette.orange, fontSize = 11.sp)
+            Text("┄ B #${b.sessionId}", color = V2Palette.cobalt, fontSize = 11.sp)
         }
         if (selectedMetric != null) {
             val pa = selectedMetric.points(a)
@@ -264,15 +261,12 @@ internal fun V2AbRunOverlay(runs: List<V2RunTracePreview>,
                 if (gpu) "GPU TEMPERATURE" else "CPU TEMPERATURE", "°C",
                 a, b, ta, tb, duration, elapsed, cursor, tempRange.start, tempRange.endInclusive, height) { cursor = it }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("+00:00", color = V2Palette.subtle, fontSize = 10.sp)
-            Text("+" + formatV2Time(duration), color = V2Palette.subtle, fontSize = 10.sp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("+" + formatV2Time(elapsed), color = V2Palette.text, fontSize = 11.sp)
+            Slider(value = cursor, onValueChange = { cursor = it }, modifier = Modifier.weight(1f))
+            Text(formatV2Time(duration), color = V2Palette.subtle, fontSize = 11.sp)
         }
-        Slider(value = cursor, onValueChange = { cursor = it }, modifier = Modifier.fillMaxWidth())
-        Text("Cursor +" + formatV2Time(elapsed) + " · original window starts aligned",
-            color = V2Palette.text, fontSize = 11.sp)
-        Text("Gaps remain gaps. Values are recorded bucket aggregates, not synchronized game frames.",
-            color = V2Palette.muted, fontSize = 10.sp)
+        if (!compact) Text("Bucket averages aligned by elapsed time", color = V2Palette.muted, fontSize = 10.sp)
     }
 }
 
@@ -283,22 +277,30 @@ private fun AbTimelineLane(title: String, unit: String,
     duration: Long, elapsed: Long, cursor: Float, low: Double, high: Double,
     chartHeight: androidx.compose.ui.unit.Dp, onSeek: (Float) -> Unit,
 ) {
-    Text(title, color = V2Palette.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     if (pa.isEmpty() && pb.isEmpty()) {
-        Text("No recorded sensor evidence", color = V2Palette.muted, fontSize = 11.sp)
+        Text("$title · No readings", color = V2Palette.muted, fontSize = 11.sp)
         return
     }
     fun at(run: V2RunTracePreview, points: List<TimelinePoint>): TimelinePoint? =
         alignedReading(run, points, elapsed, max(4_000L, run.window.durationMs / 150L + 2_000L))
     val ap = at(a, pa)
     val bp = at(b, pb)
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(title.replace("TEMPERATURE", "TEMP"), color = V2Palette.text, fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold)
+        Text("A " + (ap?.let { formatV2Number(it.value) + unit } ?: "—"),
+            color = V2Palette.orange, fontSize = 11.sp)
+        Text("B " + (bp?.let { formatV2Number(it.value) + unit } ?: "—"),
+            color = V2Palette.cobalt, fontSize = 11.sp)
+    }
     val aGeometry = remember(a.window, pa, duration, low, high) { V2TracePathCache() }
     val bGeometry = remember(b.window, pb, duration, low, high) { V2TracePathCache() }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        Column(Modifier.height(chartHeight), verticalArrangement = Arrangement.SpaceBetween,
+        Column(Modifier.width(49.dp).height(chartHeight), verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.End) {
             listOf(high, (low + high) / 2.0, low).forEach {
-                Text(formatV2Number(it, 0) + unit, color = V2Palette.subtle, fontSize = 9.sp)
+                Text(formatV2Number(it, if (high - low < 4.0) 1 else 0) + unit, color = V2Palette.subtle, fontSize = 9.sp)
             }
         }
         Canvas(Modifier.weight(1f).height(chartHeight).scrubTrace(onSeek).background(V2Palette.background, RoundedCornerShape(6.dp))) {
@@ -343,10 +345,5 @@ private fun AbTimelineLane(title: String, unit: String,
                 Offset(size.width * cursor, size.height), strokeWidth = 1.dp.toPx())
         }
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("A " + (ap?.let { formatV2Number(it.value) + unit } ?: "—"),
-            color = V2Palette.cyan, fontSize = 11.sp)
-        Text("B " + (bp?.let { formatV2Number(it.value) + unit } ?: "—"),
-            color = V2Palette.violet, fontSize = 11.sp)
-    }
+
 }

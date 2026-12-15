@@ -39,6 +39,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Alignment
+import com.locutus5382.heimdall.engine.duko.DukoComparisonQuality
 import com.locutus5382.heimdall.engine.duko.DukoMetricDifference
 import com.locutus5382.heimdall.recording.SavedSession
 import androidx.compose.ui.text.font.FontWeight
@@ -81,7 +83,7 @@ internal fun V2CompareScreen(
     var cautionsOpen by rememberSaveable(state.report?.sessionA, state.report?.sessionB) { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val workspaceHeight = (maxHeight - 24.dp).coerceAtLeast(220.dp)
-    val fixedWorkspace = maxWidth >= 560.dp && maxHeight >= 275.dp && !multiMode &&
+    val fixedWorkspace = maxWidth >= 584.dp && maxHeight >= 275.dp && !multiMode &&
         state.report != null && !editRuns && !showExports && !cautionsOpen
     val pageScroll = rememberScrollState()
     Column(Modifier.fillMaxSize().then(if (fixedWorkspace) Modifier else Modifier.verticalScroll(pageScroll))
@@ -91,20 +93,38 @@ internal fun V2CompareScreen(
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             if (fixedWorkspace) Text("Compare", color = V2Palette.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
             HorizonChoice(selected = !multiMode, onClick = { multiMode = false }, label = { Text("A/B") })
-            HorizonChoice(selected = multiMode, onClick = { multiMode = true }, label = { Text("MULTI RUN") })
+            HorizonChoice(selected = multiMode, onClick = { multiMode = true }, label = { Text("Multi-run") })
             if (!multiMode && state.report != null) {
-                HorizonAction(onClick = { editRuns = !editRuns; showExports = false }) { Text(if (editRuns) "HIDE RUN SELECTION" else "CHANGE RUNS", fontSize = 10.sp) }
-                HorizonAction(onClick = { showExports = !showExports; editRuns = false }) { Text(if (showExports) "BACK TO RESULTS" else "EXPORT", fontSize = 10.sp) }
+                HorizonAction(onClick = { editRuns = !editRuns; showExports = false }) { Text(if (editRuns) "Close selection" else "Change runs", fontSize = 10.sp) }
+                HorizonAction(onClick = { showExports = !showExports; editRuns = false }) { Text(if (showExports) "Back to results" else "Export", fontSize = 10.sp) }
             }
         }
         if (!multiMode) {
             if (state.report == null || editRuns) V2Surface {
-                Text("BASELINE A", color = V2Palette.cyan, fontWeight = FontWeight.Bold)
-                V2RunChoiceGroup(abIds, state.a, abVisible, onSelect = model::selectA)
-                state.sessions.firstOrNull { it.id == state.a }?.let { V2SelectedRunSummary(it, V2Palette.cyan) }
-                Text("CANDIDATE B", color = V2Palette.violet, fontWeight = FontWeight.Bold)
-                V2RunChoiceGroup(abIds, state.b, abVisible, accent = V2Palette.violet, onSelect = model::selectB)
-                state.sessions.firstOrNull { it.id == state.b }?.let { V2SelectedRunSummary(it, V2Palette.violet) }
+                val picker: @Composable (Boolean) -> Unit = { first ->
+                    val id = if (first) state.a else state.b
+                    val tint = if (first) V2Palette.orange else V2Palette.cobalt
+                    Column(Modifier.fillMaxWidth().horizonCard(tint, true).padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(if (first) "A  ·  Baseline" else "B  ·  Candidate",
+                            color = tint, fontWeight = FontWeight.Bold)
+                        V2RunChoiceGroup(abIds, id, abVisible, accent = tint) { run ->
+                            if (first) model.selectA(run) else model.selectB(run)
+                        }
+                        state.sessions.firstOrNull { it.id == id }?.let { V2SelectedRunSummary(it, tint) }
+                    }
+                }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    if (maxWidth >= 560.dp) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.weight(1f)) { picker(true) }
+                            Box(Modifier.weight(1f)) { picker(false) }
+                        }
+                    } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        picker(true)
+                        picker(false)
+                    }
+                }
                 V2RunPageControl(
                     visibleCount = abVisible,
                     loadedCount = state.sessions.size,
@@ -145,7 +165,7 @@ internal fun V2CompareScreen(
                     (if (cadenceDiffers) 1 else 0)
                 val selectedTrace = V2AbTraceMetric.entries.firstOrNull { it.name == selectedTraceName }
                 LaunchedEffect(result.sessionA, result.sessionB, state.selectedWindows) { model.loadTraces() }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (fixedWorkspace) {
                         val windows = state.selectedWindows
                         Text("A #" + result.sessionA + " · " + (windows?.first?.durationMs?.let(::formatV2Time) ?: "—"), Modifier.weight(1f), color = V2Palette.orange, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -191,51 +211,66 @@ internal fun V2CompareScreen(
                 val matrixPanel: @Composable () -> Unit = {
                     V2Surface {
                     HorizonComparison(result, selectedTrace) { selectedTraceName = it.name }
-                    Row(Modifier.fillMaxWidth()) {
-                        Text("TIME MEAN", Modifier.weight(1.8f),
-                            color = V2Palette.subtle, fontSize = 10.sp)
-                        Text("A", Modifier.weight(1f),
-                            color = V2Palette.cyan, fontSize = 10.sp)
-                        Text("B", Modifier.weight(1f),
-                            color = V2Palette.violet, fontSize = 10.sp)
-                        Text("DELTA", Modifier.weight(.9f),
-                            color = V2Palette.subtle, fontSize = 10.sp)
+                    var showAll by rememberSaveable(result.sessionA, result.sessionB) { mutableStateOf(false) }
+                    val items = result.metrics.values
+                    val measured = items.filter { it.aMean?.isFinite() == true || it.bMean?.isFinite() == true }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp)) {
+                        Text("Time mean", Modifier.weight(1.65f), color = V2Palette.muted, fontSize = 11.sp)
+                        Text("A", Modifier.weight(1f), color = V2Palette.orange, fontSize = 11.sp)
+                        Text("B", Modifier.weight(1f), color = V2Palette.cobalt, fontSize = 11.sp)
+                        Text("B − A", Modifier.weight(1f), color = V2Palette.muted, fontSize = 11.sp)
                     }
-                    result.metrics.values.forEach { item ->
-                        val traceMetric = V2AbTraceMetric.from(item.metric)
-                        val selected = traceMetric != null && selectedTrace == traceMetric
+                    val visible = if (showAll || measured.isEmpty()) items else measured
+                    visible.forEach { item ->
+                        val trace = V2AbTraceMetric.from(item.metric)
+                        val selected = trace != null && selectedTrace == trace
+                        val comparable = result.quality != DukoComparisonQuality.NOT_COMPARABLE &&
+                            item.quality != DukoComparisonQuality.NOT_COMPARABLE &&
+                            item.delta?.isFinite() == true && item.aMean?.isFinite() == true &&
+                            item.bMean?.isFinite() == true
                         Row(Modifier.fillMaxWidth()
-                            .background(if (selected) V2Palette.selection else Color.Transparent, RoundedCornerShape(6.dp))
-                            .v2FocusOutline().selectable(selected = selected, enabled = traceMetric != null, role = Role.Tab,
-                                onClick = { selectedTraceName = traceMetric?.name })
-                            .padding(horizontal = 4.dp, vertical = 5.dp)) {
-                            Column(Modifier.weight(1.8f)) {
-                                Text(item.metric.name.replace('_', ' '),
-                                    color = if (selected) V2Palette.orange else V2Palette.text, fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold)
-                                Text(item.quality.toString() + if (selected) " · CHART" else "",
-                                    color = V2Palette.subtle, fontSize = 9.sp)
+                            .background(if (selected) V2Palette.selection else Color.Transparent, RoundedCornerShape(9.dp))
+                            .v2FocusOutline().selectable(selected = selected, enabled = trace != null,
+                                role = Role.Tab, onClick = { selectedTraceName = trace?.name })
+                            .padding(horizontal = 5.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1.65f)) {
+                                Text(metricCaption(item.metric), color = if (selected) V2Palette.orange else V2Palette.text,
+                                    fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text(when {
+                                    !comparable -> "No comparison"
+                                    item.quality == DukoComparisonQuality.CAUTION -> "Caution"
+                                    selected -> "On chart"
+                                    else -> "Comparable"
+                                }, color = if (item.quality == DukoComparisonQuality.CAUTION) V2Palette.yellow else V2Palette.subtle,
+                                    fontSize = 9.sp, lineHeight = 12.sp)
                             }
-                            Text(item.aMean?.let { formatV2Number(it) + item.metric.unit.symbol } ?: "—",
-                                Modifier.weight(1f),
-                                color = V2Palette.cyan, fontSize = 12.sp)
-                            Text(item.bMean?.let { formatV2Number(it) + item.metric.unit.symbol } ?: "—",
-                                Modifier.weight(1f),
-                                color = V2Palette.violet, fontSize = 12.sp)
-                            Column(Modifier.weight(.9f)) {
-                                val delta = item.delta
-                                Text(comparisonDelta(item),
-                                    color = if (delta == null) V2Palette.muted else V2Palette.amber,
-                                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                if (delta != null && item.metric.unit.symbol != "°C") item.percentChange?.takeIf { it.isFinite() }?.let {
-                                    Text(signedV2(it) + "% rel.", color = V2Palette.muted, fontSize = 10.sp)
+                            val scale = if (comparable) comparisonScale(item) else null
+                            listOf(item.aMean to V2Palette.orange, item.bMean to V2Palette.cobalt).forEach { (value, tint) ->
+                                Column(Modifier.weight(1f).padding(end = 5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    val unit = item.metric.unit.symbol
+                                    Text(value?.takeIf { it.isFinite() }?.let {
+                                        formatV2Number(it, if (kotlin.math.abs(it) >= 1000) 0 else 1) + unit
+                                    } ?: "—",
+                                        color = tint, fontSize = 11.sp, lineHeight = 14.sp)
+                                    if (scale != null && value != null) MetricFill(value / scale, tint)
                                 }
                             }
+                            Column(Modifier.weight(1f)) {
+                                Text(if (comparable) comparisonDelta(item) else "—",
+                                    color = if (comparable) V2Palette.text else V2Palette.muted,
+                                    fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold)
+                                if (comparable && selected && item.metric.unit.symbol != "°C")
+                                    item.percentChange?.takeIf { it.isFinite() }?.let {
+                                        Text(signedV2(it) + "% rel.", color = V2Palette.muted, fontSize = 10.sp)
+                                    }
+                            }
                         }
-                        V2MetricPairBars(item)
                     }
-                    Text("— = insufficient or noncomparable recorded evidence. " +
-                        "Bars share a scale only within each metric. Temperature changes use °C, not relative Celsius percentages.",
+                    if (measured.isNotEmpty() && measured.size < items.size) HorizonAction({ showAll = !showAll }) {
+                        Text(if (showAll) "Hide missing sensors" else "Missing sensors (${items.size - measured.size})")
+                    }
+                    Text("Each row shares one scale. A dash means no valid comparison.",
                         color = V2Palette.subtle, fontSize = 10.sp)
                 }
                 }
@@ -588,25 +623,13 @@ private fun V2CompareRunCard(label: String, run: SavedSession?, accent: Color) {
 }
 
 /** Per-metric common nonnegative scale; never compare lengths between different units. */
-@Composable
-private fun V2MetricPairBars(metric: DukoMetricDifference) {
-    val a = metric.aMean?.takeIf { it.isFinite() && it >= 0.0 }
-    val b = metric.bMean?.takeIf { it.isFinite() && it >= 0.0 }
-    if (metric.delta == null || a == null || b == null) return
-    val scale = when (metric.metric.unit.symbol) {
-        "%" -> maxOf(100.0, a, b)
-        "°C" -> maxOf(100.0, a, b)
-        else -> maxOf(a, b)
-    }
-    if (scale <= 0.0) return
-    Column(Modifier.fillMaxWidth().padding(bottom = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        listOf(a to V2Palette.cyan, b to V2Palette.violet).forEach { (value, tint) ->
-            Box(Modifier.fillMaxWidth().height(4.dp).background(V2Palette.border, RoundedCornerShape(2.dp))) {
-                if (value > 0.0) Box(Modifier.fillMaxWidth((value / scale).toFloat().coerceIn(0f, 1f))
-                    .height(4.dp).background(tint, RoundedCornerShape(2.dp)))
-            }
-        }
+internal fun comparisonScale(metric: DukoMetricDifference): Double? {
+    if (metric.quality == DukoComparisonQuality.NOT_COMPARABLE || metric.delta?.isFinite() != true) return null
+    val a = metric.aMean?.takeIf { it.isFinite() && it >= 0.0 } ?: return null
+    val b = metric.bMean?.takeIf { it.isFinite() && it >= 0.0 } ?: return null
+    return when (metric.metric.unit.symbol) {
+        "%", "°C" -> maxOf(100.0, a, b)
+        else -> maxOf(a, b).takeIf { it > 0.0 }
     }
 }
 

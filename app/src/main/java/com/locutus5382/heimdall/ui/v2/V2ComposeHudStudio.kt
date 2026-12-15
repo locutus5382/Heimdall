@@ -5,6 +5,9 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -134,24 +137,24 @@ internal fun V2ComposeHudStudio() {
     var previewLocked by rememberSaveable { mutableStateOf(false) }
     var previewRecording by rememberSaveable { mutableStateOf(true) }
     var previewMinimized by rememberSaveable { mutableStateOf(false) }
+    var editor by rememberSaveable { mutableStateOf("Appearance") }
     val appearance: @Composable () -> Unit = {
     V2Surface {
-        Text("Appearance", color = V2Palette.text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        Text("Layout", color = V2Palette.text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         FlowRow(Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             maxItemsInEachRow = 3) {
             listOf(HudLayout.PILL, HudLayout.SPINE, HudLayout.RIBBON).forEach { layout ->
-                HorizonAction(onClick = { store.saveLayout(layout) }) {
+                val active = config.layout == layout ||
+                    (layout == HudLayout.SPINE && config.layout == HudLayout.CARD)
+                HorizonChoice(active, onClick = { store.saveLayout(layout) }, label = {
                     Text(when (layout) {
-                        HudLayout.PILL -> "GRID 2×4"
-                        HudLayout.CARD -> "VERTICAL"
-                        HudLayout.RIBBON -> "MICRO RIBBON"
-                        HudLayout.SPINE -> "INSTRUMENT TABLE"
-                    }, color = if (config.layout == layout ||
-                        (layout == HudLayout.SPINE && config.layout == HudLayout.CARD))
-                        V2Palette.cyan else V2Palette.muted, fontSize = 10.sp)
-                }
+                        HudLayout.PILL -> "Grid"
+                        HudLayout.CARD, HudLayout.SPINE -> "Table"
+                        HudLayout.RIBBON -> "Ribbon"
+                    })
+                })
             }
         }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -245,7 +248,7 @@ internal fun V2ComposeHudStudio() {
         )
     }
     }
-    val metrics: @Composable () -> Unit = {
+    val profiles: @Composable () -> Unit = {
         V2Surface {
         Text("SAVED HUD PROFILES", color = V2Palette.cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
         val occupied = remember(slotRevision) { (1..3).filter(store::hasSlot) }
@@ -268,7 +271,11 @@ internal fun V2ComposeHudStudio() {
                 }) { Text(if (confirmSlot == slot) "REPLACE?" else "SAVE") }
             }
         }
-        Text("INFORMATION DENSITY", color = V2Palette.cyan, fontSize = 11.sp)
+        }
+    }
+    val metrics: @Composable () -> Unit = {
+        V2Surface {
+        Text("Density", color = V2Palette.cyan, fontSize = 11.sp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val activeDensity = HudDensity.of(config)
             HudDensity.entries.forEach { density ->
@@ -330,7 +337,12 @@ internal fun V2ComposeHudStudio() {
             config = store.read()
             issue = null
         }) { Text("RESTORE DEFAULT METRICS", fontSize = 10.sp) }
-        Text("METRIC ORDER / FIRST EIGHT SHOWN", color = V2Palette.cyan,
+        }
+        }
+    }
+    val order: @Composable () -> Unit = {
+        V2Surface {
+        Text("Display order", color = V2Palette.cyan,
             fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
         config.selectedMetrics().forEachIndexed { index, metric ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -349,7 +361,6 @@ internal fun V2ComposeHudStudio() {
             }
         }
         }
-    }
     }
     val controls: @Composable () -> Unit = {
         V2Surface {
@@ -395,20 +406,26 @@ internal fun V2ComposeHudStudio() {
         issue?.let { Text(it, color = V2Palette.coral, fontSize = 11.sp) }
         }
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val monitor: @Composable () -> Unit = {
         V2Surface {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("HUD Studio", Modifier.weight(1f), color = V2Palette.text,
+                    fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text("${config.selectedMetrics().size} / ${config.layout.metricLimit()} slots",
+                    color = V2Palette.muted, fontSize = 11.sp)
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("HUD Studio", modifier = Modifier.padding(vertical = 7.dp),
-                    color = V2Palette.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 HorizonChoice(selected = !lightBackdrop, onClick = { lightBackdrop = false }, label = { Text("Dark scene") })
                 HorizonChoice(selected = lightBackdrop, onClick = { lightBackdrop = true }, label = { Text("Bright scene") })
                 HorizonChoice(selected = previewLocked, onClick = { previewLocked = !previewLocked }, label = { Text("Locked preview") })
             }
             Box(Modifier.fillMaxWidth().background(
-                if (lightBackdrop) Color(0xFFBAC6CB) else Color(0xFF233642),
+                Brush.linearGradient(if (lightBackdrop)
+                    listOf(Color(0xFFFFE6B9), Color(0xFFB7E6FA), Color(0xFF7595BD))
+                else listOf(Color(0xFF101226), Color(0xFF254554), Color(0xFF151122))),
                 RoundedCornerShape(10.dp)).heightIn(min = 76.dp)
                 .horizontalScroll(rememberScrollState()).padding(10.dp),
-                contentAlignment = Alignment.CenterStart) {
+                contentAlignment = Alignment.Center) {
                 val lockedPreview = previewLocked
                 val previewAlpha = if (lockedPreview && android.os.Build.VERSION.SDK_INT >= 31) {
                     val manager = context.getSystemService(android.hardware.input.InputManager::class.java)
@@ -428,18 +445,49 @@ internal fun V2ComposeHudStudio() {
             Text("Demo recording · Metrics and pin apply live",
                 color = V2Palette.muted, fontSize = 10.sp)
         }
-        controls()
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            if (maxWidth >= 640.dp) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.weight(1f)) { appearance() }
-                    Box(Modifier.weight(1f)) { metrics() }
+    }
+    val edit: @Composable (Modifier) -> Unit = { body ->
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("Appearance", "Metrics", "Order", "Profiles").forEach { tab ->
+                    HorizonChoice(editor == tab, onClick = {
+                        editor = tab
+                        confirmSlot = null
+                    }, label = { Text(tab, fontSize = 11.sp) })
                 }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    appearance()
-                    metrics()
+            }
+            Box(body.fillMaxWidth()) {
+                when (editor) {
+                    "Metrics" -> metrics()
+                    "Order" -> order()
+                    "Profiles" -> profiles()
+                    else -> appearance()
                 }
+            }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= 640.dp) {
+            // The screen hosting Studio already scrolls. Bound the editor so the preview
+            // stays visible while adjusting long lists of sensors or appearance options.
+            val limit = (LocalConfiguration.current.screenHeightDp - 148).coerceIn(180, 520).dp
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1.05f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    monitor()
+                    controls()
+                }
+                Box(Modifier.weight(1f)) {
+                    androidx.compose.runtime.key(editor) {
+                        edit(Modifier.heightIn(max = limit).verticalScroll(rememberScrollState()))
+                    }
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                monitor()
+                controls()
+                edit(Modifier)
             }
         }
     }

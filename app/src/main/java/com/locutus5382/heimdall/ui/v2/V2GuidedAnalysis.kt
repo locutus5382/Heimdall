@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,43 +59,42 @@ internal fun V2LinkedMetrics(report: DukoFoundationReport) {
     }
     val first = linkedMetricSelection(selectedA, choices, null) ?: return
     val second = linkedMetricSelection(selectedB, choices, first) ?: return
-    V2Surface {
-        Text("LINKED MEASUREMENTS / ONE TIME CURSOR",
-            fontWeight = FontWeight.Bold, color = V2Palette.cyan, fontSize = 12.sp)
-        Text("Each lane keeps its real unit and separate Y axis. Chart taps and " +
-            "sliders select the same elapsed time. No FPS or resampling.",
-            color = V2Palette.muted, fontSize = 11.sp)
+    var picking by rememberSaveable(report.sessionId, report.window) { mutableStateOf("") }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("A" to first, "B" to second).forEach { (lane, signal) ->
+            HorizonChoice(picking == lane, { picking = if (picking == lane) "" else lane },
+                label = { Text("$lane  ·  $signal ▾", fontSize = 11.sp,
+                    color = if (lane == "A") V2Palette.orange else V2Palette.cobalt) })
+        }
+        HorizonAction({
+            selectedA = second
+            selectedB = first
+            picking = ""
+        }) { Text("Swap") }
+    }
+    if (picking.isNotEmpty()) {
+        val primary = picking == "A"
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             choices.forEach { key ->
-                OutlinedButton(
-                    enabled = key != second,
-                    onClick = { selectedA = key },
-                ) { Text((if (key == first) "● " else "") + key,
-                    fontSize = 10.sp) }
+                HorizonChoice(key == (if (primary) first else second),
+                    enabled = key != (if (primary) second else first),
+                    onClick = {
+                        if (primary) selectedA = key else selectedB = key
+                        picking = ""
+                    }, label = { Text(key, fontSize = 10.sp) })
             }
         }
-        Text("PRIMARY: " + first, color = V2Palette.cyan, fontSize = 10.sp)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            choices.forEach { key ->
-                OutlinedButton(
-                    enabled = key != first,
-                    onClick = { selectedB = key },
-                ) { Text((if (key == second) "● " else "") + key,
-                    fontSize = 10.sp) }
-            }
-        }
-        Text("SECONDARY: " + second, color = V2Palette.amber, fontSize = 10.sp)
     }
-    report.timelines[first]?.let {
-        V2RecordedTrace(first + " / " + it.unit,
-            listOf(V2Trace(it, V2Palette.cyan)), chartHeight = 160.dp)
-    }
-    report.timelines[second]?.let {
-        V2RecordedTrace(second + " / " + it.unit,
-            listOf(V2Trace(it, V2Palette.amber)), chartHeight = 160.dp)
-    }
+    PairedCharts(
+        first = { report.timelines[first]?.let {
+            V2RecordedTrace("A", listOf(V2Trace(it, V2Palette.orange)), chartHeight = 126.dp)
+        } },
+        second = { report.timelines[second]?.let {
+            V2RecordedTrace("B", listOf(V2Trace(it, V2Palette.cobalt)), chartHeight = 126.dp)
+        } }
+    )
 }
 
 /** Show simultaneous aggregate and busiest-core evidence without replacing
