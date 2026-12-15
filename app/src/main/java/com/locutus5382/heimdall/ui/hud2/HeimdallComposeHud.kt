@@ -100,10 +100,11 @@ fun HeimdallHud2(
     var drawer by remember(p.locked) { mutableStateOf(false) }
     // A compact locked ribbon shares the status row. Fall back to the full renderer
     // when the user's type size, graph or field count needs more space.
-    val frame = if (!demo && state.phase == Hud2Phase.RECORDING &&
-        com.locutus5382.heimdall.ui.v2.fpsEnabled())
-        com.locutus5382.heimdall.recording.FrameMonitor.live.collectAsState().value else null
-    val frameText = frame?.let { state.frameLabel(it.session, it.show, it.value) }
+    val frameText = if (!demo && state.phase == Hud2Phase.RECORDING &&
+        com.locutus5382.heimdall.ui.v2.hudFpsEnabled()) {
+        val frame = com.locutus5382.heimdall.recording.FrameMonitor.live.collectAsState().value
+        frame?.let { state.frameLabel(it.session, it.show, it.value) } ?: "FPS —"
+    } else null
     val ribbonStatus = ((if (frameText == null) 92 else 236) * systemFontScale * p.textScale).roundToInt().coerceAtLeast(64)
     if (fit.inline && fit.rows == 1 && !p.showGraph && !p.canvasReadouts &&
         state.phase in listOf(Hud2Phase.READY, Hud2Phase.FINISHED, Hud2Phase.RECORDING) &&

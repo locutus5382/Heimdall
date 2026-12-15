@@ -335,6 +335,7 @@ internal fun V2ComposeHudStudio() {
     }
     val metrics: @Composable () -> Unit = {
         V2Surface {
+        HudFpsSwitch()
         Text("Density", color = V2Palette.cyan, fontSize = 11.sp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val activeDensity = HudDensity.of(config)

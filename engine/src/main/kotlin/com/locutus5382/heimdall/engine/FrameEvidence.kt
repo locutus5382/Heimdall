@@ -121,24 +121,36 @@ class SurfaceFlingerTimestatsProvider(
         }
     }
 
+    var waitReason = "Waiting for first sample"
+        private set
+
+    private fun missing(reason: String): FrameEvidence? {
+        waitReason = reason
+        return null
+    }
+
     override suspend fun read(): FrameEvidence? {
         val previous = last
         last = null
-        if (!active) return null
-        val pkg = source.getForegroundPackage() ?: return null
-        if (!FrameEvidenceValidator.validPackage(pkg)) return null
-        val text = source.runTimestatsCommand("-dump").getOrNull() ?: return null
+        if (!active) return missing("Source inactive")
+        val pkg = source.getForegroundPackage() ?: return missing("Foreground app unknown")
+        if (!FrameEvidenceValidator.validPackage(pkg)) return missing("Foreground app identity unavailable")
+        val text = source.runTimestatsCommand("-dump").getOrNull() ?: return missing("Display statistics unavailable")
         val snapshot = TimestatsSnapshot(pkg, nowMs(), text)
-        if (source.getForegroundPackage() != pkg) return null
-        if (snapshot.elapsedMs < 0) return null
-        val layer = TimestatsParser.match(snapshot) ?: return null
+        if (source.getForegroundPackage() != pkg) return missing("Foreground changed during sampling")
+        if (snapshot.elapsedMs < 0) return missing("Invalid sample time")
+        val layer = TimestatsParser.match(snapshot) ?: return missing("No unique layer for the foreground app")
         last = Baseline(snapshot.elapsedMs,snapshot.packageName,layer)
-        if (previous == null || previous.app != snapshot.packageName || previous.layer.name != layer.name) return null
+        if (previous == null) return missing("First sample received · waiting for the next")
+        if (previous.app != snapshot.packageName) return missing("App changed · measuring again")
+        if (previous.layer.name != layer.name) return missing("Layer changed · measuring again")
         val interval = snapshot.elapsedMs - previous.time
         val frames = layer.frames - previous.layer.frames
-        if (interval !in 250L..5000L || frames <= 0) return null
+        if (interval !in 250L..5000L) return missing("Sample timing gap · measuring again")
+        if (frames < 0) return missing("Display counter reset · measuring again")
+        if (frames == 0L) return missing("No new frames on this layer")
         val fps = frames * 1000.0 / interval
-        if (!FrameEvidenceValidator.validRate(fps)) return null
+        if (!FrameEvidenceValidator.validRate(fps)) return missing("Frame rate outside valid range")
         return FrameEvidence(snapshot.elapsedMs,snapshot.packageName,source.id,fps,FrameSourceType.SURFACE_LAYER,frames,interval,
             PresentationBins.between(previous.layer.histogram,layer.histogram,frames))
     }

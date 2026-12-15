@@ -52,13 +52,15 @@ class FpsModuleController(
                 runSession(select, create, true, publish)
             } catch (failure: Exception) {
                 currentCoroutineContext().ensureActive()
-                publish(null, 0.0, "FPS paused · " + failure.javaClass.simpleName)
+                publish(null, 0.0, "FPS paused · " + failure.javaClass.simpleName + " · Tap Retry in Frame monitoring")
             }
         }
     }
 
     private inner class Session(private val create: () -> FrameProvider) {
         private var provider: FrameProvider? = null
+        var waiting = "Waiting for a frame sample"
+            private set
 
         suspend fun release() {
             val old = provider ?: return
@@ -75,7 +77,15 @@ class FpsModuleController(
                 check(ready == true) { "Provider unavailable" }
                 active = fresh
             }
-            return withContext(io) { withTimeoutOrNull(1500) { active.read() } }
+            return withContext(io) {
+                val result = withTimeoutOrNull(1500) { Result.success(active.read()) }
+                waiting = when {
+                    result == null -> "FPS sample timed out"
+                    active is SurfaceFlingerTimestatsProvider -> active.waitReason
+                    else -> "Waiting for a frame sample"
+                }
+                result?.getOrNull()
+            }
         }
     }
 
@@ -86,7 +96,7 @@ class FpsModuleController(
         var ring = FrameRing()
         try {
             while (currentCoroutineContext().isActive) {
-                var message = "Waiting for a stable foreground layer"
+                var message = "Waiting for a frame sample"
                 var pause = intervalMs
                 val sample: FrameEvidence?
                 val route = withContext(io) { select() }
@@ -95,7 +105,7 @@ class FpsModuleController(
                     is FrameRoute.Wait -> { message = route.reason; null }
                     is FrameRoute.Reported -> route.reading
                     FrameRoute.Surface -> try {
-                        session.read()
+                        session.read().also { if (it == null) message = session.waiting }
                     } catch (failure: Exception) {
                         currentCoroutineContext().ensureActive()
                         if (!retry) throw failure

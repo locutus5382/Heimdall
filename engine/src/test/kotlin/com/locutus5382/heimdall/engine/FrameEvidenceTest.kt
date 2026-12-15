@@ -46,6 +46,32 @@ class FrameEvidenceTest {
         16ms=3 17ms=4
     """.trimIndent())
 
+    @Test fun switchingAppsRequiresTwoMatchingSamples() = runBlocking {
+        val fake = FakeTimestatsTransport()
+        val p = fake.provider()
+        assertTrue(p.start())
+        fake.sample = sample(1000,100)
+        assertNull(p.read())
+        assertTrue(p.waitReason.startsWith("First sample"))
+        fake.sample = sample(3000,220)
+        assertEquals(60.0, p.read()!!.fps, 0.0)
+        fun other(t: Long, n: Long) = sample(t,n).let {
+            it.copy(packageName="com.other.app", text=it.text.replace("com.test.game","com.other.app"))
+        }
+        fake.sample = other(5000,1000)
+        assertNull(p.read())
+        assertTrue(p.waitReason.startsWith("App changed"))
+        fake.sample = other(7000,1060)
+        assertEquals(30.0,p.read()!!.fps,0.0)
+        fake.sample = other(9000,1060)
+        assertNull(p.read())
+        assertTrue(p.waitReason.startsWith("No new frames"))
+        fake.sample = other(11000,4)
+        assertNull(p.read())
+        assertTrue(p.waitReason.startsWith("Display counter reset"))
+        p.stop()
+    }
+
     @Test fun layerSelection() {
         val s = sample(1000,90)
         val layer = requireNotNull(TimestatsParser.match(s))

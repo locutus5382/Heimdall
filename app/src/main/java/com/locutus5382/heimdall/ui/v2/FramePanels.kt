@@ -25,17 +25,35 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 
 // A preference listener needs no coroutine while monitoring is disabled.
 @Composable
-internal fun fpsEnabled(): Boolean {
+private fun frameFlag(key: String, fallback: Boolean): Boolean {
     val settings = FrameMonitor.prefs(LocalContext.current.applicationContext)
-    var enabled by remember { mutableStateOf(settings.getBoolean("enabled",false)) }
-    DisposableEffect(settings) {
-        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
-            if (key == "enabled") enabled = prefs.getBoolean("enabled",false)
+    var value by remember(settings,key) { mutableStateOf(settings.getBoolean(key,fallback)) }
+    DisposableEffect(settings,key) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, changed ->
+            if (changed == key || changed == null) value = prefs.getBoolean(key,fallback)
         }
         settings.registerOnSharedPreferenceChangeListener(listener)
+        value = settings.getBoolean(key,fallback)
         onDispose { settings.unregisterOnSharedPreferenceChangeListener(listener) }
     }
-    return enabled
+    return value
+}
+
+@Composable
+internal fun fpsEnabled() = frameFlag("enabled",false)
+
+@Composable
+internal fun hudFpsEnabled() = fpsEnabled() && frameFlag("hud",true)
+
+@Composable
+internal fun HudFpsSwitch() {
+    if (!fpsEnabled()) return
+    val context = LocalContext.current.applicationContext
+    val visible = frameFlag("hud",true)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Show FPS in HUD",Modifier.weight(1f),color = V2Palette.text)
+        Switch(checked = visible, onCheckedChange = { FrameMonitor.setHudVisible(context,it) })
+    }
 }
 
 @Composable
@@ -69,6 +87,9 @@ internal fun FrameSettings() {
         Text("Preview here or monitor during recording. Surface-layer FPS requires a connected transport. Saved readings include package names.",
             color = V2Palette.muted,fontSize = 12.sp)
         if (enabled) {
+            HudFpsSwitch()
+            Text("The expanded HUD shows FPS during recording. A dash means no valid reading yet.",
+                color=V2Palette.muted,fontSize=12.sp)
             val live by FrameMonitor.live.collectAsStateWithLifecycle()
             val status by FrameMonitor.statusText.collectAsStateWithLifecycle()
             var source by remember { mutableStateOf(FrameMonitor.mode(context)) }
@@ -101,7 +122,7 @@ internal fun FrameSettings() {
                 Text("Presented FPS unavailable. Select Automatic or ClusterTune.",color = V2Palette.muted)
             Text("Automatic checks ClusterTune first. Auto Tune reports its tuned app. Its reading age and foreground status are unverified.",
                 color=V2Palette.muted,fontSize=11.sp)
-            for ((key,label) in listOf("save" to "Save FPS with runs","hud" to "Show FPS in HUD",
+            for ((key,label) in listOf("save" to "Save FPS with runs",
                 "dashboard" to "Show FPS on Live")) {
                 var value by remember(key) { mutableStateOf(settings.getBoolean(key,true)) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -109,7 +130,6 @@ internal fun FrameSettings() {
                     Switch(checked=value,onCheckedChange = {
                         settings.edit().putBoolean(key,it).apply()
                         value = it
-                        if (key == "hud") FrameMonitor.setHudVisible(it)
                     })
                 }
             }
@@ -145,9 +165,14 @@ internal fun FrameSettings() {
 
 @Composable
 internal fun LiveFps(session: Long) {
-    if (!fpsEnabled() || !FrameMonitor.prefs(LocalContext.current).getBoolean("dashboard",true)) return
+    if (!fpsEnabled() || !frameFlag("dashboard",true)) return
     val current by FrameMonitor.live.collectAsStateWithLifecycle()
-    val reading = current?.takeIf { it.session == session } ?: return
+    val reading = current?.takeIf { it.session == session }
+    if (reading == null) {
+        val reason by FrameMonitor.statusText.collectAsStateWithLifecycle()
+        Text("FPS — · $reason", color=V2Palette.muted,fontSize=12.sp)
+        return
+    }
     val label = if (reading.value.origin == FrameSourceType.SURFACE_LAYER) "Presented" else "ClusterTune"
     Text("$label · ${formatV2Number(reading.value.fps)} FPS    Recent mean ${formatV2Number(reading.mean)}    ${reading.value.app}",
         color=V2Palette.cyan,fontSize=13.sp)

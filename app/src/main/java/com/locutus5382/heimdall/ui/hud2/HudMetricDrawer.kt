@@ -99,6 +99,7 @@ private fun Setting(label: String, active: Boolean, description: String = label,
 
 @Composable
 private fun Metrics(p: HudProfile, selected: List<HudMetric>, save: (HudProfile) -> Unit) {
+    com.locutus5382.heimdall.ui.v2.HudFpsSwitch()
     val presets = remember(p) { HudMetricPreset.entries.associateWith { it.applyTo(p) } }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(4.dp)) {

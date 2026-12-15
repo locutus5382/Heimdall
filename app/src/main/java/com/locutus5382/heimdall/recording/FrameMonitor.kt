@@ -57,7 +57,8 @@ internal object FrameMonitor {
         if (session == null) refresh(context)
     }
 
-    fun setHudVisible(visible: Boolean) {
+    fun setHudVisible(context: Context, visible: Boolean) {
+        prefs(context).edit().putBoolean("hud",visible).apply()
         live.value = live.value?.copy(show = visible)
     }
 

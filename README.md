@@ -1,10 +1,15 @@
-# Heimdall 1.0.0-rc1 / Build 60
+# Heimdall 1.0.0-rc2 / Build 61
+
+Enable monitoring under **Tools → Frame monitoring**. The **Show FPS in HUD** switch is also available in **HUD Studio → Metrics** and in the expanded overlay's metric drawer. It changes visibility independently of saving. During a recording, **FPS —** means no current reading. The minimized timer stays compact.
+
+For an app-switch check, record a moving game scene and then switch to another app and back. Presented FPS requires two consecutive valid samples for one foreground app and layer. Check Live or Frame monitoring for the current reason when no reading is available. If FPS is paused, tap Retry under Frame monitoring. Opening Heimdall can itself change the foreground app.
+
 
 Choose **HUD Studio → Appearance → Gameplay renderer → Native Canvas** to test the Android View overlay. Automatic keeps Compose during validation. See [B60 native HUD and Odin QA](docs/B60-NATIVE-HUD.md) for the controls, build instructions and memory comparison.
 
 See [B59 analysis and Runs QA](docs/B59-ANALYSIS.md) for recording selection, shared FPS windows and export behavior.
 
-Build 60 retains **Tools → Frame monitoring → Enable FPS monitoring**. It defaults to off. Switch it off during a run to clear the live reading and cancel polling without stopping device telemetry. Already saved data stays with the run.
+Build 61 retains **Tools → Frame monitoring → Enable FPS monitoring**. It defaults to off. Switch it off during a run to clear the live reading and cancel polling without stopping device telemetry. Already saved data stays with the run.
 
 - While enabled, the visible settings page previews the provider. Only a recording can save readings or show them on the recording HUD. The module sleeps outside both lifetimes. Saving and HUD visibility are independent.
 - See [B58 monitoring and Odin acceptance](docs/B58-MONITORING.md). The standard checkout has no transport. Only a discovered optional transport exposes the consent setting. Automatic checks Auto Tune before starting the presented FPS source.

@@ -45,7 +45,10 @@ internal class NativeHudHost(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val fpsPrefs = FrameMonitor.prefs(context)
     private val fpsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "enabled") syncFps()
+        if (key == "enabled" || key == "hud") {
+            syncFps()
+            refreshDrawer()
+        }
     }
     private var frameJob: Job? = null
     private var state = Hud2Snapshot(0, 0, 0, null)
@@ -236,7 +239,7 @@ internal class NativeHudHost(
     }
 
     private fun syncFps(reset: Boolean = false) {
-        val show = state.phase == Hud2Phase.RECORDING && !dock && fpsPrefs.getBoolean("enabled", false)
+        val show = state.phase == Hud2Phase.RECORDING && !dock && fpsPrefs.getBoolean("enabled", false) && fpsPrefs.getBoolean("hud", true)
         if (!show || reset) {
             frameJob?.cancel()
             frameJob = null
@@ -245,8 +248,9 @@ internal class NativeHudHost(
         if (show && frameJob == null) frameJob = scope.launch {
             FrameMonitor.live.collect { live ->
                 val label = live?.let { state.frameLabel(it.session, it.show, it.value) }
-                fps.visibility = if (label == null) GONE else VISIBLE
-                if (label != null && label != fps.text) fps.text = label
+                val display = label ?: "FPS —"
+                fps.visibility = VISIBLE
+                if (display != fps.text) fps.text = display
             }
         }
     }
@@ -269,6 +273,7 @@ internal class NativeHudHost(
         }
         action("") { store.savePositionLock(!store.positionLocked()) }
         action("Hide HUD") { store.setEnabled(false) }
+        action("") { FrameMonitor.setHudVisible(context, !fpsPrefs.getBoolean("hud",true)) }
         body.addView(actions)
         val list = ListView(context)
         list.adapter = object : BaseAdapter() {
@@ -306,6 +311,10 @@ internal class NativeHudHost(
         selected = config!!.selectedMetrics()
         val actions = body.getChildAt(0) as LinearLayout
         (actions.getChildAt(0) as TextView).text = if (pinned) "Unpin" else "Pin position"
+        (actions.getChildAt(2) as TextView).apply {
+            visibility = if (fpsPrefs.getBoolean("enabled",false)) VISIBLE else GONE
+            text = if (fpsPrefs.getBoolean("hud",true)) "FPS ON" else "FPS OFF"
+        }
         ((body.getChildAt(1) as ListView).adapter as BaseAdapter).notifyDataSetChanged()
     }
 
