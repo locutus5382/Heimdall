@@ -1,7 +1,10 @@
-# Horizon QA / Build 37
+# Horizon QA / Build 38
 
-**Version 0.9.17-horizon-qa** is ready for local compilation and Odin testing. Android compilation and device performance remain unverified.
+**Version 0.9.18-horizon-qa** is ready for local compilation and Odin testing. Android compilation and device performance remain unverified.
 
+- Live shows up to three recent runs while idle. Analyze opens that recording and Compare sets it as the baseline. During recording, select a trend to expand the last 60 observed samples. Gaps remain visible.
+- In Results, tap a card with a peak time to move the shared cursor to that reading. The charts show nearby bucket averages, so a raw peak can exceed the plotted value.
+- Runs combines search and status filters in landscape. Clear removes the search term without changing the filter.
 - Record and Stop share one HUD slot. Look for a circle to start, a square to save, and an open padlock to restore touch controls.
 - Analysis opens with four measurements and synchronized charts. Tap a chart heading for overlays, the run number to switch recordings, or Zoom & details to step through samples.
 - Check control spacing and touch-through over a bright game and a dark launcher. Check A/B conditions, controller focus and chart labels at larger font scales.
@@ -14,7 +17,7 @@
 
 Run `bash scripts/build_odin_qa.sh` from a clean checkout of `qa/v097-mac-local` with JDK 17, Android SDK 36, Build Tools 36.0.0 and Python 3.9+. Use `--install` with a connected Odin to update the existing installation. Keep your local debug signing key.
 
-1. In Tools, check Build 37 and the revision against your checkout. Test shoulder navigation, text entry and Back.
+1. In Tools, check Build 38 and the revision against your checkout. Test shoulder navigation, text entry and Back.
 2. Start a HUD recording over a game. Change presets, restore Custom and reorder readings. Lock, unlock, minimize, restore and hide the HUD. Verify one continuous saved run.
 3. Start another run. Tap Stop twice quickly and verify that only the current run is finalized. Start a third run and verify that it remains active.
 4. Compare two saved runs. Send Heimdall to the background, then return. Reload charts if offered and check that the run IDs and selected windows are unchanged.
@@ -60,7 +63,7 @@ does **not** estimate FPS, modify device frequencies, require root or upload dat
 
 **Consolidated local QA branch:** [`qa/v097-mac-local`](https://github.com/locutus5382/Heimdall/tree/qa/v097-mac-local)  
 **Application ID:** `com.locutus5382.heimdall`  
-**Current source version:** `0.9.17-horizon-qa` (versionCode 37)
+**Current source version:** `0.9.18-horizon-qa` (versionCode 38)
 **Status as of 14 December 2026:** Odin QA candidate, **not** a public release or an
 Odin 2 Portal hardware-verified release.
 

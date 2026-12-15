@@ -139,12 +139,19 @@ class MainActivity : ComponentActivity() {
                         BifrostV2Destination.LIVE -> {
                             val current by dashboard.uiState.collectAsStateWithLifecycle()
                             V2LiveScreen(
-                            state = current,
-                            onStart = startRecording,
-                            onStop = stopRecording,
-                            onAnalyze = { navigate(BifrostV2Destination.ANALYZE) },
-                            onRuns = { navigate(BifrostV2Destination.RUNS) },
-                            onTools = { navigate(BifrostV2Destination.TOOLS) },
+                                state = current,
+                                sessions = sessions,
+                                onStart = startRecording,
+                                onStop = stopRecording,
+                                onAnalyze = { id ->
+                                    sessions.focusSession(id)
+                                    navigate(BifrostV2Destination.ANALYZE)
+                                },
+                                onCompare = { id ->
+                                    compare.selectBaselineFromSessions(id)
+                                    navigate(BifrostV2Destination.COMPARE)
+                                },
+                                onRuns = { navigate(BifrostV2Destination.RUNS) },
                             )
                         }
                         BifrostV2Destination.ANALYZE -> V2AnalyticsScreen(

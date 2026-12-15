@@ -27,6 +27,10 @@ class BifrostV2NavigationAndroidTest {
     @Test fun recorderControlsAndAnalyticsHaveDirectPaths() {
         compose.onNodeWithText("Live observatory").assertExists()
         compose.onNodeWithText("START").assertExists()
+        compose.onNodeWithText("Recent runs").assertExists()
+        compose.onNodeWithText("All runs  ›").performClick()
+        compose.onNodeWithText("Find loaded runs by ID or date").assertExists()
+        compose.onNodeWithContentDescription("Navigate to Live").performClick()
         compose.onNodeWithText("STOP & SAVE").assertDoesNotExist()
         compose.onNodeWithContentDescription("Navigate to Analyze").performClick()
         compose.onNodeWithText("Analysis").assertExists()
@@ -94,5 +98,15 @@ class BifrostV2NavigationAndroidTest {
         assertEquals(80.0, point.reading(2)!!, 0.0)
         assertEquals(4.0, point.reading(3)!!, 0.0)
         assertNull(livePoint(sample.copy(batteryPlugged = true)).watts)
+    }
+
+    @Test fun liveRangesUsePercentBoundsAndPreserveMissingSensors() {
+        val points = listOf(LivePoint(0, 3.0, null, 41.0, 0.0),
+            LivePoint(3000, 15.0, null, 42.0, 1.0))
+        assertEquals(0.0 to 100.0, liveRange(points, 0))
+        assertNull(liveRange(points, 1))
+        assertEquals(40.0 to 43.0, liveRange(points, 2))
+        assertEquals(0.0, liveRange(points, 3)!!.first, 0.0)
+        assertNull(liveRange(emptyList(), 2))
     }
 }

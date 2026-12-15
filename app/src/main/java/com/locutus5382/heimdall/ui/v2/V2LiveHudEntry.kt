@@ -120,18 +120,20 @@ internal fun V2LiveHudEntry(compact: Boolean = false, onSettings: () -> Unit) {
         }
     }
     V2Surface {
-        Text("IN-GAME HUD", color = V2Palette.cyan,
-            fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-        Text(when {
-            !permission -> "Overlay access required"
-            missingHud -> "Disconnected · Restore HUD"
-            armed -> "Ready in game"
-            else -> "Off"
-        },
-            color = V2Palette.muted, fontSize = 11.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("In-game HUD", color = V2Palette.cyan,
+                fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            Text(when {
+                !permission -> "Overlay access required"
+                missingHud -> "Disconnected · Restore HUD"
+                armed -> "Ready in game"
+                else -> "Off"
+            },
+                color = V2Palette.muted, fontSize = 11.sp)
+        }
         Row(Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = {
+            Button(enabled = armed || permission, onClick = {
                 permission = Settings.canDrawOverlays(context)
                 // Disarm must remain reachable even after Android revokes
                 // overlay permission; only new ARM requires permission.
@@ -150,11 +152,11 @@ internal fun V2LiveHudEntry(compact: Boolean = false, onSettings: () -> Unit) {
                     fontSize = 12.sp)
             }
             HorizonAction(onClick = onSettings, modifier = Modifier.weight(1f)) {
-                Text("HUD SETTINGS", fontSize = 12.sp)
+                Text("HUD Studio", fontSize = 12.sp)
             }
         }
-        if (compact) androidx.compose.material3.TextButton(onClick = { detailsOpen = !detailsOpen }) {
-            Text(if (detailsOpen) "HIDE QUICK SETTINGS" else "QUICK SETTINGS SETUP", fontSize = 10.sp)
+        if (compact) HorizonAction(onClick = { detailsOpen = !detailsOpen }) {
+            Text(if (detailsOpen) "Hide tile setup" else "Quick Settings  ▾", fontSize = 10.sp)
         }
         if (detailsOpen) {
         HorizonAction(onClick = {

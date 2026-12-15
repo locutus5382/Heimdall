@@ -1,8 +1,6 @@
 package com.locutus5382.heimdall.ui.v2
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.mutableStateListOf
 import com.locutus5382.heimdall.ui.hud2.batteryDischargeW
 import androidx.compose.foundation.background
@@ -116,19 +114,15 @@ internal fun V2Value(
     }
 }
 
-/**
- * Landscape-first observatory. A narrow recording/control pane anchors the
- * left; all live sensor evidence is readable without a long scroll. The same
- * components stack naturally on narrower Android screens.
- */
 @Composable
 internal fun V2LiveScreen(
     state: DashboardUiState,
+    sessions: SessionScreenViewModel,
     onStart: () -> Unit,
     onStop: () -> Unit,
-    onAnalyze: () -> Unit,
+    onAnalyze: (Long) -> Unit,
+    onCompare: (Long) -> Unit,
     onRuns: () -> Unit,
-    onTools: () -> Unit,
 ) {
     var hudSettingsOpen by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = hudSettingsOpen) { hudSettingsOpen = false }
@@ -152,7 +146,11 @@ internal fun V2LiveScreen(
                 Box(Modifier.weight(1f)) {
                     V2PageTitle("Live observatory")
                 }
-                HorizonAction(onClick = { hudSettingsOpen = true }) { Text("HUD Studio") }
+                val start = recording?.startedElapsedMs
+                if (start != null) RecordingClock(start)
+                else Text(state.testProfile.title, color = V2Palette.muted, fontSize = 12.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End)
             }
             if (wideLayout) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -163,8 +161,15 @@ internal fun V2LiveScreen(
                 V2RecorderCard(state, recording, onStart, onStop)
                 V2LiveHudEntry(compact = true) { hudSettingsOpen = true }
             }
-            V2LiveMetrics(recording)
-            V2TestContextCard(state, onAnalyze, onRuns, onTools)
+            if (recording != null) {
+                V2LiveMetrics(recording)
+            } else if (state.status is RecorderStatus.Idle || state.status is RecorderStatus.Finished) {
+                RecentRuns(sessions, (state.status as? RecorderStatus.Finished)?.sessionId ?: 0L,
+                    onAnalyze, onCompare, onRuns)
+            }
+            if (state.testProfile.details.isNotBlank()) {
+                Text(state.testProfile.details, color = V2Palette.subtle, fontSize = 11.sp)
+            }
         }
     }
 }
@@ -179,7 +184,7 @@ private fun V2RecorderCard(
     V2Surface {
         val status = when (state.status) {
             is RecorderStatus.Recording -> "RECORDING"
-            is RecorderStatus.Finished -> "SAVED"
+            is RecorderStatus.Finished -> if (state.status.reason == "COMPLETED") "SAVED" else "INTERRUPTED"
             is RecorderStatus.Stopping, is RecorderStatus.Saving -> "SAVING"
             is RecorderStatus.NeedsAttention -> "REVIEW NEEDED"
             RecorderStatus.Preparing -> "STARTING"
@@ -200,23 +205,14 @@ private fun V2RecorderCard(
                 when (val s = state.status) {
                     is RecorderStatus.Recording -> "#" + s.sessionId
                     is RecorderStatus.Finished -> "#" + s.sessionId
-                    else -> "LOCAL"
+                    else -> ""
                 },
                 color = V2Palette.muted, fontSize = 11.sp
             )
         }
-        if (state.status !is RecorderStatus.Idle) Text(
-            when (val s = state.status) {
-                is RecorderStatus.Recording ->
-                    s.persistedSamples.toString() + " samples saved"
-                is RecorderStatus.Finished ->
-                    s.samples.toString() + " samples completed"
-                is RecorderStatus.NeedsAttention -> "Recording requires review"
-                is RecorderStatus.Stopping, is RecorderStatus.Saving ->
-                    "Finishing the current recording"
-                else -> "Ready to observe a test session"
-            },
-            color = V2Palette.text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        if (recording != null) {
+            Text("${recording.persistedSamples} samples saved", color = V2Palette.text, fontSize = 13.sp)
+        }
         val canStart = state.status is RecorderStatus.Idle ||
             state.status is RecorderStatus.Finished ||
             (state.status is RecorderStatus.NeedsAttention && state.status.sessionId == null)
@@ -263,34 +259,6 @@ private fun V2SamplingMode(state: DashboardUiState) {
     }
 }
 
-@Composable
-private fun V2TestContextCard(
-    state: DashboardUiState,
-    onAnalyze: () -> Unit,
-    onRuns: () -> Unit,
-    onTools: () -> Unit,
-) {
-    V2Surface {
-        Text("TEST CONTEXT", color = V2Palette.amber, fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.sp, fontSize = 11.sp)
-        Text(state.testProfile.title, color = V2Palette.text,
-            fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-        Text(state.testProfile.details, color = V2Palette.muted,
-            fontSize = 11.sp, maxLines = 2)
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            HorizonAction(onClick = onAnalyze, modifier = Modifier.weight(1f)) {
-                Text("DUKO", color = V2Palette.cyan, fontSize = 11.sp)
-            }
-            HorizonAction(onClick = onRuns, modifier = Modifier.weight(1f)) {
-                Text("RUNS", color = V2Palette.text, fontSize = 11.sp)
-            }
-            HorizonAction(onClick = onTools, modifier = Modifier.weight(1f)) {
-                Text("TOOLS", color = V2Palette.amber, fontSize = 11.sp)
-            }
-        }
-    }
-}
-
 /** Avoid retaining the per-core and policy maps of sixty full device samples. */
 internal data class LivePoint(val time: Long, val cpu: Double?, val gpu: Double?,
     val temperature: Double?, val watts: Double?) {
@@ -311,19 +279,21 @@ internal fun livePoint(sample: DeviceSample): LivePoint = LivePoint(
 )
 
 @Composable
-private fun V2LiveMetrics(recording: RecorderStatus.Recording?) {
-    val sample = recording?.last
+private fun V2LiveMetrics(recording: RecorderStatus.Recording) {
+    val sample = recording.last
     val current = remember(sample) { sample?.let(::livePoint) }
-    val recent = remember(recording?.sessionId) { mutableStateListOf<LivePoint>() }
-    LaunchedEffect(recording?.sessionId, current) {
+    val recent = remember(recording.sessionId) { mutableStateListOf<LivePoint>() }
+    LaunchedEffect(recording.sessionId, current) {
         if (current != null && current.time > (recent.lastOrNull()?.time ?: -1L)) {
             if (recent.size == 60) recent.removeAt(0)
             recent.add(current)
         }
     }
+    val points = recent.toList()
+    val ranges = remember(points) { List(4) { liveRange(points, it) } }
     var focus by rememberSaveable { mutableStateOf(0) }
     var details by rememberSaveable { mutableStateOf(false) }
-    val labels = remember { listOf("CPU LOAD", "GPU LOAD", "CPU TEMP", "BAT DRAW") }
+    val labels = remember { listOf("CPU load", "GPU load", "CPU temp", "Battery draw") }
     val units = remember { listOf("%", "%", "°C", " W") }
     val colors = remember { listOf(V2Palette.orange, V2Palette.cobalt, V2Palette.yellow, Color(0xFF61D8ED)) }
     fun display(v: Double?, i: Int) = v?.let { formatV2Number(it, if (i < 2) 0 else 1) + units[i] } ?: "—"
@@ -338,54 +308,38 @@ private fun V2LiveMetrics(recording: RecorderStatus.Recording?) {
                             .horizonCard(colors[i], active)
                             .v2FocusOutline().selectable(selected = active, role = Role.Tab, onClick = { focus = i })
                             .padding(10.dp)) {
-                            Text(labels[i], color = V2Palette.muted, fontSize = 11.sp)
+                            Text(labels[i] + if (active) "  •" else "", color = V2Palette.muted,
+                                fontSize = 11.sp, lineHeight = 14.sp)
                             Text(display(current?.reading(i), i), color = colors[i], fontSize = 21.sp,
                                 fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+                            val range = ranges[i]
+                            if (range != null && points.size > 1)
+                                LiveTrace(points, i, recording.intervalMs, colors[i], range, small = true)
+                            else Spacer(Modifier.height(23.dp))
                         }
                     }
                 }
             }
         }
     }
-    if (recording != null) V2Surface {
-        val points = recent.toList()
+    V2Surface {
         val span = (points.lastOrNull()?.time ?: 0L) - (points.firstOrNull()?.time ?: 0L)
-        val valid = remember(points, focus) { points.mapNotNull { it.reading(focus) } }
-        Text(labels[focus] + "   ·   Last " + formatV2Time(span),
-            color = V2Palette.text, fontSize = 12.sp)
-        if (span <= 0L || valid.isEmpty()) {
+        val range = ranges[focus]
+        if (span <= 0L || range == null) {
             Text(if (points.size < 2) "Waiting for readings…" else "No readings for this metric",
                 color = V2Palette.muted, fontSize = 12.sp)
         } else {
-            val low = minOf(0.0, valid.minOrNull() ?: 0.0)
-            val high = if (focus < 2) 100.0 else maxOf(1.0, kotlin.math.ceil(valid.maxOrNull() ?: 1.0))
-            Text("Scale  ${display(low, focus)} – ${display(high, focus)}", color = V2Palette.muted, fontSize = 11.sp)
-            Canvas(Modifier.fillMaxWidth().height(96.dp).padding(4.dp)) {
-                for (n in 0..4) {
-                    val y = size.height * n / 4f
-                    drawLine(V2Palette.divider, Offset(0f, y), Offset(size.width, y))
-                }
-                var previous: Offset? = null
-                var lastTime = 0L
-                points.forEach { point ->
-                    val stamp = point.time
-                    val dot = point.reading(focus)?.let {
-                        Offset(size.width * ((stamp - points.first().time).toDouble() / span).toFloat(),
-                            size.height * ((high - it) / (high - low)).toFloat())
-                    }
-                    if (dot != null) {
-                        if (stamp - lastTime <= recording.intervalMs * 2) {
-                            previous?.let { drawLine(colors[focus], it, dot, 2.dp.toPx()) }
-                        }
-                        drawCircle(colors[focus], 2.dp.toPx(), dot)
-                    }
-                    previous = dot
-                    lastTime = stamp
-                }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(labels[focus] + " · " + formatV2Time(span), color = colors[focus],
+                    fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Scale  ${display(range.first, focus)} – ${display(range.second, focus)}",
+                    color = V2Palette.muted, fontSize = 11.sp)
             }
+            LiveTrace(points, focus, recording.intervalMs, colors[focus], range, small = false)
         }
-        if (focus == 3) Text("Battery discharge covers the entire device.", color = V2Palette.muted, fontSize = 11.sp)
-    } else Text("Start a recording to see live history.", color = V2Palette.muted, fontSize = 12.sp)
+        if (focus == 3) Text("Whole-device discharge", color = V2Palette.muted, fontSize = 11.sp)
+    }
     fun clock(x: Long?) = x?.takeIf { it > 0 }?.let { "$it MHz" } ?: "—"
     fun temp(x: Double?) = display(x?.takeIf { it in -30.0..150.0 }, 2)
     val ram = sample?.availableMemoryMiB?.takeIf { it >= 0 }?.let { formatV2Number(it / 1024.0) + " GiB" } ?: "—"
@@ -436,27 +390,44 @@ internal fun V2RunsScreen(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
-            V2PageTitle("Runs")
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                V2PageTitle("Runs")
+                Text("${shown.size} / ${state.history.size}", color = V2Palette.muted,
+                    fontSize = 12.sp, modifier = Modifier.weight(1f))
+                HorizonAction({ longestFirst = !longestFirst }) {
+                    Text(if (longestFirst) "Longest ↓" else "Newest ↓")
+                }
+                HorizonAction(onClick = model::reload) { Text("Refresh") }
+            }
         }
         item {
-            V2Surface {
+            val search: @Composable () -> Unit = {
                 OutlinedTextField(value = query, onValueChange = { query = it.take(80) },
-                    label = { Text("Find loaded runs by ID or date") }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth())
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    label = { Text("Find loaded runs by ID or date", fontSize = 12.sp) }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    trailingIcon = if (query.isBlank()) null else {
+                        { HorizonAction({ query = "" }) { Text("Clear") } }
+                    })
+            }
+            val filters: @Composable () -> Unit = {
+                Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("All", "Completed", "Interrupted").forEach { mode ->
                         HorizonChoice(selected = mode == filter, onClick = { filter = mode },
                             label = { Text(mode) })
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(shown.size.toString() + " of " + state.history.size + " loaded runs",
-                        color = V2Palette.muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                    androidx.compose.material3.TextButton(onClick = { longestFirst = !longestFirst }) {
-                        Text(if (longestFirst) "Longest ↓" else "Newest ↓", fontSize = 12.sp)
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth >= 600.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.weight(1f)) { search() }
+                        Box(Modifier.weight(1f)) { filters() }
                     }
-                    HorizonAction(onClick = model::reload) { Text("REFRESH") }
+                } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    search()
+                    filters()
                 }
             }
         }

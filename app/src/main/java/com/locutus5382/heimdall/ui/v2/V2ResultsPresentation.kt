@@ -1,6 +1,6 @@
 package com.locutus5382.heimdall.ui.v2
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.locutus5382.heimdall.engine.duko.TimedSignalSummary
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,27 +31,43 @@ import com.locutus5382.heimdall.recording.SavedSession
 /** Results-first, evidence-qualified, no fictitious benchmark score/FPS. */
 private data class ResultFact(
     val title: String, val value: String, val detail: String, val color: Color,
+    val signal: TimedSignalSummary?,
 )
 private fun loadFact(title: String, analysis: DukoMetricAnalysis?,
-    p95: Boolean, tint: Color,
+    signal: TimedSignalSummary?, tint: Color,
 ): ResultFact {
-    val value = if (p95) analysis?.p95 else analysis?.median
+    val value = analysis?.median
     return ResultFact(title,
         value?.let { formatV2Number(it) + "%" } ?: "—",
         "Coverage " + formatV2Number(analysis?.coverage?.times(100.0), 0) + "%",
-        tint)
+        tint, signal)
 }
 @Composable
-private fun ResultFactCard(fact: ResultFact) {
+private fun ResultFactCard(fact: ResultFact, report: DukoFoundationReport) {
+    val cursor = LocalV2SharedTimeCursor.current
+    val signal = fact.signal
+    val stamp = signal?.maxAtMs?.takeIf {
+        it in report.window.startMs..report.window.endMs && signal.maximum?.isFinite() == true
+    }
+    val jump = if (stamp != null && cursor != null && report.window.durationMs > 0) {
+        Modifier.v2FocusOutline().clickable(onClickLabel = "Inspect recorded maximum") {
+            cursor.onChange(windowFractionForTime(report.window, stamp))
+        }
+    } else Modifier
+    val caption = if (stamp != null && signal != null && cursor != null && report.window.durationMs > 0) {
+        val at = "+" + formatV2Time(stamp - report.window.startMs)
+        if (signal.label == "CPU TEMP") "Inspect at $at ›"
+        else "Peak ${formatV2Number(signal.maximum)}${signal.unit} · $at ›"
+    } else fact.detail
     Column(Modifier.fillMaxWidth()
-        .horizonCard(fact.color, raised = true)
+        .horizonCard(fact.color, raised = true).then(jump)
         .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(fact.title, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold,
             color = V2Palette.muted, maxLines = 1)
         Text(fact.value, fontSize = 20.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace,
             color = fact.color, maxLines = 1)
-        if (fact.detail.isNotBlank()) Text(fact.detail, fontSize = 10.sp, lineHeight = 13.sp, color = V2Palette.subtle, maxLines = 1)
+        if (caption.isNotBlank()) Text(caption, fontSize = 10.sp, lineHeight = 13.sp, color = V2Palette.muted, maxLines = 1)
     }
 }
 @Composable
@@ -60,10 +76,10 @@ internal fun V2ResultsHero(report: DukoFoundationReport) {
     val gpu = report.integrity.metrics[DukoMetric.GPU_LOAD]
     val cpuTemp = report.integrity.metrics[DukoMetric.CPU_TEMPERATURE]
     val facts = listOf(
-        loadFact("CPU median", cpu, false, V2Palette.cyan),
-        loadFact("GPU median", gpu, false, V2Palette.violet),
-        ResultFact("Peak CPU temp", cpuTemp?.maximum?.let { formatV2Number(it) + "°C" } ?: "—", "GPU peak " + formatV2Number(report.integrity.metrics[DukoMetric.GPU_TEMPERATURE]?.maximum) + "°C", V2Palette.amber),
-        ResultFact("Mean battery draw", report.energy.timeWeightedDischargeWatts?.let { formatV2Number(it) + " W" } ?: "—", formatV2Time(report.window.durationMs) + " measured", Color(0xFF81DBE9)),
+        loadFact("CPU median", cpu, report.timelines["CPU LOAD"], V2Palette.cyan),
+        loadFact("GPU median", gpu, report.timelines["GPU LOAD"], V2Palette.violet),
+        ResultFact("Peak CPU temp", cpuTemp?.maximum?.let { formatV2Number(it) + "°C" } ?: "—", "GPU peak " + formatV2Number(report.integrity.metrics[DukoMetric.GPU_TEMPERATURE]?.maximum) + "°C", V2Palette.amber, report.timelines["CPU TEMP"]),
+        ResultFact("Mean battery draw", report.energy.timeWeightedDischargeWatts?.let { formatV2Number(it) + " W" } ?: "—", formatV2Time(report.window.durationMs) + " range", Color(0xFF81DBE9), report.timelines["BATTERY DISCHARGE POWER"]),
     )
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val perRow = if (maxWidth >= 520.dp) 4 else 2
@@ -72,7 +88,7 @@ internal fun V2ResultsHero(report: DukoFoundationReport) {
                 Row(Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     group.forEach { fact ->
-                        Box(Modifier.weight(1f)) { ResultFactCard(fact) }
+                        Box(Modifier.weight(1f)) { ResultFactCard(fact, report) }
                     }
                 }
             }
