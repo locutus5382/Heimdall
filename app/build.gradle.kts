@@ -19,8 +19,8 @@ android {
         applicationId = "com.locutus5382.heimdall"
         minSdk = 31
         targetSdk = 36
-        versionCode = 59
-        versionName = "0.9.50-bifrost-qa"
+        versionCode = 60
+        versionName = "1.0.0-rc1"
         resValue("string", "heimdall_build_revision", heimdallBuildRevision)
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Only the minified instrumentation APK references JDK annotation APIs.
@@ -65,6 +65,7 @@ android {
     composeOptions { kotlinCompilerExtensionVersion = "1.5.15" }
 }
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation(project(":engine"))
     if (rootProject.findProject(":fps-transport-plugin") != null) {
         implementation(project(":fps-transport-plugin"))

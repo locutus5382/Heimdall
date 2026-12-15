@@ -37,9 +37,9 @@ import com.locutus5382.heimdall.ui.hud2.Hud2Snapshot
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
- * Single owner for one Compose HUD and its independent unlock icon.
+ * Single owner for one gameplay HUD and its independent unlock icon.
  * No sensors, no new recorder, no per-frame timer. Pref changes and actual
- * persisted-recorder states feed immutable Compose snapshots.
+ * persisted-recorder states feed immutable HUD snapshots.
  *
  * PULSE informs Compose/lifecycle/visibility, but this owner fixes the unsafe
  * clear-on-failed-detach pattern: an attached owner is NEVER forgotten.
@@ -59,7 +59,7 @@ internal class ComposeHudOverlay(context: Context) :
     private var anchor = store.anchor()
     private val safety = HudSafetyAlertEngine()
     private val history = HudTelemetryHistory(60)
-    private var host: ComposeHudHost? = null
+    private var host: GameplayHudHost? = null
     private var params: WindowManager.LayoutParams? = null
     private var unlock: TextView? = null
     private var unlockParams: WindowManager.LayoutParams? = null
@@ -164,7 +164,7 @@ internal class ComposeHudOverlay(context: Context) :
                 startTapGate.reset()
                 stopTapGate.reset()
             }
-            if (currentProfile.showGraph) history.add(recording.sessionId, recording.last)
+            if (currentProfile.showGraph && !minimized.value) history.add(recording.sessionId, recording.last)
             else history.clear()
             val timestamp = recording.last?.observedElapsedMs
             if (timestamp != null && timestamp > lastAlertSampleElapsedMs) {
@@ -252,9 +252,14 @@ internal class ComposeHudOverlay(context: Context) :
         HudWindowStatusHub.publish(truth)
         GameplayMemory.mode.value = when {
             !truth.visible -> "HUD hidden"
+            host is NativeHudHost -> when {
+                minimized.value -> "Dock · Native"
+                profile.value.locked -> "Locked · Native"
+                else -> "Unlocked · Native"
+            }
             minimized.value -> "Dock"
             !profile.value.locked -> "Unlocked"
-            profile.value.canvasReadouts -> "Locked · Canvas"
+            profile.value.canvasReadouts -> "Locked · Hybrid"
             else -> "Locked · Compose"
         }
     }
@@ -267,7 +272,7 @@ internal class ComposeHudOverlay(context: Context) :
 
     // Window ownership and recorder state are independent. Once removal is
     // confirmed, a UI cleanup exception must not interrupt recorder callbacks.
-    private fun disposeDetachedHost(detached: ComposeHudHost) {
+    private fun disposeDetachedHost(detached: GameplayHudHost) {
         try {
             detached.dispose()
         } catch (problem: RuntimeException) {
@@ -284,14 +289,16 @@ internal class ComposeHudOverlay(context: Context) :
 
     private fun attach() {
         if (host != null || unlock != null || detachmentPending || disposed) return
-        val newHost = try {
-            ComposeHudHost(app)
+        val newHost: GameplayHudHost = try {
+            if (store.renderer().native) NativeHudHost(app, store, ::move, ::settle,
+                ::start, ::stop, ::minimize, ::restore)
+            else ComposeHudHost(app)
         } catch (problem: RuntimeException) {
             noteAttachFailure("PREPARE", problem)
             return
         }
         try {
-            newHost.setContent {
+            if (newHost is ComposeHudHost) newHost.setContent {
                 val snapshot by stats.collectAsState()
                 val displayedSession = snapshot.sessionId
                 val layout by profile.collectAsState()
@@ -331,7 +338,7 @@ internal class ComposeHudOverlay(context: Context) :
             x = dp(store.x())
             y = dp(store.y())
             alpha = windowAlpha(profile.value.locked)
-            title = "Heimdall Compose HUD"
+            title = "Heimdall HUD"
         }
         val result = runCatching { wm.addView(newHost.view, layout) }
         if (result.isFailure) {
@@ -366,7 +373,7 @@ internal class ComposeHudOverlay(context: Context) :
             detach()
             return
         }
-        RecorderForensics.note("HUD_ATTACHED_COMPOSE")
+        RecorderForensics.note(if (newHost is NativeHudHost) "HUD_ATTACHED_NATIVE" else "HUD_ATTACHED_COMPOSE")
         newHost.view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(view: View) {
                 if (host === newHost) publishWindowState()
@@ -408,6 +415,8 @@ internal class ComposeHudOverlay(context: Context) :
             lp.alpha = desiredAlpha
             if (!safeUpdate(h.view, lp)) return
         }
+        if (h is NativeHudHost) h.update(stats.value, config, minimized.value,
+            positionLocked.value, desiredAlpha)
         // Layout and drag callbacks already reposition the chip. Avoid querying
         // WindowMetrics for every recorder sample when the layout is unchanged.
         if (config.locked) attachUnlock() else removeUnlock()

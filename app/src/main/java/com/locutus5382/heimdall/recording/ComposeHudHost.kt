@@ -29,10 +29,10 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
  * view itself act as a lifecycle owner. Licensing/provenance of the entire
  * existing HUD remains a separate release-review gate.
  */
-internal class ComposeHudHost(context: Context) {
+internal class ComposeHudHost(context: Context) : GameplayHudHost {
     private val attachment = HudViewAttachment()
 
-    val view = ComposeView(context).also { attachment.installOwners(it) }
+    override val view = ComposeView(context).also { attachment.installOwners(it) }
 
     fun setContent(ui: @Composable () -> Unit) {
         attachment.requireUsable()
@@ -40,10 +40,10 @@ internal class ComposeHudHost(context: Context) {
     }
 
     /** Called only once WindowManager has accepted and attached this view. */
-    fun attached() = attachment.activate()
+    override fun attached() = attachment.activate()
 
     /** Called only after window removal is confirmed; safe to repeat. */
-    fun dispose() {
+    override fun dispose() {
         if (attachment.terminated) return
         try {
             view.disposeComposition()

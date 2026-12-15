@@ -68,7 +68,7 @@ GRADLE=./gradlew
 rm -f app/build/outputs/apk/leanDebug/heimdall-apk-sha256.txt
 export GITHUB_SHA="$SHA"
 printf 'Building source %s using persistent local debug signing...\n' "$SHA"
-"$GRADLE" --no-daemon --stacktrace :engine:test :app:assembleDebug :app:assembleLeanDebug :app:assembleDebugAndroidTest
+"$GRADLE" --no-daemon --stacktrace :engine:test :app:testDebugUnitTest :app:assembleDebug :app:assembleLeanDebug :app:assembleDebugAndroidTest
 # Compile the actual optimized test variant too, without requiring a device.
 "$GRADLE" --no-daemon --stacktrace -PheimdallAndroidTestBuildType=leanDebug :app:assembleLeanDebugAndroidTest
 python3 -m unittest scripts.test_verify_rc1_apk scripts.test_odin_version -v

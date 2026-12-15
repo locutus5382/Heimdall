@@ -60,7 +60,7 @@ import com.locutus5382.heimdall.ui.hud2.HeimdallHud2
 import com.locutus5382.heimdall.ui.hud2.Hud2Snapshot
 
 /**
- * Production HUD renderer inside the real Tools/Studio. Preview values are
+ * Compose preview inside Tools/Studio. Preview values are
  * deliberately marked DEMO. Recording stays independent of Studio.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -73,6 +73,7 @@ internal fun V2ComposeHudStudio() {
     var enabled by remember(store) { mutableStateOf(store.enabled()) }
     val hudWindow by HudWindowStatusHub.state.collectAsStateWithLifecycle()
     var positionLocked by remember(store) { mutableStateOf(store.positionLocked()) }
+    var renderer by remember(store) { mutableStateOf(store.renderer()) }
     var anchor by remember(store) { mutableStateOf(store.anchor()) }
     var permission by remember(context) {
         mutableStateOf(Settings.canDrawOverlays(context))
@@ -86,6 +87,7 @@ internal fun V2ComposeHudStudio() {
                 enabled = store.enabled()
                 positionLocked = store.positionLocked()
                 anchor = store.anchor()
+                renderer = store.renderer()
             }
         }
         store.prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -211,9 +213,19 @@ internal fun V2ComposeHudStudio() {
             HorizonChoice(selected = config.textShadow, onClick = {
                 store.save(config.copy(textShadow = !config.textShadow))
             }, label = { Text("Text shadow") })
+        }
+        Text("GAMEPLAY RENDERER", color = V2Palette.cyan, fontSize = 11.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            com.locutus5382.heimdall.recording.HudRenderer.entries.forEach { option ->
+                HorizonChoice(selected = renderer == option, onClick = { store.saveRenderer(option) },
+                    label = { Text(option.title) })
+            }
+        }
+        Text("Automatic uses Compose during testing. The Studio preview uses Compose.", fontSize = 12.sp)
+        if (!renderer.native) {
             HorizonChoice(selected = config.canvasReadouts, onClick = {
                 store.save(config.copy(canvasReadouts = !config.canvasReadouts))
-            }, label = { Text("Canvas readouts (experimental)") })
+            }, label = { Text("Canvas readouts in locked Compose HUD") })
         }
         Text("TEXT SIZE / " + (config.textScale * 100).toInt() + "%",
             color = V2Palette.cyan, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)

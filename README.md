@@ -1,8 +1,10 @@
-# Bifröst QA / Build 59
+# Heimdall 1.0.0-rc1 / Build 60
+
+Choose **HUD Studio → Appearance → Gameplay renderer → Native Canvas** to test the Android View overlay. Automatic keeps Compose during validation. See [B60 native HUD and Odin QA](docs/B60-NATIVE-HUD.md) for the controls, build instructions and memory comparison.
 
 See [B59 analysis and Runs QA](docs/B59-ANALYSIS.md) for recording selection, shared FPS windows and export behavior.
 
-Version 0.9.50-bifrost-qa includes **Tools → Frame monitoring → Enable FPS monitoring**. It defaults to off. Switch it off during a run to clear the live reading and cancel polling without stopping device telemetry. Already saved data stays with the run.
+Build 60 retains **Tools → Frame monitoring → Enable FPS monitoring**. It defaults to off. Switch it off during a run to clear the live reading and cancel polling without stopping device telemetry. Already saved data stays with the run.
 
 - While enabled, the visible settings page previews the provider. Only a recording can save readings or show them on the recording HUD. The module sleeps outside both lifetimes. Saving and HUD visibility are independent.
 - See [B58 monitoring and Odin acceptance](docs/B58-MONITORING.md). The standard checkout has no transport. Only a discovered optional transport exposes the consent setting. Automatic checks Auto Tune before starting the presented FPS source.

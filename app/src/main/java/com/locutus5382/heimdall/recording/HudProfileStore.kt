@@ -13,6 +13,11 @@ class HudProfileStore(context: Context) {
     val prefs: SharedPreferences = context.applicationContext
         .getSharedPreferences("heimdall_ui_v1", Context.MODE_PRIVATE)
 
+    fun renderer() = HudRenderer.from(prefs.getString("hud_renderer_v1", null))
+    fun saveRenderer(value: HudRenderer) {
+        prefs.edit().putString("hud_renderer_v1", value.name).apply()
+    }
+
     fun read(): HudProfile = HudProfile(
         layout = HudLayout.from(prefs.getString("hud_layout_v2", "ribbon")),
         scale = prefs.getFloat("hud_scale_v2", 1f),
