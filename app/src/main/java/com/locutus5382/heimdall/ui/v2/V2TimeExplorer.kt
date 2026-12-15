@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -77,39 +76,41 @@ internal fun V2TimeExplorerToolbar(
         var detailOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("TIME EXPLORER · +" + formatV2Time(currentMs - window.startMs) +
+            Text("+" + formatV2Time(currentMs - window.startMs) +
                 " / " + formatV2Time(window.durationMs), color = V2Palette.text,
                 fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-            androidx.compose.material3.TextButton(onClick = { detailOpen = !detailOpen }) {
-                Text(if (detailOpen) "HIDE DETAILS" else "DETAILS", fontSize = 10.sp)
+            Slider(value = fraction, onValueChange = { onFractionChange(it.coerceIn(0f, 1f)) },
+                valueRange = 0f..1f, modifier = Modifier.weight(1f))
+            HorizonAction(onClick = { detailOpen = !detailOpen }) {
+                Text(if (detailOpen) "HIDE DETAILS" else "Zoom & details", fontSize = 10.sp)
             }
         }
-        val factor = shared?.zoom ?: 1
-        val start = shared?.viewportStart ?: traceStartAroundCursor(fraction, factor)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            if (shared != null) {
-                listOf(1, 2, 4, 8).forEach { z ->
-                    androidx.compose.material3.FilterChip(selected = factor == z,
-                        onClick = { shared.onZoom(z) }, label = { Text(if (z == 1) "Full" else "${z}×", fontSize = 11.sp) })
+        if (detailOpen) {
+            val factor = shared?.zoom ?: 1
+            val start = shared?.viewportStart ?: traceStartAroundCursor(fraction, factor)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (shared != null) {
+                    listOf(1, 2, 4, 8).forEach { z ->
+                        HorizonChoice(selected = factor == z,
+                            onClick = { shared.onZoom(z) }, label = { Text(if (z == 1) "Full" else "${z}×", fontSize = 11.sp) })
+                    }
+                    if (factor > 1) {
+                        HorizonAction(enabled = start > 0f, onClick = { shared.onPan(-1) }) { Text("◀ PAN", fontSize = 10.sp) }
+                        HorizonAction(enabled = start < 1f - 1f / factor, onClick = { shared.onPan(1) }) { Text("PAN ▶", fontSize = 10.sp) }
+                    }
                 }
-                if (factor > 1) {
-                    OutlinedButton(enabled = start > 0f, onClick = { shared.onPan(-1) }) { Text("◀ PAN", fontSize = 10.sp) }
-                    OutlinedButton(enabled = start < 1f - 1f / factor, onClick = { shared.onPan(1) }) { Text("PAN ▶", fontSize = 10.sp) }
+                val previous = recordedStep(allTimes, currentMs, -1)
+                val next = recordedStep(allTimes, currentMs, +1)
+                HorizonAction(enabled = previous != null, onClick = { previous?.let { onFractionChange(windowFractionForTime(window, it)) } }) {
+                    Text("← PREV READING", fontSize = 10.sp)
+                }
+                HorizonAction(enabled = next != null, onClick = { next?.let { onFractionChange(windowFractionForTime(window, it)) } }) {
+                    Text("NEXT READING →", fontSize = 10.sp)
                 }
             }
-            val previous = recordedStep(allTimes, currentMs, -1)
-            val next = recordedStep(allTimes, currentMs, +1)
-            OutlinedButton(enabled = previous != null, onClick = { previous?.let { onFractionChange(windowFractionForTime(window, it)) } }) {
-                Text("← PREV READING", fontSize = 10.sp)
-            }
-            OutlinedButton(enabled = next != null, onClick = { next?.let { onFractionChange(windowFractionForTime(window, it)) } }) {
-                Text("NEXT READING →", fontSize = 10.sp)
-            }
+            HorizonSnapshot(report, currentMs, onFractionChange)
         }
-        Slider(value = fraction, onValueChange = { onFractionChange(it.coerceIn(0f, 1f)) },
-            valueRange = 0f..1f, modifier = Modifier.fillMaxWidth())
-        if (detailOpen) HorizonSnapshot(report, currentMs, onFractionChange)
     }
 }

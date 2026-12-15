@@ -156,7 +156,7 @@ class Hud2ReadyControlAndroidTest {
                 profile = HudProfile(),
             )
         }
-        compose.onAllNodesWithText("SAVING").assertCountEquals(2)
+        compose.onNodeWithText("SAVING").assertExists()
         compose.onNodeWithContentDescription("Start recording").assertDoesNotExist()
         compose.onNodeWithContentDescription("Stop and save recording").assertDoesNotExist()
     }
@@ -170,7 +170,7 @@ class Hud2ReadyControlAndroidTest {
             HeimdallHud2(Hud2Snapshot(1L, 62_000L, 2L, null, phase = phase),
                 profile, onProfileChange = { profile = it }, onStop = { stops++ })
         }
-        compose.onNodeWithText("RECORD").assertExists()
+        compose.onNodeWithContentDescription("Start recording").assertExists()
         compose.onNodeWithContentDescription("Choose metrics").performClick()
         compose.onNodeWithText("CPU load").performClick()
         compose.runOnIdle {
@@ -180,14 +180,14 @@ class Hud2ReadyControlAndroidTest {
         compose.onNodeWithContentDescription("Start recording").assertDoesNotExist()
         compose.onNodeWithContentDescription("Stop and save recording").assertDoesNotExist()
         compose.runOnIdle { phase = Hud2Phase.RECORDING }
-        compose.onNodeWithText("STOP").performClick()
+        compose.onNodeWithContentDescription("Stop and save recording").performClick()
         compose.onNodeWithContentDescription("Close metrics").performClick()
         compose.onNodeWithText("CPU LOAD").assertDoesNotExist()
         compose.runOnIdle {
             assertEquals(1, stops)
             phase = Hud2Phase.FINISHED
         }
-        compose.onNodeWithText("RECORD").assertExists()
+        compose.onNodeWithContentDescription("Start recording").assertExists()
     }
 
     @Test fun presetRestoreReorderAndHideLeaveRecordingAlone() {

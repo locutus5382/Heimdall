@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -124,10 +123,10 @@ internal fun V2LiveHudEntry(compact: Boolean = false, onSettings: () -> Unit) {
         Text("IN-GAME HUD", color = V2Palette.cyan,
             fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
         Text(when {
-            !permission -> "Overlay permission is off. Recording still works without the HUD."
-            missingHud -> "HUD armed but not attached. Tap RESTORE HUD to reconnect it."
-            armed -> "Armed · appears over your game, not over Heimdall."
-            else -> "Arm the HUD, open your game, then start from Quick Settings."
+            !permission -> "Overlay access required"
+            missingHud -> "Disconnected · Restore HUD"
+            armed -> "Ready in game"
+            else -> "Off"
         },
             color = V2Palette.muted, fontSize = 11.sp)
         Row(Modifier.fillMaxWidth(),
@@ -150,7 +149,7 @@ internal fun V2LiveHudEntry(compact: Boolean = false, onSettings: () -> Unit) {
                     else if (armed) "HIDE HUD" else "LAUNCH HUD",
                     fontSize = 12.sp)
             }
-            OutlinedButton(onClick = onSettings, modifier = Modifier.weight(1f)) {
+            HorizonAction(onClick = onSettings, modifier = Modifier.weight(1f)) {
                 Text("HUD SETTINGS", fontSize = 12.sp)
             }
         }
@@ -158,7 +157,7 @@ internal fun V2LiveHudEntry(compact: Boolean = false, onSettings: () -> Unit) {
             Text(if (detailsOpen) "HIDE QUICK SETTINGS" else "QUICK SETTINGS SETUP", fontSize = 10.sp)
         }
         if (detailsOpen) {
-        OutlinedButton(onClick = {
+        HorizonAction(onClick = {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val manager = context.getSystemService(StatusBarManager::class.java)
                 if (manager == null) {
@@ -186,7 +185,7 @@ internal fun V2LiveHudEntry(compact: Boolean = false, onSettings: () -> Unit) {
             color = V2Palette.subtle, fontSize = 10.sp)
         }
         if (!permission) {
-            OutlinedButton(onClick = {
+            HorizonAction(onClick = {
                 runCatching {
                     context.startActivity(Intent(
                         Settings.ACTION_MANAGE_OVERLAY_PERMISSION,

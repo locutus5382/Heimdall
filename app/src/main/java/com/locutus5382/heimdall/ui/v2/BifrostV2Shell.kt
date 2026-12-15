@@ -2,7 +2,6 @@ package com.locutus5382.heimdall.ui.v2
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.material3.OutlinedButton
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.collect
 import com.locutus5382.heimdall.ui.navigation.BifrostAction
@@ -66,10 +65,10 @@ internal enum class BifrostV2Destination(val label: String, val short: String) {
 
 internal object V2Palette {
     // Horizon surfaces and high-contrast data lanes.
-    val background = Color(0xFF060B14)
-    val rail = Color(0xFF0A1220)
-    val panel = Color(0xFF101C2E)
-    val raised = Color(0xFF192B44)
+    val background = Color(0xFF090A0E)
+    val rail = Color(0xFF0F1016)
+    val panel = Color(0xFF141820)
+    val raised = Color(0xFF202631)
     val border = Color(0xFF425675)
     val divider = Color(0xFF253955)
     val text = Color(0xFFF5F6F8)
@@ -80,12 +79,12 @@ internal object V2Palette {
     val yellow = Color(0xFFFFD65A)
     val coral = Color(0xFFFF747F)
     val teal = Color(0xFFD4D7DD)
-    val selection = Color(0xFF3E2A23)
+    val selection = Color(0xFF513322)
     // Compatibility aliases for existing data-lane call sites.
     val cyan = orange
     val violet = cobalt
     val amber = yellow
-    val horizon = Brush.linearGradient(listOf(background, Color(0xFF102342), background))
+    val horizon = Brush.linearGradient(listOf(background, Color(0xFF141926), background))
     val surfaceGlow: Brush = Brush.linearGradient(listOf(raised, panel))
     val quietGlow: Brush = Brush.linearGradient(listOf(panel, panel))
 }
@@ -132,7 +131,7 @@ internal fun BifrostV2Shell(
         if (studio) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { studio = false }) { Text("Back to ${destination.label}") }
+                HorizonAction(onClick = { studio = false }) { Text("Back to ${destination.label}") }
                 V2ComposeHudStudio()
             }
         } else stateHolder.SaveableStateProvider(destination.name) {
@@ -147,7 +146,7 @@ internal fun BifrostV2Shell(
         if (landscape) {
             Row(Modifier.fillMaxSize()) {
                 Column(
-                    Modifier.width(if (collapsed) 60.dp else 84.dp).fillMaxHeight()
+                    Modifier.width(if (collapsed) 52.dp else 72.dp).fillMaxHeight()
                         .background(V2Palette.rail)
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 6.dp, vertical = if (short) 6.dp else 12.dp),
@@ -156,8 +155,7 @@ internal fun BifrostV2Shell(
                 ) {
                     Box(
                         Modifier.width(if (short) 34.dp else 44.dp).height(if (short) 34.dp else 44.dp)
-                            .background(V2Palette.surfaceGlow, RoundedCornerShape(14.dp))
-                            .border(1.dp, V2Palette.border, RoundedCornerShape(14.dp)),
+                            .horizonCard(),
                         contentAlignment = Alignment.Center,
                     ) {
                         Image(
@@ -166,9 +164,6 @@ internal fun BifrostV2Shell(
                             modifier = Modifier.width(if (short) 30.dp else 36.dp).height(if (short) 30.dp else 36.dp),
                         )
                     }
-                    if (!short && !collapsed) Text("HEIMDALL", color = V2Palette.muted, fontSize = 9.sp,
-                        letterSpacing = 0.8.sp,
-                        modifier = Modifier.padding(bottom = 7.dp))
                     BifrostV2Destination.entries.forEach { item ->
                         V2DestinationChip(item, selected = !studio && destination == item,
                             compact = true, short = short, iconsOnly = collapsed, onClick = { navigate(item) })
@@ -227,10 +222,8 @@ private fun V2DestinationChip(
     var focused by remember { mutableStateOf(false) }
     Box(
         Modifier.fillMaxWidth().heightIn(min = 44.dp)
-            .background(if (selected) V2Palette.selection else Color.Transparent,
-                RoundedCornerShape(11.dp))
-            .border(if (focused) 2.dp else 1.dp, if (focused) V2Palette.text else if (selected) V2Palette.orange else Color.Transparent,
-                RoundedCornerShape(11.dp))
+            .then(if (selected) Modifier.horizonCard(V2Palette.orange, true) else Modifier)
+            .then(if (focused) Modifier.border(2.dp, V2Palette.text, RoundedCornerShape(15.dp)) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable(role = Role.Tab, onClick = onClick)
             .semantics {

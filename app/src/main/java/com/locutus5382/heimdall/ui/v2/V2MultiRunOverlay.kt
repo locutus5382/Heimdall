@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -119,18 +118,18 @@ internal fun V2MultiRunOverlay(
             "A difference between curves is not a benchmark score or winner.",
             color = V2Palette.muted, fontSize = 11.sp)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { metric = "CPU" }) {
+            HorizonAction(onClick = { metric = "CPU" }) {
                 Text(if (metric == "CPU") "● CPU LOAD" else "CPU LOAD",
                     fontSize = 11.sp)
             }
-            OutlinedButton(onClick = { metric = "GPU" }) {
+            HorizonAction(onClick = { metric = "GPU" }) {
                 Text(if (metric == "GPU") "● GPU LOAD" else "GPU LOAD",
                     fontSize = 11.sp)
             }
-            if (capped.any { it.cpuTemp.isNotEmpty() }) OutlinedButton(onClick = { metric = "CPU TEMP" }) {
+            if (capped.any { it.cpuTemp.isNotEmpty() }) HorizonAction(onClick = { metric = "CPU TEMP" }) {
                 Text(if (metric == "CPU TEMP") "● CPU TEMP" else "CPU TEMP", fontSize = 11.sp)
             }
-            if (capped.any { it.gpuTemp.isNotEmpty() }) OutlinedButton(onClick = { metric = "GPU TEMP" }) {
+            if (capped.any { it.gpuTemp.isNotEmpty() }) HorizonAction(onClick = { metric = "GPU TEMP" }) {
                 Text(if (metric == "GPU TEMP") "● GPU TEMP" else "GPU TEMP", fontSize = 11.sp)
             }
         }
@@ -231,16 +230,14 @@ internal fun V2AbRunOverlay(runs: List<V2RunTracePreview>,
     val elapsed = elapsedAtFraction(duration, cursor)
     val height = if (compact) 72.dp else 120.dp
     V2Surface {
-        Text("A/B TIME SERIES", color = V2Palette.cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { gpu = false; onSelect(null) }) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HorizonAction(onClick = { gpu = false; onSelect(null) }) {
                 Text("CPU", color = if (selectedMetric == null && !gpu) V2Palette.cyan else V2Palette.muted, fontSize = 11.sp)
             }
-            OutlinedButton(onClick = { gpu = true; onSelect(null) }) {
+            HorizonAction(onClick = { gpu = true; onSelect(null) }) {
                 Text("GPU", color = if (selectedMetric == null && gpu) V2Palette.cyan else V2Palette.muted, fontSize = 11.sp)
             }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("A #" + a.sessionId, color = V2Palette.cyan, fontSize = 11.sp)
             Text("B #" + b.sessionId + " · dashed", color = V2Palette.violet, fontSize = 11.sp)
         }

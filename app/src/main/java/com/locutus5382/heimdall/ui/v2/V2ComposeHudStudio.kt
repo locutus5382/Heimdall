@@ -19,11 +19,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.locutus5382.heimdall.ui.hud2.Hud2Phase
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -138,16 +136,13 @@ internal fun V2ComposeHudStudio() {
     var previewMinimized by rememberSaveable { mutableStateOf(false) }
     val appearance: @Composable () -> Unit = {
     V2Surface {
-        Text("APPEARANCE / HUD STUDIO",
-            color = V2Palette.cyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        Text("Layout, text, contrast and opacity apply to the real overlay.",
-            color = V2Palette.muted, fontSize = 11.sp)
+        Text("Appearance", color = V2Palette.text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         FlowRow(Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             maxItemsInEachRow = 3) {
             listOf(HudLayout.PILL, HudLayout.SPINE, HudLayout.RIBBON).forEach { layout ->
-                OutlinedButton(onClick = { store.saveLayout(layout) }) {
+                HorizonAction(onClick = { store.saveLayout(layout) }) {
                     Text(when (layout) {
                         HudLayout.PILL -> "GRID 2×4"
                         HudLayout.CARD -> "VERTICAL"
@@ -160,37 +155,35 @@ internal fun V2ComposeHudStudio() {
             }
         }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { store.save(config.copy(categoryColors = !config.categoryColors)); config = store.read() }) {
+            HorizonAction(onClick = { store.save(config.copy(categoryColors = !config.categoryColors)); config = store.read() }) {
                 Text(if (config.categoryColors) "CATEGORY COLORS" else "WHITE VALUES")
             }
-            OutlinedButton(onClick = { store.save(config.copy(showGraph = !config.showGraph)); config = store.read() }) {
+            HorizonAction(onClick = { store.save(config.copy(showGraph = !config.showGraph)); config = store.read() }) {
                 Text(if (config.showGraph) "CPU GRAPH ON" else "CPU GRAPH OFF")
             }
         }
-        OutlinedButton(onClick = { store.save(config.copy(showLabels = !config.showLabels)); config = store.read() }) {
+        HorizonAction(onClick = { store.save(config.copy(showLabels = !config.showLabels)); config = store.read() }) {
             Text(if (config.showLabels) "METRIC LABELS ON" else "METRIC LABELS OFF")
         }
         Text("POSITION", color = V2Palette.cyan, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), maxItemsInEachRow = 3) {
             HudAnchor.entries.forEach { option ->
-                FilterChip(selected = option == anchor, onClick = {
+                HorizonChoice(selected = option == anchor, onClick = {
                     store.saveAnchor(option); anchor = option
                 }, label = { Text(option.title, fontSize = 10.sp) })
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = config.compactLocked, onClick = {
+            HorizonChoice(selected = config.compactLocked, onClick = {
                 store.save(config.copy(compactLocked = !config.compactLocked))
             }, label = { Text("Compact when locked") })
-            FilterChip(selected = config.textShadow, onClick = {
+            HorizonChoice(selected = config.textShadow, onClick = {
                 store.save(config.copy(textShadow = !config.textShadow))
             }, label = { Text("Text shadow") })
-            FilterChip(selected = config.canvasReadouts, onClick = {
+            HorizonChoice(selected = config.canvasReadouts, onClick = {
                 store.save(config.copy(canvasReadouts = !config.canvasReadouts))
             }, label = { Text("Canvas readouts (experimental)") })
         }
-        Text("Canvas applies only to locked readouts. Controls, safety alerts and graph remain Compose. " +
-            "Select Locked preview to compare. No new sensor reads.", color = V2Palette.muted, fontSize = 10.sp)
         Text("TEXT SIZE / " + (config.textScale * 100).toInt() + "%",
             color = V2Palette.cyan, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
         Slider(
@@ -208,7 +201,7 @@ internal fun V2ComposeHudStudio() {
             verticalArrangement = Arrangement.spacedBy(6.dp),
             maxItemsInEachRow = 4) {
             listOf(.85f, 1f, 1.15f, 1.25f).forEach { width ->
-                OutlinedButton(onClick = {
+                HorizonAction(onClick = {
                     store.save(config.copy(scale = width))
                     config = store.read()
                 }) {
@@ -221,12 +214,10 @@ internal fun V2ComposeHudStudio() {
         Slider(value = config.scale, onValueChange = { config = config.copy(scale = it) },
             onValueChangeFinished = { store.save(config) }, valueRange = .85f..1.25f,
             modifier = Modifier.fillMaxWidth())
-        OutlinedButton(onClick = {
+        HorizonAction(onClick = {
             store.save(config.copy(opacity = .85f, textShadow = true, categoryColors = false))
             config = store.read()
         }) { Text("HIGH CONTRAST · BRIGHT GAMES", fontSize = 11.sp) }
-        Text("Sets a dark 85% panel, white values and text shadow. Android may cap touch-through opacity.",
-            color = V2Palette.muted, fontSize = 10.sp)
         Text("PANEL OPACITY / " + (config.opacity * 100).toInt() + "%",
             color = V2Palette.cyan,
             fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
@@ -235,7 +226,7 @@ internal fun V2ComposeHudStudio() {
             verticalArrangement = Arrangement.spacedBy(6.dp),
             maxItemsInEachRow = 3) {
             listOf(.55f, .85f, .95f).forEach { opacity ->
-                OutlinedButton(onClick = {
+                HorizonAction(onClick = {
                     store.save(config.copy(opacity = opacity))
                     config = store.read()
                 }) {
@@ -252,9 +243,6 @@ internal fun V2ComposeHudStudio() {
             valueRange = 0f.. .95f,
             modifier = Modifier.fillMaxWidth(),
         )
-        Text("Battery draw is battery discharge, not system/game power. Battery time is a charge/current estimate at the observed draw, not a forecast. " +
-            "Unavailable readings remain —. Width is limited by the display.",
-            color = V2Palette.subtle, fontSize = 10.sp)
     }
     }
     val metrics: @Composable () -> Unit = {
@@ -266,11 +254,11 @@ internal fun V2ComposeHudStudio() {
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Profile $slot" + (if (slot in occupied) " · saved" else " · empty"),
                     Modifier.weight(1f), color = V2Palette.muted, fontSize = 11.sp)
-                OutlinedButton(enabled = slot in occupied, onClick = {
+                HorizonAction(enabled = slot in occupied, onClick = {
                     store.loadSlot(slot)?.let { store.save(it); config = store.read() }
                     confirmSlot = null
                 }) { Text("LOAD") }
-                OutlinedButton(onClick = {
+                HorizonAction(onClick = {
                     if (slot in occupied && confirmSlot != slot) confirmSlot = slot
                     else {
                         store.saveSlot(slot, config)
@@ -284,7 +272,7 @@ internal fun V2ComposeHudStudio() {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val activeDensity = HudDensity.of(config)
             HudDensity.entries.forEach { density ->
-                FilterChip(selected = if (density == HudDensity.CUSTOM) customOpen || activeDensity == density
+                HorizonChoice(selected = if (density == HudDensity.CUSTOM) customOpen || activeDensity == density
                     else !customOpen && activeDensity == density, onClick = {
                     if (density == HudDensity.CUSTOM) customOpen = true
                     else { store.save(density.applyTo(config)); config = store.read(); customOpen = false }
@@ -294,20 +282,17 @@ internal fun V2ComposeHudStudio() {
         Text("METRIC PRESETS", color = V2Palette.cyan, fontSize = 11.sp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (config.customMetrics != null) {
-                OutlinedButton(onClick = { store.save(config.restoreCustom()); config = store.read() }) {
+                HorizonAction(onClick = { store.save(config.restoreCustom()); config = store.read() }) {
                     Text("Restore custom", fontSize = 10.sp)
                 }
             }
             HudMetricPreset.entries.forEach { preset ->
-                OutlinedButton(onClick = { store.save(preset.applyTo(config)); config = store.read() }) {
+                HorizonAction(onClick = { store.save(preset.applyTo(config)); config = store.read() }) {
                     Text(preset.title, fontSize = 10.sp)
                 }
             }
         }
-        Text("Choose up to eight readings. A missing sensor displays —. " +
-            "PSI is a 10-second average; no live game FPS is claimed.",
-            color = V2Palette.muted, fontSize = 10.sp)
-        OutlinedButton(onClick = { customOpen = !customOpen }) {
+        HorizonAction(onClick = { customOpen = !customOpen }) {
             Text(if (customOpen) "HIDE CUSTOM METRICS" else "CUSTOMIZE METRICS")
         }
         if (customOpen) {
@@ -319,7 +304,7 @@ internal fun V2ComposeHudStudio() {
         listOf("CPU & GPU", "Thermals", "Memory & pressure", "Battery & electrical",
             "Individual CPU cores", "CPU policy clocks & ceilings", "Recording").forEach { group ->
             if (group == "CPU policy clocks & ceilings") {
-                OutlinedButton(onClick = { policiesOpen = !policiesOpen }) {
+                HorizonAction(onClick = { policiesOpen = !policiesOpen }) {
                     Text(if (policiesOpen) "Hide CPU policy metrics" else "Show CPU policy metrics", fontSize = 11.sp)
                 }
             } else Text(group, color = V2Palette.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
@@ -327,7 +312,7 @@ internal fun V2ComposeHudStudio() {
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 groups[group].orEmpty().forEach { metric ->
                     val selected = metric in selectedMetrics
-                    FilterChip(selected = selected, onClick = {
+                    HorizonChoice(selected = selected, onClick = {
                         val change = config.withMetricToggled(metric)
                         if (change == null) {
                             issue = if (selected) "Keep at least one HUD metric."
@@ -340,7 +325,7 @@ internal fun V2ComposeHudStudio() {
             }
         }
         issue?.let { Text(it, color = V2Palette.amber, fontSize = 11.sp) }
-        OutlinedButton(onClick = {
+        HorizonAction(onClick = {
             store.save(config.copy(metrics = HudMetric.defaults, metricOrder = HudMetric.parseOrder(null)))
             config = store.read()
             issue = null
@@ -352,11 +337,11 @@ internal fun V2ComposeHudStudio() {
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text((index + 1).toString() + ". " + metric.title,
                     modifier = Modifier.weight(1f), color = V2Palette.muted, fontSize = 11.sp)
-                OutlinedButton(enabled = index > 0, onClick = {
+                HorizonAction(enabled = index > 0, onClick = {
                     store.save(config.moveMetric(metric, -1))
                     config = store.read()
                 }) { Text("↑") }
-                OutlinedButton(enabled = index < config.selectedMetrics().lastIndex,
+                HorizonAction(enabled = index < config.selectedMetrics().lastIndex,
                     onClick = {
                         store.save(config.moveMetric(metric, 1))
                         config = store.read()
@@ -368,20 +353,19 @@ internal fun V2ComposeHudStudio() {
     }
     val controls: @Composable () -> Unit = {
         V2Surface {
-            Text("OVERLAY ACCESS & CONTROLS", color = V2Palette.cyan, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
         // Critical HUD enable/disable and overlay-permission actions must
         // never disappear off-screen behind a horizontal-scroll gesture.
         FlowRow(Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            maxItemsInEachRow = 2) {
-            OutlinedButton(onClick = { store.savePositionLock(!positionLocked) }) {
+            maxItemsInEachRow = 4) {
+            HorizonAction(onClick = { store.savePositionLock(!positionLocked) }) {
                 Text(if (positionLocked) "UNPIN POSITION" else "PIN POSITION")
             }
-            OutlinedButton(onClick = { store.saveLock(!config.locked) }) {
+            HorizonAction(onClick = { store.saveLock(!config.locked) }) {
                 Text(if (config.locked) "ENABLE TOUCHES" else "TOUCH-THROUGH")
             }
-            if (!permission) OutlinedButton(onClick = {
+            if (!permission) HorizonAction(onClick = {
                 runCatching {
                     context.startActivity(Intent(
                         Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -397,51 +381,35 @@ internal fun V2ComposeHudStudio() {
                 }
             ) { Text(if (enabled) "DISABLE HUD" else "ENABLE HUD") }
         }
-        Text(when {
-            !permission -> "Overlay permission is optional. Recording works without it."
-            !enabled -> "HUD disabled. Recording and DUKO continue normally."
-            hudWindow.detachPending ->
-                "HUD window detach is pending; a new window will not be created until removal succeeds."
-            hudWindow.visible -> "HUD is attached and visible over another app."
-            hudWindow.reason == "APP_FOREGROUND" ->
-                "HUD requested and safely hidden while Heimdall is in the foreground."
-            hudWindow.reason == "NOT_ATTACHED" ->
-                "HUD requested but not attached. Check the overlay permission and recorder service."
-            else -> "HUD requested. Open your game to use RECORD or STOP."
-        }, color = V2Palette.muted, fontSize = 11.sp)
-        if (enabled && permission) {
-            Text(
-                if (hudWindow.requested != enabled)
-                    "Window status: awaiting recorder service update"
-                else "Window attached: ${if (hudWindow.attached) "YES" else "NO"}" +
-                    "  ·  Visible: ${if (hudWindow.visible) "YES" else "NO"}" +
-                    "  ·  ${hudWindow.reason.replace('_', ' ')}",
-                color = V2Palette.subtle, fontSize = 10.sp
-            )
+        val status = when {
+            !permission -> "Overlay access required"
+            !enabled -> null
+            hudWindow.detachPending -> "Closing overlay…"
+            hudWindow.requested != enabled -> "Updating overlay…"
+            hudWindow.visible -> "HUD visible"
+            hudWindow.reason == "APP_FOREGROUND" -> "Ready in game"
+            hudWindow.reason == "NOT_ATTACHED" -> "HUD disconnected · Check permission and recorder"
+            else -> hudWindow.reason.replace('_', ' ')
         }
+        status?.let { Text(it, color = V2Palette.muted, fontSize = 11.sp) }
         issue?.let { Text(it, color = V2Palette.coral, fontSize = 11.sp) }
-        Text("Open the sliders and choose PIN POSITION to prevent movement while keeping recording buttons usable. " +
-            "The padlock sends touches to your game and leaves a separate unlock button. Android 12+ may dim the locked HUD to let game taps pass. " +
-            "Quick Settings and notification remain independent controls.",
-            color = V2Palette.subtle, fontSize = 10.sp)
         }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        V2PageTitle("HORIZON / OVERLAY", "HUD Studio", "Configure your in-game instrument panel")
-        controls()
         V2Surface {
-            Text("OVERLAY PREVIEW", color = V2Palette.cyan, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = !lightBackdrop, onClick = { lightBackdrop = false }, label = { Text("Dark scene") })
-                FilterChip(selected = lightBackdrop, onClick = { lightBackdrop = true }, label = { Text("Bright scene") })
-                FilterChip(selected = previewLocked, onClick = { previewLocked = !previewLocked }, label = { Text("Locked preview") })
+                Text("HUD Studio", modifier = Modifier.padding(vertical = 7.dp),
+                    color = V2Palette.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                HorizonChoice(selected = !lightBackdrop, onClick = { lightBackdrop = false }, label = { Text("Dark scene") })
+                HorizonChoice(selected = lightBackdrop, onClick = { lightBackdrop = true }, label = { Text("Bright scene") })
+                HorizonChoice(selected = previewLocked, onClick = { previewLocked = !previewLocked }, label = { Text("Locked preview") })
             }
             Box(Modifier.fillMaxWidth().background(
                 if (lightBackdrop) Color(0xFFBAC6CB) else Color(0xFF233642),
-                RoundedCornerShape(10.dp)).heightIn(min = 116.dp)
+                RoundedCornerShape(10.dp)).heightIn(min = 76.dp)
                 .horizontalScroll(rememberScrollState()).padding(10.dp),
                 contentAlignment = Alignment.CenterStart) {
-                val lockedPreview = previewLocked || config.locked
+                val lockedPreview = previewLocked
                 val previewAlpha = if (lockedPreview && android.os.Build.VERSION.SDK_INT >= 31) {
                     val manager = context.getSystemService(android.hardware.input.InputManager::class.java)
                     com.locutus5382.heimdall.engine.hudWindowAlpha(true,
@@ -457,9 +425,10 @@ internal fun V2ComposeHudStudio() {
                         demo = true, windowOpacity = previewAlpha)
                 }
             }
-            Text("Record and Stop simulate a session here. Metric and pin changes apply to the real HUD.",
+            Text("Demo recording · Metrics and pin apply live",
                 color = V2Palette.muted, fontSize = 10.sp)
         }
+        controls()
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (maxWidth >= 640.dp) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

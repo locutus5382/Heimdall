@@ -10,9 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
@@ -35,7 +33,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,25 +73,23 @@ internal fun formatV2Time(ms: Long): String {
 }
 
 @Composable
-internal fun V2PageTitle(kicker: String, heading: String, detail: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(kicker, color = V2Palette.cyan, fontWeight = FontWeight.SemiBold,
-            letterSpacing = .8.sp, fontSize = 10.sp)
-        Text(heading, color = V2Palette.text, fontWeight = FontWeight.SemiBold,
-            fontSize = 20.sp, lineHeight = 24.sp)
-        Text(detail, color = V2Palette.muted, fontSize = 11.sp)
-    }
+internal fun V2PageTitle(heading: String) {
+    Text(heading, color = V2Palette.text, fontWeight = FontWeight.SemiBold,
+        fontSize = 19.sp, lineHeight = 23.sp)
 }
 
 @Composable
 internal fun V2Surface(content: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxWidth()
-            .background(V2Palette.panel, RoundedCornerShape(12.dp))
-            .border(1.dp, V2Palette.divider, RoundedCornerShape(12.dp))
+            .horizonCard()
             .padding(9.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
-    ) { content() }
+    ) {
+        androidx.compose.material3.ProvideTextStyle(
+            androidx.compose.ui.text.TextStyle(fontSize = 13.sp, lineHeight = 17.sp)
+        ) { content() }
+    }
 }
 
 @Composable
@@ -103,8 +98,7 @@ internal fun V2Value(
     accent: Color = V2Palette.cyan,
 ) {
     Column(Modifier.fillMaxWidth()
-        .background(V2Palette.panel, RoundedCornerShape(9.dp))
-        .border(1.dp, V2Palette.divider, RoundedCornerShape(9.dp))
+        .horizonCard(accent)
         .padding(horizontal = 9.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically,
@@ -142,7 +136,7 @@ internal fun V2LiveScreen(
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = { hudSettingsOpen = false }) {
+            HorizonAction(onClick = { hudSettingsOpen = false }) {
                 Text("← BACK TO LIVE")
             }
             V2ComposeHudStudio()
@@ -156,10 +150,9 @@ internal fun V2LiveScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    V2PageTitle("HORIZON / LIVE", "Live observatory",
-                        "Device telemetry and recording controls")
+                    V2PageTitle("Live observatory")
                 }
-                OutlinedButton(onClick = { hudSettingsOpen = true }) { Text("HUD Studio") }
+                HorizonAction(onClick = { hudSettingsOpen = true }) { Text("HUD Studio") }
             }
             if (wideLayout) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -212,7 +205,7 @@ private fun V2RecorderCard(
                 color = V2Palette.muted, fontSize = 11.sp
             )
         }
-        Text(
+        if (state.status !is RecorderStatus.Idle) Text(
             when (val s = state.status) {
                 is RecorderStatus.Recording ->
                     s.persistedSamples.toString() + " samples saved"
@@ -259,36 +252,15 @@ private fun V2SamplingMode(state: DashboardUiState) {
     val canChange = !state.commandPending &&
         (state.status is RecorderStatus.Idle || state.status is RecorderStatus.Finished ||
             (state.status is RecorderStatus.NeedsAttention && state.status.sessionId == null))
-    Text("NEXT RECORDING · SAMPLING", color = V2Palette.muted, fontSize = 10.sp,
-        fontWeight = FontWeight.Bold)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        listOf(1_000L to "Precision · 1s", 3_000L to "Balanced · 3s",
-            5_000L to "Lightweight · 5s").forEach { (ms, label) ->
-            val selected = (state.status as? RecorderStatus.Recording)?.intervalMs
-                ?.let { it == ms } ?: (interval == ms)
-            Column(Modifier.weight(1f).heightIn(min = 60.dp)
-                .background(if (selected) V2Palette.selection else V2Palette.background, RoundedCornerShape(8.dp))
-                .border(1.dp, if (selected) V2Palette.cyan else V2Palette.divider, RoundedCornerShape(8.dp))
-                .v2FocusOutline().selectable(selected = selected, enabled = canChange, role = Role.RadioButton,
-                    onClick = { store.setIntervalMs(ms); interval = ms })
-                .padding(horizontal = 4.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center) {
-                Text((ms / 1000).toString() + "s", color = V2Palette.text,
-                    fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Text(label, color = V2Palette.muted, fontSize = 10.sp,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text("Sample every", color = V2Palette.muted, fontSize = 11.sp)
+        val current = (state.status as? RecorderStatus.Recording)?.intervalMs ?: interval
+        listOf(1000L, 3000L, 5000L).forEach { ms ->
+            HorizonChoice(current == ms, { store.setIntervalMs(ms); interval = ms },
+                label = { Text("${ms / 1000}s") }, enabled = canChange)
         }
     }
-    val active = state.status as? RecorderStatus.Recording
-    Text(if (active != null) "Recording: " + active.intervalMs / 1000L + "s · locked"
-        else when (interval) {
-            1_000L -> "Precision · 3,600 nominal samples/hour"
-            5_000L -> "Lightweight · 720 nominal samples/hour"
-            else -> "Balanced · 1,200 nominal samples/hour"
-        } + if (!canChange) " · Mode locked" else "",
-        color = V2Palette.subtle, fontSize = 10.sp)
 }
 
 @Composable
@@ -306,13 +278,13 @@ private fun V2TestContextCard(
         Text(state.testProfile.details, color = V2Palette.muted,
             fontSize = 11.sp, maxLines = 2)
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            OutlinedButton(onClick = onAnalyze, modifier = Modifier.weight(1f)) {
+            HorizonAction(onClick = onAnalyze, modifier = Modifier.weight(1f)) {
                 Text("DUKO", color = V2Palette.cyan, fontSize = 11.sp)
             }
-            OutlinedButton(onClick = onRuns, modifier = Modifier.weight(1f)) {
+            HorizonAction(onClick = onRuns, modifier = Modifier.weight(1f)) {
                 Text("RUNS", color = V2Palette.text, fontSize = 11.sp)
             }
-            OutlinedButton(onClick = onTools, modifier = Modifier.weight(1f)) {
+            HorizonAction(onClick = onTools, modifier = Modifier.weight(1f)) {
                 Text("TOOLS", color = V2Palette.amber, fontSize = 11.sp)
             }
         }
@@ -362,10 +334,8 @@ private fun V2LiveMetrics(recording: RecorderStatus.Recording?) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     group.forEach { i ->
                         val active = i == focus
-                        val shape = RoundedCornerShape(13.dp)
                         Column(Modifier.weight(1f)
-                            .background(if (active) V2Palette.raised else V2Palette.panel, shape)
-                            .border(if (active) 2.dp else 1.dp, if (active) colors[i] else V2Palette.divider, shape)
+                            .horizonCard(colors[i], active)
                             .v2FocusOutline().selectable(selected = active, role = Role.Tab, onClick = { focus = i })
                             .padding(10.dp)) {
                             Text(labels[i], color = V2Palette.muted, fontSize = 11.sp)
@@ -466,7 +436,7 @@ internal fun V2RunsScreen(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
-            V2PageTitle("LOCAL ARCHIVE", "Runs", "Open saved recordings and inspect the original measurements")
+            V2PageTitle("Runs")
         }
         item {
             V2Surface {
@@ -476,7 +446,7 @@ internal fun V2RunsScreen(
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("All", "Completed", "Interrupted").forEach { mode ->
-                        FilterChip(selected = mode == filter, onClick = { filter = mode },
+                        HorizonChoice(selected = mode == filter, onClick = { filter = mode },
                             label = { Text(mode) })
                     }
                 }
@@ -486,7 +456,7 @@ internal fun V2RunsScreen(
                     androidx.compose.material3.TextButton(onClick = { longestFirst = !longestFirst }) {
                         Text(if (longestFirst) "Longest ↓" else "Newest ↓", fontSize = 12.sp)
                     }
-                    OutlinedButton(onClick = model::reload) { Text("REFRESH") }
+                    HorizonAction(onClick = model::reload) { Text("REFRESH") }
                 }
             }
         }
@@ -501,11 +471,11 @@ internal fun V2RunsScreen(
                     else "No matching loaded runs. Clear filters or load older recordings.",
                     color = V2Palette.muted)
                 if (query.isNotEmpty() || filter != "All")
-                    OutlinedButton(onClick = { query = ""; filter = "All" }) { Text("CLEAR FILTERS") }
+                    HorizonAction(onClick = { query = ""; filter = "All" }) { Text("CLEAR FILTERS") }
             }
         }
         if (state.hasMoreHistory) item {
-            OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = model::loadOlder) { Text("LOAD OLDER") }
+            HorizonAction(modifier = Modifier.fillMaxWidth(), onClick = model::loadOlder) { Text("LOAD OLDER") }
         }
     }
 }
@@ -513,8 +483,7 @@ internal fun V2RunsScreen(
 @Composable
 private fun V2RunRow(s: SavedSession, date: String, onSelect: () -> Unit) {
     Row(Modifier.fillMaxWidth()
-        .background(V2Palette.panel, RoundedCornerShape(11.dp))
-        .border(1.dp, V2Palette.divider, RoundedCornerShape(11.dp))
+        .horizonCard()
         .v2FocusOutline().clickable(onClick = onSelect).padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(15.dp)) {

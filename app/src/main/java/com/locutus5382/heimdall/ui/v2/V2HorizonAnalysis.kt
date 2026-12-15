@@ -5,7 +5,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -58,7 +57,7 @@ internal fun HorizonRunSummary(report: DukoFoundationReport) {
         Text(finding.limitation, color = V2Palette.muted, fontSize = 11.sp)
         val start = finding.window?.startMs
         if (cursor != null && start != null && start in report.window.startMs..report.window.endMs) {
-            OutlinedButton(onClick = { cursor.onChange(windowFractionForTime(report.window, start)) }) {
+            HorizonAction(onClick = { cursor.onChange(windowFractionForTime(report.window, start)) }) {
                 Text("Inspect finding at +" + formatV2Time(start - report.window.startMs), fontSize = 11.sp)
             }
         }
@@ -70,7 +69,7 @@ internal fun HorizonRunSummary(report: DukoFoundationReport) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("First event" to times.first(), "‹ Previous" to prev, "Next ›" to next).forEach { (label, time) ->
-                OutlinedButton(enabled = time != null, onClick = {
+                HorizonAction(enabled = time != null, onClick = {
                     time?.let { cursor.onChange(windowFractionForTime(report.window, it)) }
                 }) { Text(label, fontSize = 11.sp) }
             }
@@ -129,7 +128,7 @@ internal fun HorizonSnapshot(report: DukoFoundationReport, currentMs: Long, seek
             val stamp = signal.maxAtMs
             val value = signal.maximum
             if (stamp != null && stamp in window.startMs..window.endMs && value != null && value.isFinite()) {
-                OutlinedButton(onClick = { seek(windowFractionForTime(window, stamp)) }) {
+                HorizonAction(onClick = { seek(windowFractionForTime(window, stamp)) }) {
                     Text("${signal.label}  ${formatV2Number(value)}${signal.unit}  +${formatV2Time(stamp - window.startMs)}",
                         fontSize = 11.sp)
                 }
@@ -173,13 +172,12 @@ internal fun HorizonComparison(report: DukoComparisonReport, selected: V2AbTrace
         return
     }
     if (highlights.isEmpty()) return
-    Text("Change in B relative to A · time averages", color = V2Palette.muted, fontSize = 11.sp)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         highlights.forEach { item ->
             val trace = V2AbTraceMetric.from(item.metric) ?: return@forEach
             val label = if (trace == V2AbTraceMetric.POWER) "BAT DRAW" else trace.signalKey
-            androidx.compose.material3.FilterChip(selected = selected == trace,
+            HorizonChoice(selected = selected == trace,
                 onClick = { onSelect(trace) }, label = {
                     Column(Modifier.padding(vertical = 5.dp)) {
                         Text(label, fontSize = 10.sp)

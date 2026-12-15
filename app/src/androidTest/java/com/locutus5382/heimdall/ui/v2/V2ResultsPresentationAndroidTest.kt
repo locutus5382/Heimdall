@@ -34,14 +34,17 @@ class V2ResultsPresentationAndroidTest {
             confidence = DukoConfidence.assess(integrity, energy),
         )
         compose.setContent {
-            V2ResultsHero(report, session = null, fullRun = true)
+            androidx.compose.foundation.layout.Column {
+                V2ResultsHero(report)
+                V2RunContext(report, session = null, fullRun = true)
+            }
         }
-        compose.onNodeWithText("RUN RESULTS").assertExists()
-        compose.onNodeWithText("CPU MEDIAN").assertExists()
-        compose.onNodeWithText("CPU PEAK").assertExists()
-        compose.onNodeWithText("GPU MEDIAN").assertExists()
-        compose.onNodeWithText("MEAN BAT DRAW").assertExists()
-        compose.onNodeWithText("FULL RUN").assertExists()
+        compose.onNodeWithText("RUN RESULTS").assertDoesNotExist()
+        compose.onNodeWithText("CPU median").assertExists()
+        compose.onNodeWithText("Peak CPU temp").assertExists()
+        compose.onNodeWithText("GPU median").assertExists()
+        compose.onNodeWithText("Mean battery draw").assertExists()
+        compose.onNodeWithText("Full run", substring = true).assertExists()
         compose.onNodeWithText("No FPS", substring = true).assertExists()
     }
 }

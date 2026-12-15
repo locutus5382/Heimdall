@@ -37,7 +37,7 @@ import com.locutus5382.heimdall.ui.hud2.Hud2Snapshot
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
- * Single owner for one Compose HUD and its independent 48dp unlock chip.
+ * Single owner for one Compose HUD and its independent unlock icon.
  * No sensors, no new recorder, no per-frame timer. Pref changes and actual
  * persisted-recorder states feed immutable Compose snapshots.
  *
@@ -407,20 +407,20 @@ internal class ComposeHudOverlay(context: Context) :
     private fun attachUnlock() {
         if (unlock != null || host == null || detachmentPending) return
         val chip = TextView(app).apply {
-            text = "◈"
-            textSize = 21f
-            setTextColor(android.graphics.Color.rgb(102, 213, 237))
-            gravity = Gravity.CENTER
             contentDescription = "Unlock Heimdall HUD"
-            background = GradientDrawable().apply {
-                setColor(android.graphics.Color.rgb(18, 24, 32))
-                cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), android.graphics.Color.rgb(80, 113, 134))
+            val icon = requireNotNull(app.getDrawable(com.locutus5382.heimdall.R.drawable.ic_hud_unlock))
+            val disc = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(android.graphics.Color.argb(222, 15, 20, 30))
+            }
+            background = android.graphics.drawable.LayerDrawable(arrayOf<android.graphics.drawable.Drawable>(disc, icon)).apply {
+                setLayerInset(0, dp(4), dp(4), dp(4), dp(4))
+                setLayerInset(1, dp(8), dp(8), dp(8), dp(8))
             }
             setOnClickListener { store.saveLock(false) }
         }
         val lp = WindowManager.LayoutParams(
-            dp(48), dp(48),
+            dp(32), dp(32),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
@@ -575,7 +575,7 @@ internal class ComposeHudOverlay(context: Context) :
         if (detachmentPending) return
         val (w, h) = bounds()
         val desired = HudWindowPlacement.unlock(
-            mainP.x, mainP.y, v.width, v.height, w, h, dp(48), dp(2)
+            mainP.x, mainP.y, v.width, v.height, w, h, dp(32), dp(1)
         )
         p.x = desired.x
         p.y = desired.y
@@ -619,7 +619,7 @@ internal class ComposeHudOverlay(context: Context) :
         if (!store.minimized() || detachmentPending || updatingWindow) return
         val (screenWidth, screenHeight) = bounds()
         val viewWidth = h.view.width.takeIf { it > 0 } ?: dp(158)
-        val viewHeight = h.view.height.takeIf { it > 0 } ?: dp(48)
+        val viewHeight = h.view.height.takeIf { it > 0 } ?: dp(30)
         val desired = HudWindowPlacement.snap(
             p.x, p.y, screenWidth, screenHeight, viewWidth, viewHeight, dp(6)
         )

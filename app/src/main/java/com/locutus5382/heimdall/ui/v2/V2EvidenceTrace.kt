@@ -6,8 +6,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,9 +72,10 @@ internal fun V2RecordedTrace(
     defaultShowExtrema: Boolean = false,
 ) {
     V2Surface {
-        Text(title, color = V2Palette.text, fontWeight = FontWeight.Bold,
-            fontSize = 12.sp)
-        if (traces.isEmpty() || traces.none { it.signal.trace.isNotEmpty() }) {
+        var chartDetails by rememberSaveable(title) { mutableStateOf(false) }
+        val emptyTrace = traces.none { it.signal.trace.isNotEmpty() }
+        if (emptyTrace) Text(title, color = V2Palette.text, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        if (emptyTrace) {
             Text("No recorded trace. A missing sensor is not zero.",
                 color = V2Palette.muted, fontSize = 12.sp)
         } else {
@@ -117,9 +116,12 @@ internal fun V2RecordedTrace(
 
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HorizonAction({ chartDetails = !chartDetails }) {
+                    Text(title + if (chartDetails) " ▴" else " ▾", fontSize = 11.sp)
+                }
                 traces.forEach { trace ->
                     val selected = trace.signal.label in shownLabels
-                    FilterChip(
+                    HorizonChoice(
                         selected = selected,
                         onClick = {
                             if (selected && shownLabels.size > 1)
@@ -128,7 +130,12 @@ internal fun V2RecordedTrace(
                                 shownLabels = shownLabels + trace.signal.label
                         },
                         label = {
-                            Text(trace.signal.label + if (traces.indexOf(trace) % 2 == 1) " · dashed" else "", color = if (selected)
+                            val near = nearbyRecordedPoint(trace.signal.trace, cursorTime, cursorToleranceMs)
+                            val reading = near?.let { formatV2Number(it.value) + trace.signal.unit } ?: "—"
+                            val key = if (traces.indexOf(trace) % 2 == 1) "┄ " else "━ "
+                            val name = if (title == "Utilization" || title == "Temperature")
+                                trace.signal.label.substringBefore(' ') else trace.signal.label
+                            Text(key + name + if (selected) " $reading" else "", color = if (selected)
                                 trace.color else V2Palette.muted, fontSize = 10.sp)
                         },
                     )
@@ -156,26 +163,6 @@ internal fun V2RecordedTrace(
             val span = max(0.01, high - low)
             val axisUnit = shown.firstOrNull()?.signal?.unit.orEmpty()
             val pathCaches = remember(shown, viewport, low, high) { shown.associateWith { V2TracePathCache() } }
-
-            // Values are above the plot, where the cursor is inspected.
-            // If readings are absent at that point, display — rather than
-            // transporting an old value across an unrecorded interval.
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("AT +" + formatV2Time(cursorTime - shownWindow.startMs),
-                    color = V2Palette.text, fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold)
-                shown.forEach { trace ->
-                    val near = nearbyRecordedPoint(
-                        trace.signal.trace, cursorTime, cursorToleranceMs)
-                    val value = near?.let {
-                        formatV2Number(it.value) + trace.signal.unit
-                    } ?: "—"
-                    Text(trace.signal.label + " " + value,
-                        color = trace.color, fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold)
-                }
-            }
 
             Row(Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -305,7 +292,7 @@ internal fun V2RecordedTrace(
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 listOf(1, 2, 4, 8).forEach { factor ->
-                    OutlinedButton(onClick = {
+                    HorizonAction(onClick = {
                         zoom = factor
                         zoomStart = traceStartAroundCursor(cursorFraction, factor)
                     }) {
@@ -314,14 +301,14 @@ internal fun V2RecordedTrace(
                     }
                 }
                 if (zoom > 1) {
-                    OutlinedButton(onClick = {
+                    HorizonAction(onClick = {
                         zoomStart = (zoomStart - .5f / zoom)
                             .coerceIn(0f, 1f - 1f / zoom)
                         val panned = traceViewport(shownWindow, zoom, zoomStart)
                         moveCursor(windowFractionForTime(shownWindow,
                             panned.startMs + panned.durationMs / 2L))
                     }) { Text("◀ PAN", fontSize = 10.sp) }
-                    OutlinedButton(onClick = {
+                    HorizonAction(onClick = {
                         zoomStart = (zoomStart + .5f / zoom)
                             .coerceIn(0f, 1f - 1f / zoom)
                         val panned = traceViewport(shownWindow, zoom, zoomStart)
@@ -342,20 +329,16 @@ internal fun V2RecordedTrace(
                     valueRange = 0f..1f, modifier = Modifier.weight(1f))
             }
             }
-            var chartDetails by rememberSaveable(title) { mutableStateOf(false) }
-            androidx.compose.material3.TextButton(onClick = { chartDetails = !chartDetails }) {
-                Text(if (chartDetails) "HIDE CHART DETAILS" else "CHART DETAILS", fontSize = 10.sp)
-            }
             if (chartDetails) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { showMeans = !showMeans }) {
+                HorizonAction(onClick = { showMeans = !showMeans }) {
                     Text(if (showMeans) "HIDE MEAN" else "SHOW MEAN", fontSize = 10.sp)
                 }
-                OutlinedButton(onClick = { showExtrema = !showExtrema }) {
+                HorizonAction(onClick = { showExtrema = !showExtrema }) {
                     Text(if (showExtrema) "HIDE PEAKS" else "SHOW PEAKS", fontSize = 10.sp)
                 }
-                if (eventTimesMs.isNotEmpty()) OutlinedButton(
+                if (eventTimesMs.isNotEmpty()) HorizonAction(
                     onClick = { showEvents = !showEvents }
                 ) { Text(if (showEvents) "HIDE EVENTS" else "SHOW EVENTS",
                     fontSize = 10.sp) }

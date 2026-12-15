@@ -1,7 +1,6 @@
 package com.locutus5382.heimdall.ui.v2
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,57 +44,49 @@ private fun loadFact(title: String, analysis: DukoMetricAnalysis?,
 @Composable
 private fun ResultFactCard(fact: ResultFact) {
     Column(Modifier.fillMaxWidth()
-        .background(V2Palette.panel, RoundedCornerShape(10.dp))
-        .border(1.dp, V2Palette.divider, RoundedCornerShape(10.dp))
+        .horizonCard(fact.color, raised = true)
         .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(fact.title, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+        Text(fact.title, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold,
             color = V2Palette.muted, maxLines = 1)
         Text(fact.value, fontSize = 20.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace,
             color = fact.color, maxLines = 1)
-        Text(fact.detail, fontSize = 10.sp, color = V2Palette.subtle, maxLines = 1)
+        if (fact.detail.isNotBlank()) Text(fact.detail, fontSize = 10.sp, lineHeight = 13.sp, color = V2Palette.subtle, maxLines = 1)
     }
 }
 @Composable
-internal fun V2ResultsHero(report: DukoFoundationReport,
-    session: SavedSession?, fullRun: Boolean,
-) {
+internal fun V2ResultsHero(report: DukoFoundationReport) {
     val cpu = report.integrity.metrics[DukoMetric.CPU_LOAD]
     val gpu = report.integrity.metrics[DukoMetric.GPU_LOAD]
     val cpuTemp = report.integrity.metrics[DukoMetric.CPU_TEMPERATURE]
     val facts = listOf(
-        loadFact("CPU MEDIAN", cpu, false, V2Palette.cyan),
-        loadFact("GPU MEDIAN", gpu, false, V2Palette.violet),
-        ResultFact("CPU PEAK", cpuTemp?.maximum?.let { formatV2Number(it) + "°C" } ?: "—", "Recorded maximum", V2Palette.amber),
-        ResultFact("MEAN BAT DRAW", report.energy.timeWeightedDischargeWatts?.let { formatV2Number(it) + " W" } ?: "—", "Battery discharge", V2Palette.text),
+        loadFact("CPU median", cpu, false, V2Palette.cyan),
+        loadFact("GPU median", gpu, false, V2Palette.violet),
+        ResultFact("Peak CPU temp", cpuTemp?.maximum?.let { formatV2Number(it) + "°C" } ?: "—", "GPU peak " + formatV2Number(report.integrity.metrics[DukoMetric.GPU_TEMPERATURE]?.maximum) + "°C", V2Palette.amber),
+        ResultFact("Mean battery draw", report.energy.timeWeightedDischargeWatts?.let { formatV2Number(it) + " W" } ?: "—", formatV2Time(report.window.durationMs) + " measured", Color(0xFF81DBE9)),
     )
-    V2Surface {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("RUN RESULTS", color = V2Palette.cyan, fontSize = 12.sp,
-                fontWeight = FontWeight.Bold)
-            Text(if (fullRun) "FULL RUN" else "SELECTED RANGE",
-                color = V2Palette.amber, fontSize = 10.sp)
-        }
-        Text("Session #" + (session?.id ?: report.sessionId) +
-            "  ·  analyzed " + formatV2Time(report.window.durationMs) +
-            "  ·  " + (session?.samples?.toString() ?: "—") +
-            " full-run samples · " + (session?.sampleIntervalMs?.let { "${it / 1000}s" } ?: "—") +
-            (session?.reason?.let { "  ·  " + it } ?: ""),
-            color = V2Palette.text, fontSize = 12.sp)
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val perRow = if (maxWidth >= 520.dp) 4 else 2
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                facts.chunked(perRow).forEach { group ->
-                    Row(Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        group.forEach { fact ->
-                            Box(Modifier.weight(1f)) { ResultFactCard(fact) }
-                        }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val perRow = if (maxWidth >= 520.dp) 4 else 2
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            facts.chunked(perRow).forEach { group ->
+                Row(Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    group.forEach { fact ->
+                        Box(Modifier.weight(1f)) { ResultFactCard(fact) }
                     }
                 }
             }
         }
-        HorizonRunSummary(report)
+    }
+}
+
+@Composable
+internal fun V2RunContext(report: DukoFoundationReport, session: SavedSession?, fullRun: Boolean) {
+    Column(Modifier.fillMaxWidth()) {
+        Text((if (fullRun) "Full run" else "Selected range") + " · " +
+            formatV2Time(report.window.durationMs) + " · " + (session?.samples ?: "—") +
+            " total samples" + (session?.reason?.let { " · " + it } ?: ""),
+            color = V2Palette.muted, fontSize = 11.sp)
         val gpuTemp = report.integrity.metrics[DukoMetric.GPU_TEMPERATURE]
         val cpuTrend = report.thermal[DukoMetric.CPU_TEMPERATURE]
             ?.warmingSlopeCPerMinute
@@ -154,10 +144,8 @@ internal fun V2RunStatisticsPanel(report: DukoFoundationReport) {
         mutableStateOf(false)
     }
     V2Surface {
-        Text("MEASURED STATISTICS / SELECTED WINDOW", color = V2Palette.cyan,
+        Text("Statistics", color = V2Palette.cyan,
             fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Text("Mean = arithmetic sample mean; P95 and extrema are measured values. " +
-            "Coverage is time with qualified evidence.", color = V2Palette.muted, fontSize = 11.sp)
         val primary = listOf(DukoMetric.CPU_LOAD, DukoMetric.GPU_LOAD,
             DukoMetric.CPU_TEMPERATURE, DukoMetric.GPU_TEMPERATURE,
             DukoMetric.BATTERY_DISCHARGE_POWER, DukoMetric.AVAILABLE_RAM)
@@ -177,7 +165,7 @@ internal fun V2RunStatisticsPanel(report: DukoFoundationReport) {
                 ?.let { formatV2Number(it) + unit } ?: "—"
             fun at(t: Long?): String = t?.takeIf { it in report.window.startMs..report.window.endMs }
                 ?.let { "+" + formatV2Time(it - report.window.startMs) } ?: "—"
-            Column(Modifier.fillMaxWidth().background(V2Palette.background, RoundedCornerShape(8.dp))
+            Column(Modifier.fillMaxWidth().horizonCard(raised = true)
                 .padding(9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(metric.name.replace('_', ' '), color = tint,
@@ -221,7 +209,7 @@ internal fun V2RunStatisticsPanel(report: DukoFoundationReport) {
                 }
             }
         }
-        OutlinedButton(onClick = { expanded = !expanded }) {
+        HorizonAction(onClick = { expanded = !expanded }) {
             Text(if (expanded) "KEY MEASUREMENTS" else "ALL MEASUREMENTS / EXTENDED STATISTICS",
                 fontSize = 11.sp)
         }

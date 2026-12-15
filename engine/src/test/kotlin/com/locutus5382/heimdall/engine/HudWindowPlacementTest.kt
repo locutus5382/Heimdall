@@ -22,11 +22,18 @@ class HudWindowPlacementTest {
             HudWindowPlacement.snap(50, -20, 300, 120, 300, 120, 10))
     }
 
-    @Test fun unlockChipFlipsAboveWhenHudNearBottom() {
+    @Test fun unlockPadlockFollowsTheStatusRowOnEitherSide() {
+        assertEquals(HudPixelPoint(272, 100),
+            HudWindowPlacement.unlock(20, 100, 252, 100, 800, 500, 32, 1))
+        assertEquals(HudPixelPoint(516, 100),
+            HudWindowPlacement.unlock(548, 100, 252, 100, 800, 500, 32, 1))
+    }
+
+    @Test fun unlockChipFlipsAboveWhenNeitherSideFits() {
         assertEquals(HudPixelPoint(222, 200),
-            HudWindowPlacement.unlock(20, 100, 252, 100, 800, 500, 48, 2))
+            HudWindowPlacement.unlock(20, 100, 252, 100, 280, 500, 48, 2))
         assertEquals(HudPixelPoint(222, 332),
-            HudWindowPlacement.unlock(20, 380, 252, 90, 800, 500, 48, 2))
+            HudWindowPlacement.unlock(20, 380, 252, 90, 280, 500, 48, 2))
     }
 
     @Test fun unlockChipRemainsInsideTinyScreens() {

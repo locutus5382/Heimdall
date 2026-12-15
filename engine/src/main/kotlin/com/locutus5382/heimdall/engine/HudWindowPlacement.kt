@@ -65,7 +65,7 @@ object HudWindowPlacement {
 
     /**
      * Place the always-touchable unlock chip outside the HUD where possible.
-     * Prefer immediately below its right side; flip above near the bottom.
+     * Keep the padlock beside the status row. Fall back below or above a full-width HUD.
      */
     fun unlock(
         hudX: Int, hudY: Int, hudWidth: Int, hudHeight: Int,
@@ -75,6 +75,11 @@ object HudWindowPlacement {
         val chip = chipSize.coerceAtLeast(1)
         val width = screenWidth.coerceAtLeast(0)
         val height = screenHeight.coerceAtLeast(0)
+        val right = hudX.toLong() + hudWidth.coerceAtLeast(0)
+        if (right >= 0L && right + chip <= width)
+            return clamp(right.toInt(), hudY, width, height, chip, chip)
+        if (hudX >= chip && hudX <= width)
+            return clamp(hudX - chip, hudY, width, height, chip, chip)
         val desiredX = hudX.toLong() + hudWidth.coerceAtLeast(0) -
             chip - cornerInsetPx.coerceAtLeast(0)
         val below = hudY.toLong() + hudHeight.coerceAtLeast(0)

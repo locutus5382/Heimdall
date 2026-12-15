@@ -4,7 +4,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.horizontalScroll
@@ -25,8 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import com.locutus5382.heimdall.ui.AbWindowPreset
 import androidx.compose.foundation.text.KeyboardOptions
@@ -90,15 +87,14 @@ internal fun V2CompareScreen(
     Column(Modifier.fillMaxSize().then(if (fixedWorkspace) Modifier else Modifier.verticalScroll(pageScroll))
         .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        if (!fixedWorkspace) V2PageTitle("DUKO / MULTI-SESSION EVIDENCE", "Compare",
-            "Descriptive analysis. Different workloads cannot produce a winner.")
+        if (!fixedWorkspace) V2PageTitle("Compare")
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             if (fixedWorkspace) Text("Compare", color = V2Palette.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-            FilterChip(selected = !multiMode, onClick = { multiMode = false }, label = { Text("A/B") })
-            FilterChip(selected = multiMode, onClick = { multiMode = true }, label = { Text("MULTI RUN") })
+            HorizonChoice(selected = !multiMode, onClick = { multiMode = false }, label = { Text("A/B") })
+            HorizonChoice(selected = multiMode, onClick = { multiMode = true }, label = { Text("MULTI RUN") })
             if (!multiMode && state.report != null) {
-                OutlinedButton(onClick = { editRuns = !editRuns; showExports = false }) { Text(if (editRuns) "HIDE RUN SELECTION" else "CHANGE RUNS", fontSize = 10.sp) }
-                OutlinedButton(onClick = { showExports = !showExports; editRuns = false }) { Text(if (showExports) "BACK TO RESULTS" else "EXPORT", fontSize = 10.sp) }
+                HorizonAction(onClick = { editRuns = !editRuns; showExports = false }) { Text(if (editRuns) "HIDE RUN SELECTION" else "CHANGE RUNS", fontSize = 10.sp) }
+                HorizonAction(onClick = { showExports = !showExports; editRuns = false }) { Text(if (showExports) "BACK TO RESULTS" else "EXPORT", fontSize = 10.sp) }
             }
         }
         if (!multiMode) {
@@ -124,10 +120,10 @@ internal fun V2CompareScreen(
                     },
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    OutlinedButton(onClick = model::cycleA) {
+                    HorizonAction(onClick = model::cycleA) {
                         Text("A: " + state.presetA.name, color = V2Palette.muted)
                     }
-                    OutlinedButton(onClick = model::cycleB) {
+                    HorizonAction(onClick = model::cycleB) {
                         Text("B: " + state.presetB.name, color = V2Palette.muted)
                     }
                 }
@@ -154,13 +150,16 @@ internal fun V2CompareScreen(
                         val windows = state.selectedWindows
                         Text("A #" + result.sessionA + " · " + (windows?.first?.durationMs?.let(::formatV2Time) ?: "—"), Modifier.weight(1f), color = V2Palette.orange, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         Text("B #" + result.sessionB + " · " + (windows?.second?.durationMs?.let(::formatV2Time) ?: "—"), Modifier.weight(1f), color = V2Palette.cobalt, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        HorizonAction({ cautionsOpen = true }) {
+                            Text(result.quality.name.replace('_', ' ') + " · Conditions ($conditionCount) ▾",
+                                color = V2Palette.yellow, fontSize = 11.sp)
+                        }
                     } else {
                     Box(Modifier.weight(1f)) { V2CompareRunCard("RUN A", state.sessions.firstOrNull { it.id == result.sessionA }, V2Palette.cyan) }
                     Box(Modifier.weight(1f)) { V2CompareRunCard("RUN B", state.sessions.firstOrNull { it.id == result.sessionB }, V2Palette.violet) }
                     }
                 }
-                Column(Modifier.fillMaxWidth().background(V2Palette.panel, RoundedCornerShape(8.dp))
-                    .border(1.dp, V2Palette.yellow.copy(alpha = .55f), RoundedCornerShape(8.dp))
+                if (!fixedWorkspace) Column(Modifier.fillMaxWidth().horizonCard()
                     .padding(horizontal = 6.dp, vertical = 0.dp)) {
                     androidx.compose.material3.TextButton(onClick = { cautionsOpen = !cautionsOpen }) {
                         Text(result.quality.name.replace('_', ' ') + " · Conditions (" + conditionCount + ") " +
@@ -192,11 +191,6 @@ internal fun V2CompareScreen(
                 val matrixPanel: @Composable () -> Unit = {
                     V2Surface {
                     HorizonComparison(result, selectedTrace) { selectedTraceName = it.name }
-                    Text("SIDE-BY-SIDE MEASURED DIFFERENCES",
-                        color = V2Palette.cyan, fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp)
-                    Text("Tap a metric to inspect its chart. These changes alone cannot establish game performance.",
-                        color = V2Palette.muted, fontSize = 11.sp)
                     Row(Modifier.fillMaxWidth()) {
                         Text("TIME MEAN", Modifier.weight(1.8f),
                             color = V2Palette.subtle, fontSize = 10.sp)
@@ -250,7 +244,7 @@ internal fun V2CompareScreen(
                         if (state.traceOverlays == null) V2Surface {
                     Text("RUN COMPARISON / RECORDED TRACES", color = V2Palette.cyan,
                         fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    OutlinedButton(enabled = !state.tracesBusy && state.traceOverlays == null && !state.busy,
+                    HorizonAction(enabled = !state.tracesBusy && state.traceOverlays == null && !state.busy,
                         onClick = model::loadTraces) {
                         Text(if (state.tracesBusy) "Reading traces…" else if (state.tracesIssue == null) "Load A/B charts" else "Retry A/B charts")
                     }
@@ -308,11 +302,11 @@ internal fun V2CompareScreen(
                 many.sessions.take(multiVisible).forEach { run ->
                     Row(Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { multi.toggle(run.id) }) {
+                        HorizonAction(onClick = { multi.toggle(run.id) }) {
                             Text((if (run.id in many.selected) "✓ " else "+ ") +
                                 "#" + run.id, color = V2Palette.cyan)
                         }
-                        if (run.id in many.selected) OutlinedButton(
+                        if (run.id in many.selected) HorizonAction(
                             onClick = { multi.baseline(run.id) }
                         ) { Text(if (many.selected.firstOrNull() == run.id)
                             "BASELINE A" else "SET BASELINE") }
@@ -330,7 +324,7 @@ internal fun V2CompareScreen(
                 Text("Selected " + many.selected.size + " / 6 runs · " +
                     "up to 100 most recent saved runs.",
                     color = V2Palette.muted, fontSize = 11.sp)
-                OutlinedButton(onClick = multi::cyclePreset) {
+                HorizonAction(onClick = multi::cyclePreset) {
                     Text("WINDOW " + many.preset.name)
                 }
                 Button(onClick = multi::analyze, enabled = many.canCompare) {
@@ -354,7 +348,7 @@ internal fun V2CompareScreen(
                         "session. Lines are aligned by elapsed time, not by " +
                         "matching frames or synchronized game scenes.",
                         color = V2Palette.muted, fontSize = 11.sp)
-                    OutlinedButton(
+                    HorizonAction(
                         enabled = many.traceOverlays == null &&
                             !many.tracesBusy && !many.busy && !many.writing,
                         onClick = multi::loadTraces
@@ -470,7 +464,7 @@ internal fun V2RunPageControl(
         color = V2Palette.muted, fontSize = 11.sp,
     )
     if (visibleCount < loadedCount || hasMore) {
-        OutlinedButton(onClick = onMore, enabled = !loading) {
+        HorizonAction(onClick = onMore, enabled = !loading) {
             Text(if (visibleCount < loadedCount) "SHOW MORE RUNS" else "LOAD OLDER RUNS")
         }
     } else if (loading) {
@@ -480,13 +474,9 @@ internal fun V2RunPageControl(
 
 @Composable
 private fun V2RunSelectButton(label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
-    Box(Modifier.background(if (selected) V2Palette.raised else V2Palette.background,
-        RoundedCornerShape(7.dp)).border(1.dp, if (selected) accent else V2Palette.divider, RoundedCornerShape(7.dp))
-        .heightIn(min = 44.dp).selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-        .padding(horizontal = 13.dp, vertical = 12.dp)) {
-        Text(label, color = if (selected) accent else V2Palette.muted,
-            fontSize = 12.sp)
-    }
+    HorizonChoice(selected, onClick, label = {
+        Text(label, color = if (selected) accent else V2Palette.muted, fontSize = 12.sp)
+    })
 }
 
 @Composable
@@ -499,12 +489,13 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel, immersive: Boolean = fal
     ) { uri -> model.onExportResult(uri) }
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        V2PageTitle("LOCAL DEVICE UTILITIES", "Tools",
-            "Local controls and read-only device diagnostics")
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            V2PageTitle("Tools")
             (listOf("Diagnostics", "ClusterTune", "HUD Studio") +
                 if (onImmersiveChange != null) listOf("Display") else emptyList()).forEach { label ->
-                FilterChip(selected = section == label, onClick = { section = label }, label = { Text(label) })
+                HorizonChoice(selected = section == label, onClick = { section = label }, label = { Text(label) })
             }
         }
         val toolScroll = rememberScrollState()
@@ -537,7 +528,7 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel, immersive: Boolean = fal
                 Button(onClick = model::inspect, enabled = !state.inspecting) {
                     Text(if (state.inspecting) "INSPECTING…" else "RUN DIAGNOSTICS")
                 }
-                OutlinedButton(
+                HorizonAction(
                     onClick = { model.requestExport()?.let(exportPicker::launch) },
                     enabled = state.snapshot != null && !state.inspecting &&
                         !state.writing && state.pendingExportText == null

@@ -5,7 +5,6 @@ import androidx.compose.runtime.*
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
@@ -191,9 +190,8 @@ fun HeimdallHud2(
         Modifier.width(width.dp)
             .clip(RoundedCornerShape(7.dp))
             .background(Ink.inner.copy(alpha = panelAlpha))
-            .border(1.dp, Ink.line.copy(alpha = 0.60f), RoundedCornerShape(7.dp))
             .testTag("hud2-" + p.layout.token)
-            .padding(horizontal = if (compact) 5.dp else 8.dp, vertical = if (compact) 3.dp else 6.dp),
+            .padding(horizontal = if (compact) 5.dp else 8.dp, vertical = if (compact) 3.dp else 4.dp),
         verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 3.dp),
     ) {
         Row(
@@ -207,10 +205,8 @@ fun HeimdallHud2(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (!compact || demo) Text("HEIMDALL", color = Ink.white, fontSize = (9f * fit.fontScale).sp,
-                fontWeight = FontWeight.Medium, style = textStyle)
-            Row(verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 val recording = state.phase == Hud2Phase.RECORDING
                 val phaseTint = if (recording) Ink.coral else if (
                     state.phase == Hud2Phase.READY || state.phase == Hud2Phase.FINISHED
@@ -224,9 +220,23 @@ fun HeimdallHud2(
                     Hud2Phase.NEEDS_ATTENTION -> "REVIEW"
                 }, color = phaseTint,
                     fontSize = (9f * fit.fontScale).sp, fontWeight = FontWeight.Bold, style = textStyle)
-                if (recording) Text(time(state.elapsedMs), color = Ink.white,
+                if (recording && (drawer || HudMetric.ELAPSED !in values)) Text(time(state.elapsedMs), color = Ink.white,
                     fontSize = (10f * fit.fontScale).sp, fontWeight = FontWeight.SemiBold,
                     style = textStyle, fontFamily = FontFamily.Monospace)
+            }
+            if (!p.locked) {
+                when (state.phase) {
+                    Hud2Phase.READY, Hud2Phase.FINISHED ->
+                        Action("RECORD", Ink.cyan, "Start recording", onStart)
+                    Hud2Phase.RECORDING ->
+                        Action("STOP", Ink.coral, "Stop and save recording", onStop)
+                    else -> Unit
+                }
+                Action(if (drawer) "×" else "", Ink.cyan,
+                    if (drawer) "Close metrics" else "Choose metrics",
+                    { drawer = !drawer }, sliders = !drawer)
+                Action("", Ink.white, "Lock touches; use separate unlock chip", onLock, touchLockIcon = true)
+                Action("›", Ink.white, "Minimize Heimdall HUD to edge dock", onMinimize)
             }
         }
         if (drawer) {
@@ -289,32 +299,7 @@ fun HeimdallHud2(
                     overflow = TextOverflow.Ellipsis)
             }
         }
-        if (!p.locked) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                val primary = Modifier.weight(1f)
-                when (state.phase) {
-                    Hud2Phase.READY, Hud2Phase.FINISHED ->
-                        Action("RECORD", Ink.cyan, "Start recording", onStart, primary)
-                    Hud2Phase.RECORDING ->
-                        Action("STOP", Ink.coral, "Stop and save recording", onStop, primary)
-                    else -> Box(primary.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-                        Text(when (state.phase) {
-                            Hud2Phase.PREPARING -> "STARTING"
-                            Hud2Phase.SAVING -> "SAVING"
-                            else -> "REVIEW"
-                        }, color = Ink.amber, fontSize = 10.sp, maxLines = 1)
-                    }
-                }
-                Action(if (drawer) "DONE" else "", Ink.cyan,
-                    if (drawer) "Close metrics" else "Choose metrics",
-                    { drawer = !drawer }, Modifier.width(48.dp), sliders = !drawer)
-                Action("", Ink.muted, "Lock touches; use separate unlock chip",
-                    onLock, Modifier.width(48.dp), touchLockIcon = true)
-                Action("›", Ink.muted, "Minimize Heimdall HUD to edge dock",
-                    onMinimize, Modifier.width(48.dp))
-            }
-        }
+
     }
 }
 
@@ -351,9 +336,8 @@ private fun MinimizedHudDock(
     }
     val tint = if (recording) Ink.coral else Ink.amber
     val shape = RoundedCornerShape(14.dp)
-    Row(Modifier.heightIn(min = 48.dp).clip(shape)
+    Row(Modifier.heightIn(min = 30.dp).clip(shape)
         .background(Ink.inner.copy(alpha = profile.opacity.coerceAtLeast(.70f)))
-        .border(1.dp, tint.copy(alpha = .55f), shape)
         .testTag("hud2-minimized")
         .then(if (profile.locked || positionLocked) Modifier else Modifier.pointerInput(Unit) {
             detectDragGestures(onDragEnd = onSettle, onDragCancel = onSettle) { change, drag ->
@@ -363,7 +347,7 @@ private fun MinimizedHudDock(
         })
         .clickable(onClick = onRestore)
         .semantics { contentDescription = "Expand Heimdall HUD" }
-        .padding(horizontal = 12.dp),
+        .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         if (recording) Box(Modifier.size(8.dp).background(
@@ -376,24 +360,26 @@ private fun MinimizedHudDock(
 @Composable
 private fun Action(
     label: String, color: Color, meaning: String, callback: () -> Unit,
-    modifier: Modifier = Modifier, touchLockIcon: Boolean = false, sliders: Boolean = false,
+    touchLockIcon: Boolean = false, sliders: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(10.dp)
-    val primary = label == "STOP" || label == "RECORD"
-    Box(modifier.heightIn(min = 48.dp).clip(shape)
-        .background(if (primary) color else Ink.panel)
-        .border(1.dp, if (primary) color else Ink.line, shape)
-        .clickable(onClick = callback)
+    Box(Modifier.size(32.dp).clip(RoundedCornerShape(16.dp))
+        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = callback)
         .semantics { contentDescription = meaning }, contentAlignment = Alignment.Center) {
-        if (touchLockIcon) TouchLockIcon(color)
-        else if (sliders) Canvas(Modifier.size(20.dp)) {
+        if (label == "RECORD" || label == "STOP") Canvas(Modifier.size(24.dp)) {
+            drawCircle(color.copy(alpha = .18f))
+            if (label == "RECORD") drawCircle(color, radius = 5.dp.toPx())
+            else drawRoundRect(color, Offset(7.dp.toPx(), 7.dp.toPx()),
+                Size(10.dp.toPx(), 10.dp.toPx()), CornerRadius(2.dp.toPx()))
+        }
+        else if (touchLockIcon) TouchLockIcon(color)
+        else if (sliders) Canvas(Modifier.size(15.dp)) {
             for (i in 1..3) {
                 val y = size.height * i / 4f
                 drawLine(color, Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx())
                 drawCircle(color, 2.5.dp.toPx(), Offset(size.width * (if (i == 2) .7f else .3f), y))
             }
-        } else Text(label, fontSize = if (label == "›") 24.sp else 10.sp,
-            color = if (primary) Ink.inner else Ink.white,
+        } else Text(label, fontSize = if (label == "›") 21.sp else 17.sp,
+            color = Ink.white,
             fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -403,7 +389,7 @@ private fun Action(
  */
 @Composable
 private fun TouchLockIcon(tint: Color) {
-    Canvas(Modifier.size(20.dp)) {
+    Canvas(Modifier.size(16.dp)) {
         val thickness = 1.7.dp.toPx()
         drawArc(
             color = tint, startAngle = 180f, sweepAngle = 180f,

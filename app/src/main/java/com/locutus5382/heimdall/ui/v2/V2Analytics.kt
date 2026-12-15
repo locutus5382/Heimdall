@@ -3,7 +3,6 @@ package com.locutus5382.heimdall.ui.v2
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.horizontalScroll
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -78,28 +76,25 @@ internal fun V2AnalyticsScreen(
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) {
-                V2PageTitle("DUKO / RECORDED EVIDENCE", "Analysis",
-                    "Results first · inspect time, compare measured runs")
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                V2AnalysisChip("External", showExternalReport) { showExternalReport = !showExternalReport }
-                if (selectedId != null && !showExternalReport) OutlinedButton(onClick = { onCompare(selectedId) }) {
-                    Text("COMPARE", color = V2Palette.orange)
-                }
-            }
-        }
-        if (report != null && !showExternalReport) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        var runPicker by rememberSaveable { mutableStateOf(false) }
+        var showRange by rememberSaveable(selectedId) { mutableStateOf(false) }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Analysis", color = V2Palette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            if (!showExternalReport) {
+                V2AnalysisChip(selectedId?.let { "Run #$it ▾" } ?: "Runs ▾", runPicker) { runPicker = !runPicker }
+                if (report != null) {
                     V2AnalysisSection.entries.forEach { item ->
-                        V2AnalysisChip(item.label, section == item.name) {
-                            section = item.name
-                        }
+                        V2AnalysisChip(item.label, section == item.name) { section = item.name }
                     }
+                    V2AnalysisChip(if (state.analysisWindow == null) "Range & CSV" else "Custom range",
+                        showRange || state.analysisWindow != null) { showRange = !showRange }
                 }
-
+                if (selectedId != null) HorizonAction({ onCompare(selectedId) }) { Text("Compare") }
+            }
+            V2AnalysisChip(if (showExternalReport) "Back to runs" else "External", showExternalReport) {
+                showExternalReport = !showExternalReport
+            }
         }
         val bodyScroll = rememberScrollState()
         LaunchedEffect(section, selectedId, showExternalReport) { bodyScroll.scrollTo(0) }
@@ -108,11 +103,12 @@ internal fun V2AnalyticsScreen(
         if (showExternalReport) {
             V2ExternalReportPanel()
         } else {
-        if (state.history.isNotEmpty()) {
+        if (runPicker && state.history.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 (listOfNotNull(selected) + state.history).distinctBy { it.id }.take(12).sortedByDescending { it.startedAtMs }.forEach { run ->
                     V2AnalysisChip("RUN #" + run.id + " · " + formatV2Time(run.endedAtMs - run.startedAtMs), run.id == selectedId) {
+                        runPicker = false
                         if (selectedId != run.id) model.focusSession(run.id)
                     }
                 }
@@ -126,28 +122,6 @@ internal fun V2AnalyticsScreen(
         state.notice?.let { Text(it, color = V2Palette.coral) }
 
         if (report != null && selectedId != null) {
-            // Results summary describes the actual selected analysis window.
-
-            var showRange by rememberSaveable(selectedId) {
-                mutableStateOf(false)
-            }
-            Row(Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    if (state.analysisWindow == null) "FULL RECORDED RANGE"
-                    else "SELECTED +" +
-                        formatV2Time(report.window.startMs -
-                            (state.detail?.duko?.window?.startMs ?: 0L)) +
-                        " TO +" + formatV2Time(report.window.endMs -
-                            (state.detail?.duko?.window?.startMs ?: 0L)),
-                    color = V2Palette.muted, fontSize = 11.sp,
-                )
-                OutlinedButton(onClick = { showRange = !showRange }) {
-                    Text(if (showRange) "HIDE RANGE TOOLS" else "RANGE & CSV",
-                        fontSize = 11.sp, color = V2Palette.cyan)
-                }
-            }
             if (showRange) {
                 state.detail?.duko?.let { whole ->
                     V2AnalysisRange(selectedId, whole, state, model)
@@ -185,11 +159,10 @@ internal fun V2AnalyticsScreen(
                 when (V2AnalysisSection.entries.firstOrNull { it.name == section }
                     ?: V2AnalysisSection.RESULTS) {
                     V2AnalysisSection.RESULTS -> {
-                        V2ResultsHero(report, selected, fullRun = state.analysisWindow == null)
-                        V2TimeExplorerToolbar(report, timeFraction, moveSharedCursor)
+                        V2ResultsHero(report)
                         val loadChart: @Composable () -> Unit = {
                             V2RecordedTrace(
-                            title = "PERFORMANCE OVER TIME  /  CPU & GPU LOAD",
+                            title = "Utilization",
                             traces = listOfNotNull(
                                 report.timelines["CPU LOAD"]?.let {
                                     V2Trace(it, V2Palette.cyan)
@@ -199,9 +172,9 @@ internal fun V2AnalyticsScreen(
                                 }
                             ),
                             fixedRange = 0.0..100.0,
-                            chartHeight = 145.dp,
-                                defaultShowMeans = true,
-                                defaultShowExtrema = true,
+                            chartHeight = 110.dp,
+                                defaultShowMeans = false,
+                                defaultShowExtrema = false,
                             eventTimesMs = remember(report) {
                                 inspectionEvents(report.window, report.events?.events.orEmpty())
                                     .map { it.startMs }.distinct()
@@ -210,14 +183,14 @@ internal fun V2AnalyticsScreen(
                         }
                         val thermalChart: @Composable () -> Unit = {
                             V2RecordedTrace(
-                                title = "THERMAL TRENDS / CPU & GPU",
+                                title = "Temperature",
                                 traces = listOfNotNull(
                                     report.timelines["CPU TEMP"]?.let { V2Trace(it, V2Palette.amber) },
                                     report.timelines["GPU TEMP"]?.let { V2Trace(it, V2Palette.violet) }
                                 ),
-                                chartHeight = 145.dp,
-                                defaultShowMeans = true,
-                                defaultShowExtrema = true,
+                                chartHeight = 110.dp,
+                                defaultShowMeans = false,
+                                defaultShowExtrema = false,
                             )
                         }
                         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -232,6 +205,11 @@ internal fun V2AnalyticsScreen(
                                     thermalChart()
                                 }
                             }
+                        }
+                        V2TimeExplorerToolbar(report, timeFraction, moveSharedCursor)
+                        V2Surface {
+                            V2RunContext(report, selected, state.analysisWindow == null)
+                            HorizonRunSummary(report)
                         }
                         V2RunStatisticsPanel(report)
                         V2ResultsEvidenceSummary(report)
@@ -327,16 +305,7 @@ internal fun V2AnalyticsScreen(
 
 @Composable
 private fun V2AnalysisChip(text: String, isSelected: Boolean, onClick: () -> Unit) {
-    Box(Modifier.heightIn(min = 44.dp)
-        .background(if (isSelected) V2Palette.selection else V2Palette.panel,
-            RoundedCornerShape(9.dp))
-        .border(1.dp, if (isSelected) V2Palette.cyan else V2Palette.divider, RoundedCornerShape(9.dp))
-        .v2FocusOutline().selectable(selected = isSelected, role = Role.Tab, onClick = onClick)
-        .padding(horizontal = 10.dp, vertical = 7.dp),
-        contentAlignment = Alignment.Center) {
-        Text(text, color = if (isSelected) V2Palette.text else V2Palette.muted,
-            fontSize = 12.sp)
-    }
+    HorizonChoice(isSelected, onClick, label = { Text(text) })
 }
 
 @Composable

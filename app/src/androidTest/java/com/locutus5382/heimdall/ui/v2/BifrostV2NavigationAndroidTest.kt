@@ -30,7 +30,7 @@ class BifrostV2NavigationAndroidTest {
         compose.onNodeWithText("STOP & SAVE").assertDoesNotExist()
         compose.onNodeWithContentDescription("Navigate to Analyze").performClick()
         compose.onNodeWithText("Analysis").assertExists()
-        compose.onNodeWithText("DUKO / RECORDED EVIDENCE").assertExists()
+        compose.onNodeWithText("DUKO / RECORDED EVIDENCE").assertDoesNotExist()
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("Live observatory").assertExists()
     }
@@ -48,11 +48,11 @@ class BifrostV2NavigationAndroidTest {
 
     @Test fun setupGoesToIndependentToolsRatherThanOldHudStudio() {
         compose.onNodeWithContentDescription("Navigate to Tools").performClick()
-        compose.onNodeWithText("LOCAL DEVICE UTILITIES").assertExists()
+        compose.onNodeWithText("Diagnostics").assertExists()
         compose.onNodeWithText("BUILD ID").assertExists()
         compose.onNodeWithText("RUN DIAGNOSTICS").assertExists()
         compose.onNodeWithText("HUD Studio").performClick()
-        compose.onNodeWithText("OVERLAY PREVIEW").assertExists()
+        compose.onNodeWithText("Bright scene").assertExists()
         compose.onNodeWithText("Dark scene").assertExists()
     }
 
