@@ -7,6 +7,11 @@
     <!-- Optional local read-only inter-app API; no Internet or vendor tuning permissions. -->
     <queries>
         <provider android:authorities="com.aure.clustertune.api"/>
+        <package android:name="com.kei.pulse"/>
+        <package android:name="dev.eden.eden_emulator"/>
+        <package android:name="dev.eden.eden_emulator.nightly"/>
+        <package android:name="dev.nxnative.android"/>
+        <package android:name="xendroid.compose.fork"/>
     </queries>
     <!-- Deliberately NO INTERNET, root, boot, accessibility, device-administration or remote telemetry. -->
     <application

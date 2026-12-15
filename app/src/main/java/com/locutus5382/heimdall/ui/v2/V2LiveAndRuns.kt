@@ -222,8 +222,8 @@ private fun V2RecorderCard(
             V2SamplingMode(state)
             Button(onClick = onStart, enabled = !state.commandPending,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = V2Palette.orange,
-                    contentColor = V2Palette.background)) { Text("START", fontWeight = FontWeight.Bold) }
+                colors = ButtonDefaults.buttonColors(containerColor = V2Palette.electric,
+                    contentColor = Color.White)) { Text("START", fontWeight = FontWeight.Bold) }
         } else if (canStop) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -295,7 +295,7 @@ private fun V2LiveMetrics(recording: RecorderStatus.Recording) {
     var details by rememberSaveable { mutableStateOf(false) }
     val labels = remember { listOf("CPU load", "GPU load", "CPU temp", "Battery draw") }
     val units = remember { listOf("%", "%", "°C", " W") }
-    val colors = remember { listOf(V2Palette.orange, V2Palette.cobalt, V2Palette.yellow, Color(0xFF61D8ED)) }
+    val colors = remember { listOf(V2Palette.cyan, V2Palette.violet, V2Palette.yellow, V2Palette.teal) }
     fun display(v: Double?, i: Int) = v?.let { formatV2Number(it, if (i < 2) 0 else 1) + units[i] } ?: "—"
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = if (maxWidth >= 500.dp) 4 else 2
@@ -477,6 +477,6 @@ private fun V2RunRow(s: SavedSession, date: String, name: String, rename: () -> 
                 color = V2Palette.muted, fontSize = 11.sp)
         }
         HorizonAction(rename) { Text(if (name.isBlank()) "Name" else "Rename") }
-        Text("›", color = V2Palette.orange, fontSize = 20.sp)
+        Text("›", color = V2Palette.cyan, fontSize = 20.sp)
     }
 }

@@ -61,7 +61,7 @@ internal fun RunNameDialog(run: SavedSession, name: String, dismiss: () -> Unit)
                 if (clean.isBlank()) edit.remove(run.nameKey) else edit.putString(run.nameKey, clean)
                 edit.apply()
                 dismiss()
-            }) { Text("Save", color = V2Palette.orange) }
+            }) { Text("Save", color = V2Palette.cyan) }
         },
         dismissButton = { HorizonAction(dismiss) { Text("Cancel") } }
     )

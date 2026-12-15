@@ -179,6 +179,7 @@ class RuntimeDiagnostics(context: Context) {
         line("HUD Canvas readout draw calls", hudPaint.canvasDraws)
         line("HUD Canvas readout CPU-side draw dispatch µs", hudPaint.canvasNanos / 1000)
         line("HUD readout diagnostic caveat", "Process-lifetime totals; excludes Studio demo, GPU/compositor time, layout and other HUD chrome. Use controlled equal-duration A/B runs and PSS/CPU differences.")
+        line("Last background recording PSS (sampled)", GameplayMemory.summary(app).ifEmpty { "No samples" })
         line("Heimdall process PSS KiB (on demand)",
             runCatching { android.os.Debug.getPss() }.getOrNull())
         line("Heimdall process native heap KiB (on demand)",

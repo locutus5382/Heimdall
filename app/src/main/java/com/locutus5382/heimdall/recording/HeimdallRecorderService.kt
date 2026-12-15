@@ -147,6 +147,7 @@ class HeimdallRecorderService : Service() {
         // dispatch; no additional polling, receiver or sampler is created.
         hudPreferences.prefs.registerOnSharedPreferenceChangeListener(hudDisarmListener)
         hudDisarmListenerRegistered = true
+        scope.launch { GameplayMemory.monitor(applicationContext, engine.status) }
         scope.launch {
             AppVisibilityHub.visible.collect { visible ->
                 runCatching { composeHud?.render(engine.status.value, visible) }

@@ -60,10 +60,16 @@ class HudProfileStore(context: Context) {
     private val slots = context.applicationContext.getSharedPreferences(
         "heimdall_hud_slots_v1", Context.MODE_PRIVATE)
 
-    fun hasSlot(slot: Int): Boolean = slot in 1..3 && slots.contains("slot_$slot")
+    fun slotName(slot: Int) = slots.getString("name_$slot", null) ?: "Profile $slot"
+    fun rename(slot: Int, name: String) {
+        require(slot in 1..6)
+        slots.edit().putString("name_$slot", name.trim().take(32).ifBlank { "Profile $slot" }).apply()
+    }
+
+    fun hasSlot(slot: Int): Boolean = slot in 1..6 && slots.contains("slot_$slot")
 
     fun saveSlot(slot: Int, profile: HudProfile) {
-        require(slot in 1..3)
+        require(slot in 1..6)
         val p = profile.sanitized()
         val json = org.json.JSONObject()
             .put("layout", p.layout.token).put("scale", p.scale.toDouble())
@@ -77,7 +83,7 @@ class HudProfileStore(context: Context) {
     }
 
     fun loadSlot(slot: Int): HudProfile? {
-        require(slot in 1..3)
+        require(slot in 1..6)
         val raw = slots.getString("slot_$slot", null) ?: return null
         return runCatching {
             val j = org.json.JSONObject(raw)
@@ -87,7 +93,7 @@ class HudProfileStore(context: Context) {
             read().copy(layout = HudLayout.from(j.getString("layout")),
                 scale = j.getDouble("scale").toFloat(), opacity = j.getDouble("opacity").toFloat(),
                 textScale = j.getDouble("text").toFloat(), metrics = metrics,
-                metricOrder = HudMetric.parseOrder(order), dock = HudDock.from(j.optString("dock")),
+                metricOrder = HudMetric.parseOrder(order), customMetrics = null, dock = HudDock.from(j.optString("dock")),
                 categoryColors = j.optBoolean("colors", true),
                 showGraph = j.optBoolean("graph", false), showLabels = j.optBoolean("labels", true),
                 compactLocked = j.optBoolean("compact", true), textShadow = j.optBoolean("shadow", true),

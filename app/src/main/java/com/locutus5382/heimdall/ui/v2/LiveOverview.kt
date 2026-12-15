@@ -67,7 +67,7 @@ internal fun RecentRuns(model: SessionScreenViewModel, refreshKey: Long,
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     group.forEach { run ->
                         val complete = run.reason == "COMPLETED"
-                        val accent = if (complete) V2Palette.cobalt else V2Palette.yellow
+                        val accent = if (complete) V2Palette.violet else V2Palette.yellow
                         if (group.size == 1 && columns > 1) {
                             Row(Modifier.weight(1f).horizonCard(accent).padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -79,7 +79,7 @@ internal fun RecentRuns(model: SessionScreenViewModel, refreshKey: Long,
                                         if (complete) "  ·  ${run.samples} samples" else "  ·  Interrupted",
                                         color = if (complete) V2Palette.muted else accent, fontSize = 11.sp)
                                 }
-                                HorizonAction({ analyze(run.id) }) { Text("Analyze", color = V2Palette.orange) }
+                                HorizonAction({ analyze(run.id) }) { Text("Analyze", color = V2Palette.cyan) }
                                 HorizonAction({ compare(run.id) }) { Text("Compare") }
                             }
                         } else Column(Modifier.weight(1f).horizonCard(accent).padding(11.dp),
@@ -96,7 +96,7 @@ internal fun RecentRuns(model: SessionScreenViewModel, refreshKey: Long,
                                 color = if (complete) V2Palette.subtle else accent, fontSize = 11.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 HorizonAction({ analyze(run.id) }, Modifier.weight(1f)) {
-                                    Text("Analyze", color = V2Palette.orange)
+                                    Text("Analyze", color = V2Palette.cyan)
                                 }
                                 HorizonAction({ compare(run.id) }, Modifier.weight(1f)) { Text("Compare") }
                             }

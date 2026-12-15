@@ -241,14 +241,22 @@ internal class ComposeHudOverlay(context: Context) :
     private fun publishWindowState(requested: Boolean = store.enabled(),
         permission: Boolean = Settings.canDrawOverlays(app)) {
         val window = host?.view
-        HudWindowStatusHub.publish(HudWindowTruth.resolve(
+        val truth = HudWindowTruth.resolve(
             requested = requested,
             overlayPermission = permission,
             appForeground = appForeground,
             detachPending = detachmentPending,
             windowAttached = window?.isAttachedToWindow == true,
             windowVisible = window?.isShown == true,
-        ))
+        )
+        HudWindowStatusHub.publish(truth)
+        GameplayMemory.mode.value = when {
+            !truth.visible -> "HUD hidden"
+            minimized.value -> "Dock"
+            !profile.value.locked -> "Unlocked"
+            profile.value.canvasReadouts -> "Locked · Canvas"
+            else -> "Locked · Compose"
+        }
     }
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
@@ -400,8 +408,9 @@ internal class ComposeHudOverlay(context: Context) :
             lp.alpha = desiredAlpha
             if (!safeUpdate(h.view, lp)) return
         }
+        // Layout and drag callbacks already reposition the chip. Avoid querying
+        // WindowMetrics for every recorder sample when the layout is unchanged.
         if (config.locked) attachUnlock() else removeUnlock()
-        positionUnlock()
     }
 
     private fun attachUnlock() {

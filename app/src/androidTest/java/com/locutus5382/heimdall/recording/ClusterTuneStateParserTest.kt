@@ -7,6 +7,13 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ClusterTuneStateParserTest {
+    @Test fun autoTuneGoalIsATargetOnly() {
+        val result = parseClusterTuneState("""{"auto_tune":{"active":true,"target_fps":60}}""")
+        assertEquals(true,result.autoActive)
+        assertEquals(60,result.targetFps)
+        assertNull(parseClusterTuneState("{}").targetFps)
+    }
+
     @Test fun parsesOnlyReadOnlyStateWithoutInventingMissingLimits() {
         val result = parseClusterTuneState("""
           {

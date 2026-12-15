@@ -106,11 +106,20 @@ internal class DukoMultiRunViewModel(private val repo: MultiRunDataSource) : Vie
 
     /** Drop only rebuildable plots under memory pressure. Selection, reports,
      * pending exports and any active read belong to the user. */
+    private var plotsReleased = false
+
     fun releaseInactivePlots() {
-        mutable.update { state ->
-            if (state.busy || state.tracesBusy || state.traceOverlays == null) state
-            else state.copy(traceOverlays = null)
-        }
+        val state = mutable.value
+        if (state.busy || state.tracesBusy || state.traceOverlays == null ||
+            state.pending != null || state.writing) return
+        plotsReleased = true
+        mutable.value = state.copy(traceOverlays = null)
+    }
+
+    fun restoreReleasedPlots() {
+        if (!plotsReleased) return
+        plotsReleased = false
+        loadTraces()
     }
 
     fun refresh(key: Long, force: Boolean = false) {

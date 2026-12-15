@@ -4,17 +4,17 @@ package com.locutus5382.heimdall.engine
 enum class HudLayout(val token: String, val title: String) {
     // Persisted tokens from older alpha builds remain readable; their new
     // presentation is the approved dense utility-first layout.
-    PILL("pill", "Compact Grid (2 × 4)"),
+    PILL("pill", "Adaptive grid"),
     CARD("card", "Vertical Status Panel"),
-    RIBBON("ribbon", "Dual-Row Ribbon"),
+    RIBBON("ribbon", "Adaptive ribbon"),
     SPINE("spine", "Vertical Status (legacy)");
 
     fun next(): HudLayout = entries[(ordinal + 1) % entries.size]
 
     /** One shared layout policy for the renderer and HUD Studio. */
-    // All three approved HUD types can show eight genuine, selected readings.
+    // Recorder selection is independent of visible fields.
     // The limit describes visible slots, not how many are persisted.
-    fun metricLimit(): Int = 8
+    fun metricLimit(): Int = if (this == RIBBON) 16 else 12
 
     fun supportedMetrics(): Set<HudMetric> = allMetrics
 
@@ -132,7 +132,7 @@ data class HudProfile(
         opacity = opacity.takeIf { it.isFinite() }?.coerceIn(0f, 0.95f) ?: 0.76f,
         textScale = textScale.takeIf { it.isFinite() }?.coerceIn(0.75f, 1.55f) ?: 1f,
         metrics = metrics.ifEmpty { HudMetric.defaults },
-        customMetrics = customMetrics?.distinct()?.take(layout.metricLimit())?.ifEmpty { null },
+        customMetrics = customMetrics?.distinct()?.take(HudLayout.RIBBON.metricLimit())?.ifEmpty { null },
         metricOrder = (metricOrder.distinct() + HudMetric.entries).distinct(),
     )
 
@@ -171,6 +171,13 @@ data class HudProfile(
             else -> return null
         }
         return copy(metrics = updated.toSet()).sanitized()
+    }
+
+    fun replaceSlot(old: HudMetric, replacement: HudMetric): HudProfile {
+        val fields = selectedMetrics()
+        if (old !in fields || replacement in fields) return this
+        val order = fields.map { if (it == old) replacement else it }
+        return copy(metrics = order.toSet(), metricOrder = order + metricOrder).sanitized()
     }
 
     fun restoreCustom(): HudProfile {

@@ -105,8 +105,8 @@ internal fun HorizonSnapshot(report: DukoFoundationReport, currentMs: Long, seek
                         val point = nearbyRecordedPoint(signal.trace, currentMs, tolerance)
                         val tint = when {
                             signal.label.endsWith("TEMP") -> V2Palette.yellow
-                            signal.label.startsWith("CPU") -> V2Palette.orange
-                            signal.label.startsWith("GPU") -> V2Palette.cobalt
+                            signal.label.startsWith("CPU") -> V2Palette.cyan
+                            signal.label.startsWith("GPU") -> V2Palette.violet
                             else -> V2Palette.text
                         }
                         Box(Modifier.weight(1f)) {

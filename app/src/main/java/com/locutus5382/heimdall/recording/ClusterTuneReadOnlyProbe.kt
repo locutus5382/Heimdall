@@ -17,23 +17,52 @@ internal object ClusterTuneReadOnlyProbe {
     private const val METHOD = "state.get"
 
     suspend fun inspect(context: Context): ClusterTuneProbeResult =
-        withContext(Dispatchers.IO) {
+        withContext(Dispatchers.IO) { query(context) }
+
+    // Only an authorized, explicitly opted-in start can request this snapshot.
+    // A slow vendor process must never hold the recorder or start a polling loop.
+    private val pending = java.util.concurrent.atomic.AtomicBoolean(false)
+    fun atStart(context: Context): String? {
+        if (!context.getSharedPreferences("heimdall_vendor_v1", Context.MODE_PRIVATE)
+                .getBoolean("cluster_start", false)) return null
+        if (!pending.compareAndSet(false,true)) return "ClusterTune busy"
+        val task = java.util.concurrent.FutureTask<String> {
+            try {
+                val state = (query(context) as? ClusterTuneProbeResult.Available)?.snapshot
+                if (state == null) "ClusterTune unavailable" else buildString {
+                    append("ClusterTune · ")
+                    append(state.effectiveName ?: state.profile ?: "Manual / unknown")
+                    if (state.autoActive == true) append(" · Auto Tune target " + (state.targetFps ?: "—") + " FPS")
+                    if (state.autoActive == false) append(" · Auto Tune inactive")
+                    state.cpuMaximumsMHz.filter { it.second != null }.forEach { (id,mhz) ->
+                        append(" · P$id $mhz MHz")
+                    }
+                    state.gpuMaximumMHz?.let { append(" · GPU ${it.toInt()} MHz") }
+                }.replace('\n',' ').take(320)
+            } finally { pending.set(false) }
+        }
+        Thread(task,"Heimdall-ClusterTune").start()
+        return try { task.get(800,java.util.concurrent.TimeUnit.MILLISECONDS) }
+        catch (_: Exception) { "ClusterTune snapshot unavailable" }
+    }
+
+    private fun query(context: Context): ClusterTuneProbeResult = run {
             val app = context.applicationContext
             try {
                 if (app.packageManager.resolveContentProvider(AUTHORITY, 0) == null) {
-                    return@withContext ClusterTuneProbeResult.Unavailable(
+                    return@run ClusterTuneProbeResult.Unavailable(
                         "ClusterTune API is not installed or not visible."
                     )
                 }
                 // Provider may request user authorization. It is never called
                 // automatically during a recording or on the sample path.
                 val reply = app.contentResolver.call(endpoint, METHOD, null, null)
-                    ?: return@withContext ClusterTuneProbeResult.Unavailable(
+                    ?: return@run ClusterTuneProbeResult.Unavailable(
                         "ClusterTune did not return a response."
                     )
                 if (!reply.getBoolean("ok", false)) {
                     val code = reply.getString("code").orEmpty()
-                    return@withContext ClusterTuneProbeResult.Unavailable(
+                    return@run ClusterTuneProbeResult.Unavailable(
                         when (code) {
                             "access_pending" -> "Approve Heimdall in ClusterTune, then retry."
                             "access_denied" -> "ClusterTune access was denied. You can approve it in ClusterTune."
@@ -43,7 +72,7 @@ internal object ClusterTuneReadOnlyProbe {
                     )
                 }
                 val data = reply.getString("data")
-                    ?: return@withContext ClusterTuneProbeResult.Unavailable(
+                    ?: return@run ClusterTuneProbeResult.Unavailable(
                         "ClusterTune returned no state data."
                     )
                 if (data.length > 64_000) {
@@ -74,6 +103,8 @@ internal data class ClusterTuneStateSnapshot(
     val cpuMaximumsMHz: List<Pair<Int, Long?>>,
     val gpuMaximumMHz: Double?,
     val executionMethod: String?,
+    val autoActive: Boolean? = null,
+    val targetFps: Int? = null,
 )
 
 /** Treat explicit JSON null, an absent key and blank text equally. */
@@ -108,5 +139,7 @@ internal fun parseClusterTuneState(json: String): ClusterTuneStateSnapshot {
         cpuMaximumsMHz = limits.distinctBy { it.first }.sortedBy { it.first },
         gpuMaximumMHz = gpuHz?.div(1_000_000.0),
         executionMethod = optionalText(root, "execution_method", 50),
+        autoActive = root.optJSONObject("auto_tune")?.opt("active") as? Boolean,
+        targetFps = root.optJSONObject("auto_tune")?.optInt("target_fps")?.takeIf { it in 1..1000 },
     )
 }

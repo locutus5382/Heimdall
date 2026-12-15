@@ -64,29 +64,28 @@ internal enum class BifrostV2Destination(val label: String, val short: String) {
 }
 
 internal object V2Palette {
-    // Horizon surfaces and high-contrast data lanes.
-    val background = Color(0xFF090A0E)
-    val rail = Color(0xFF0F1016)
-    val panel = Color(0xFF141820)
-    val raised = Color(0xFF202631)
-    val border = Color(0xFF425675)
-    val divider = Color(0xFF253955)
-    val text = Color(0xFFF5F6F8)
-    val muted = Color(0xFFC0C3CA)
-    val subtle = Color(0xFFA9ADB5)
-    val orange = Color(0xFFFF873D)
-    val cobalt = Color(0xFF82A2FF)
+    val background = Color(0xFF05070C)
+    val rail = Color(0xFF0D111B)
+    val panel = Color(0xFF191F2D)
+    val raised = Color(0xFF252E40)
+    val border = Color(0xFF536784)
+    val divider = Color(0xFF32405A)
+    val text = Color(0xFFF4F7FF)
+    val muted = Color(0xFFBDC9DE)
+    val subtle = Color(0xFFA4B0C7)
+    val electric = Color(0xFF155BFA)
+    val cyan = Color(0xFF62E4FF)
+    val violet = Color(0xFFB5ACFF)
     val yellow = Color(0xFFFFD65A)
-    val coral = Color(0xFFFF747F)
-    val teal = Color(0xFFD4D7DD)
-    val selection = Color(0xFF513322)
-    // Compatibility aliases for existing data-lane call sites.
-    val cyan = orange
-    val violet = cobalt
-    val amber = yellow
-    val horizon = Brush.linearGradient(listOf(background, Color(0xFF141926), background))
+    val coral = Color(0xFFFF6578)
+    val teal = Color(0xFF7DE4C2)
+    val selection = Color(0xFF193C79)
+    val runA = cyan
+    val runB = Color(0xFFFFBA54)
+    val amber = runB
+    val horizon = Brush.linearGradient(listOf(background, Color(0xFF0D162C), Color(0xFF0A1020), background))
     val surfaceGlow: Brush = Brush.linearGradient(listOf(raised, panel))
-    val quietGlow: Brush = Brush.linearGradient(listOf(panel, panel))
+    val quietGlow: Brush = Brush.verticalGradient(listOf(panel, Color(0xFF151B28)))
 }
 
 internal fun controllerDestination(current: BifrostV2Destination, action: BifrostAction): BifrostV2Destination {
@@ -222,7 +221,7 @@ private fun V2DestinationChip(
     var focused by remember { mutableStateOf(false) }
     Box(
         Modifier.fillMaxWidth().heightIn(min = 44.dp)
-            .then(if (selected) Modifier.horizonCard(V2Palette.orange, true) else Modifier)
+            .then(if (selected) Modifier.horizonCard(V2Palette.electric, true) else Modifier)
             .then(if (focused) Modifier.border(2.dp, V2Palette.text, RoundedCornerShape(15.dp)) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable(role = Role.Tab, onClick = onClick)
@@ -236,7 +235,7 @@ private fun V2DestinationChip(
         val ink = if (selected) V2Palette.text else V2Palette.muted
         Column(horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            V2NavGlyph(tab, if (selected) V2Palette.orange else ink, if (short) 16 else 20)
+            V2NavGlyph(tab, if (selected) V2Palette.cyan else ink, if (short) 16 else 20)
             if (!iconsOnly) Text(tab.label, color = ink, fontSize = if (compact) 11.sp else 10.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1)

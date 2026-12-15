@@ -203,7 +203,26 @@ internal class SessionScreenViewModel(private val repo: SessionScreenDataSource)
         } else openDetails(id)
     }
 
-    private fun openDetails(id: Long) {
+    private var releasedId: Long? = null
+
+    fun releaseInactiveAnalysis() {
+        val state = mutable.value
+        if (state.detail == null || state.reading || state.readingSelection ||
+            state.exporting || state.pendingExportId != null || state.loadingHistory) return
+        releasedId = state.expandedId ?: return
+        mutable.value = state.copy(detail = null, selectedAnalysis = null)
+    }
+
+    fun restoreReleasedAnalysis() {
+        val id = releasedId ?: return
+        releasedId = null
+        val state = mutable.value
+        if (state.expandedId == id && state.detail == null && !state.reading)
+            openDetails(id, state.analysisWindow)
+    }
+
+    private fun openDetails(id: Long, restoreWindow: DukoWindow? = null) {
+        releasedId = null
         if (mutable.value.expandedId == id && mutable.value.detail != null) return
         generation++
         val request = generation
@@ -216,8 +235,10 @@ internal class SessionScreenViewModel(private val repo: SessionScreenDataSource)
         detailJob = viewModelScope.launch {
             try {
                 val item = repo.details(id)
-                if (generation == request && mutable.value.expandedId == id)
+                if (generation == request && mutable.value.expandedId == id) {
                     mutable.update { it.copy(detail = item, reading = false) }
+                    if (restoreWindow != null) selectAnalysisWindow(id, restoreWindow)
+                }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (e: Exception) {

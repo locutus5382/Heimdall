@@ -27,22 +27,23 @@ private val cardShape = RoundedCornerShape(15.dp)
 private val pillShape = RoundedCornerShape(50)
 
 internal fun Modifier.horizonCard(tint: Color? = null, raised: Boolean = false): Modifier {
-    val top = if (raised) Color(0xFF303744) else Color(0xFF212631)
-    val light = tint?.let { lerp(top, it, if (raised) .17f else .08f) } ?: top
-    return shadow(if (raised) 7.dp else 4.dp, cardShape, clip = false)
-        .background(Brush.linearGradient(listOf(light, if (raised) V2Palette.raised else V2Palette.panel)), cardShape)
+    val top = if (raised) Color(0xFF2D405F) else Color(0xFF202B3F)
+    val light = tint?.let { lerp(top, it, if (raised) .24f else .065f) } ?: top
+    return shadow(if (raised) 8.dp else 5.dp, cardShape, clip = false)
+        .background(Brush.verticalGradient(0f to lerp(light, Color.White, .07f), .075f to light,
+            1f to if (raised) V2Palette.raised else V2Palette.panel), cardShape)
 }
 
 @Composable
 private fun HorizonPill(modifier: Modifier, selected: Boolean, enabled: Boolean,
     interaction: Modifier, content: @Composable RowScope.() -> Unit) {
-    val ink = if (selected) Color(0xFFFFB578) else V2Palette.text
+    val ink = if (selected) V2Palette.cyan else V2Palette.text
     Row(modifier.heightIn(min = 36.dp).alpha(if (enabled) 1f else .48f)
         .clip(pillShape).background(if (selected) V2Palette.selection else Color.White.copy(alpha = .065f))
         .v2FocusOutline().then(interaction).padding(horizontal = 11.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         CompositionLocalProvider(LocalContentColor provides ink) {
-            ProvideTextStyle(TextStyle(fontSize = 12.sp, lineHeight = 16.sp,
+            ProvideTextStyle(TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontFeatureSettings = "tnum",
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)) { content() }
         }
     }

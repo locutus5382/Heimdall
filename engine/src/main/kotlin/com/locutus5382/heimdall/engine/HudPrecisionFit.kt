@@ -11,7 +11,7 @@ object HudPrecisionFit {
     fun plan(profile: HudProfile, metrics: List<HudMetric>, screenWidth: Int,
         screenHeight: Int, systemScale: Float): HudFitPlan {
         val p = profile.sanitized()
-        val count = metrics.size.coerceIn(1, 8)
+        val count = metrics.size.coerceIn(1, p.layout.metricLimit())
         val availableWidth = (screenWidth - 16).coerceAtLeast(1)
         val availableHeight = (screenHeight - 16).coerceAtLeast(1)
         val system = systemScale.takeIf { it.isFinite() && it > 0 } ?: 1f
@@ -28,7 +28,7 @@ object HudPrecisionFit {
         val preferred = when {
             table -> 240
             p.layout == HudLayout.PILL -> 400
-            compact -> (count * inlineWidth + 16).roundToInt().coerceIn(180, 640)
+            compact -> (minOf(count, 8) * (inlineWidth + 4) + 18).roundToInt().coerceAtLeast(150)
             else -> 640
         }
         val width = (preferred * p.scale).roundToInt().coerceIn(1, availableWidth)
@@ -37,7 +37,7 @@ object HudPrecisionFit {
         val cell = if (inline) inlineWidth else stacked
         val columns = if (table) 1 else {
             val maxColumns = minOf(count, if (p.layout == HudLayout.PILL) 4 else 8)
-            listOf(maxColumns, 4, 2, 1).distinct().first {
+            (maxColumns downTo 1).first {
                 it <= maxColumns && (it == 1 || inner >= cell * it + 4 * (it - 1))
             }
         }

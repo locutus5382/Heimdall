@@ -24,14 +24,15 @@ import java.util.Locale
 internal fun V2ClusterTuneCard() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val prefs = context.getSharedPreferences("heimdall_vendor_v1", android.content.Context.MODE_PRIVATE)
+    var capture by remember { mutableStateOf(prefs.getBoolean("cluster_start", false)) }
     var checking by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<ClusterTuneProbeResult?>(null) }
 
     V2Surface {
         Text("CLUSTERTUNE  /  OPTIONAL LOCAL API", color = V2Palette.cyan,
             fontWeight = FontWeight.Bold)
-        Text("Only when you tap VERIFY, Heimdall asks ClusterTune for its " +
-            "current reported profile and CPU/GPU limits. Nothing is changed.",
+        Text("Read profile and frequency limits. Verify access before enabling start snapshots.",
             color = V2Palette.muted, fontSize = 11.sp)
         OutlinedButton(
             enabled = !checking,
@@ -48,6 +49,12 @@ internal fun V2ClusterTuneCard() {
             }
         ) {
             Text(if (checking) "CHECKING LOCAL API…" else "VERIFY CLUSTERTUNE STATE")
+        }
+        if (capture || result is ClusterTuneProbeResult.Available) {
+            HorizonChoice(capture, {
+                capture = !capture
+                prefs.edit().putBoolean("cluster_start", capture).apply()
+            }, { Text(if (capture) "✓ Snapshot on each start" else "Capture on recording start") })
         }
         when (val current = result) {
             is ClusterTuneProbeResult.Available -> {
@@ -67,9 +74,11 @@ internal fun V2ClusterTuneCard() {
                     Text("GPU maximum: " + String.format(Locale.US, "%.1f MHz", it),
                         color = V2Palette.text, fontSize = 11.sp)
                 }
-                Text("This is an on-demand reading. It is not automatically stored " +
-                    "as DUKO session provenance and does not prove a game performance cause.",
-                    color = V2Palette.subtle, fontSize = 10.sp)
+                Text(when(data.autoActive) {
+                    true -> "Auto Tune target " + (data.targetFps ?: "—") + " FPS · target only"
+                    false -> "Auto Tune inactive"
+                    null -> "Auto Tune status unavailable"
+                }, color = V2Palette.subtle, fontSize = 11.sp)
             }
             is ClusterTuneProbeResult.Unavailable -> Text(current.explanation,
                 color = V2Palette.amber, fontSize = 11.sp)

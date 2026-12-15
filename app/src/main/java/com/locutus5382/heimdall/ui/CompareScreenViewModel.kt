@@ -101,6 +101,7 @@ internal data class CompareUiState(
     val hasMoreSessions: Boolean = false,
     val a: Long? = null,
     val b: Long? = null,
+    val matched: Boolean = false,
     val presetA: AbWindowPreset = AbWindowPreset.FULL,
     val presetB: AbWindowPreset = AbWindowPreset.FULL,
     val startA: String = "0",
@@ -179,11 +180,20 @@ internal class CompareScreenViewModel(private val repo: ComparisonDataSource) : 
 
     /** Drop only rebuildable plots under memory pressure. Selection, reports,
      * pending exports and any active read belong to the user. */
+    private var plotsReleased = false
+
     fun releaseInactivePlots() {
-        mutable.update { state ->
-            if (state.busy || state.tracesBusy || state.traceOverlays == null) state
-            else state.copy(traceOverlays = null)
-        }
+        val state = mutable.value
+        if (state.busy || state.tracesBusy || state.traceOverlays == null ||
+            state.pendingVisual != null || state.visualWriting || state.pendingExport != null || state.writing) return
+        plotsReleased = true
+        mutable.value = state.copy(traceOverlays = null)
+    }
+
+    fun restoreReleasedPlots() {
+        if (!plotsReleased) return
+        plotsReleased = false
+        loadTraces()
     }
 
     fun refresh(key: Long, force: Boolean = false) {
@@ -257,8 +267,10 @@ internal class CompareScreenViewModel(private val repo: ComparisonDataSource) : 
     fun setStartB(v: String) = changeDraft { it.copy(startB = v) }
     fun setEndB(v: String) = changeDraft { it.copy(endB = v) }
 
+    fun setMatched(value: Boolean) = changeDraft { it.copy(matched = value) }
+
     fun clear() = changeDraft {
-        it.copy(a = null, b = null, presetA = AbWindowPreset.FULL,
+        it.copy(a = null, b = null, matched = false, presetA = AbWindowPreset.FULL,
             presetB = AbWindowPreset.FULL,
             startA = "0", endA = "", startB = "0", endB = "")
     }
@@ -280,16 +292,19 @@ internal class CompareScreenViewModel(private val repo: ComparisonDataSource) : 
             try {
                 val boundsA = repo.bounds(a)
                 val boundsB = repo.bounds(b)
-                val wa = boundsA?.let {
+                val rawA = boundsA?.let {
                     if (request.presetA == AbWindowPreset.CUSTOM)
                         customAbWindow(it, request.startA, request.endA)
                     else request.presetA.select(it)
                 }
-                val wb = boundsB?.let {
+                val rawB = boundsB?.let {
                     if (request.presetB == AbWindowPreset.CUSTOM)
                         customAbWindow(it, request.startB, request.endB)
                     else request.presetB.select(it)
                 }
+                val (wa, wb) = if (request.matched && rawA != null && rawB != null)
+                    com.locutus5382.heimdall.engine.duko.matchedWindows(rawA, rawB)
+                else rawA to rawB
                 if (wa == null || wb == null) {
                     if (generation == ticket) mutable.update { it.copy(
                         issue = "Invalid analysis window: check recorded bounds and start/end seconds.") }
@@ -391,17 +406,36 @@ internal class CompareScreenViewModel(private val repo: ComparisonDataSource) : 
     }
 
     /** Freeze an A/B comparison before the external SAF picker is opened. */
-    fun prepareVisual(format: DukoVisualRenderer.Format): String? {
+    fun prepareVisual(format: DukoVisualRenderer.Format): String? = preparePrint(format, 2)
+
+    fun preparePrint(format: DukoVisualRenderer.Format, pages: Int, linked: List<String> = emptyList(), includeSetup: Boolean = false): String? {
         val state = mutable.value
         if (state.pendingExport != null || state.writing ||
             state.pendingVisual != null || state.visualWriting) return null
         val report = state.report ?: return null
-        val (wa, wb) = state.selectedWindows ?: return null
-        val document = DukoVisualReport.ab(report, wa, wb)
+        val document = previewDocument(pages, linked, includeSetup) ?: return null
         mutable.update { it.copy(pendingVisual = PendingDukoVisualExport(format, document),
             visualStatus = null) }
         val extension = if (format == DukoVisualRenderer.Format.PDF) ".pdf" else ".png"
         return "DUKO_AB_" + report.sessionA + "_" + report.sessionB + extension
+    }
+
+    fun previewDocument(pages: Int, linked: List<String>, includeSetup: Boolean): DukoVisualDocument? {
+        val state = mutable.value
+        val report = state.report ?: return null
+        val (wa, wb) = state.selectedWindows ?: return null
+        val base = DukoVisualReport.ab(report, wa, wb)
+        val pair = state.traceOverlays?.takeIf {
+            it.map { run -> run.sessionId to run.window } == listOf(report.sessionA to wa, report.sessionB to wb)
+        }
+        val charts = if (pair == null) emptyList() else listOf(V2AbTraceMetric.CPU_TEMP,
+            V2AbTraceMetric.GPU_TEMP, V2AbTraceMetric.POWER, V2AbTraceMetric.CPU_CLOCK,
+            V2AbTraceMetric.GPU_CLOCK, V2AbTraceMetric.CPU_LOAD, V2AbTraceMetric.GPU_LOAD).map { metric ->
+            com.locutus5382.heimdall.engine.duko.AbPrintChart(metric.metric,
+                metric.points(pair[0]).toList(), metric.points(pair[1]).toList())
+        }.filter { it.a.isNotEmpty() || it.b.isNotEmpty() }
+        return base.copy(printData = base.printData?.copy(
+            charts = charts, linked = linked.toList(), includeSetup = includeSetup, pages = pages.coerceIn(1, 3), matched = state.matched))
     }
 
     fun onVisualResult(format: DukoVisualRenderer.Format, uri: Uri?) {

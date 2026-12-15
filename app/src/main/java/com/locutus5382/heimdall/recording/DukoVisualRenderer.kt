@@ -27,7 +27,6 @@ internal object DukoVisualRenderer {
     private const val CONTENT_TOP = 128f
     private const val CONTENT_BOTTOM = 786f
     private const val MAX_PAGES = 12
-    private const val PNG_SCALE = 2f
     private val ink = Color.rgb(240, 245, 255)
     private val secondary = Color.rgb(162, 181, 204)
     private val amber = Color.rgb(242, 181, 81)
@@ -147,37 +146,47 @@ internal object DukoVisualRenderer {
         blocks: List<Block>,
         page: Int,
         pageCount: Int,
+        print: Boolean = false,
     ) {
-        canvas.drawColor(midnight)
-        canvas.drawText("HEIMDALL / DUKO", MARGIN, 38f, paint(11f, amber, true))
-        canvas.drawText(report.title, MARGIN, 67f, paint(20f, ink, true))
+        fun tone(color: Int) = if (!print) color else when (color) {
+            midnight -> Color.WHITE
+            blade -> Color.rgb(246,248,251)
+            amber, signal -> Color.rgb(18,73,173)
+            coral -> Color.rgb(145,66,8)
+            secondary -> Color.rgb(66,84,104)
+            else -> Color.rgb(19,34,53)
+        }
+        fun pagePaint(size: Float, color: Int, bold: Boolean = false) = paint(size,tone(color),bold)
+        canvas.drawColor(tone(midnight))
+        canvas.drawText("HEIMDALL / DUKO", MARGIN, 38f, pagePaint(11f, amber, true))
+        canvas.drawText(report.title, MARGIN, 67f, pagePaint(20f, ink, true))
         wrap(report.subtitle, 10.5f, PAGE_WIDTH - 2 * MARGIN).take(2)
             .forEachIndexed { i, title ->
-                canvas.drawText(title, MARGIN, 89f + i * 14f, paint(10.5f, secondary))
+                canvas.drawText(title, MARGIN, 89f + i * 14f, pagePaint(10.5f, secondary))
             }
         canvas.drawLine(MARGIN, 111f, PAGE_WIDTH - MARGIN, 111f,
-            paint(1f, signal).apply { strokeWidth = 1.5f })
+            pagePaint(1f, signal).apply { strokeWidth = 1.5f })
         var y = CONTENT_TOP
         for (block in blocks) {
             if (block.padded) {
                 canvas.drawRoundRect(RectF(MARGIN, y, PAGE_WIDTH - MARGIN,
-                    y + block.height - 3f), 9f, 9f, paint(1f, blade))
+                    y + block.height - 3f), 9f, 9f, pagePaint(1f, blade))
             }
             var baseline = y + if (block.padded) 15f else 13f
             val left = MARGIN + if (block.padded) 12f else 0f
             for (line in block.lines) {
                 canvas.drawText(line.value, left, baseline,
-                    paint(line.fontSize, line.color, line.color == amber))
+                    pagePaint(line.fontSize, line.color, line.color == amber))
                 baseline += line.leading
             }
             y += block.height + 4f
         }
         canvas.drawLine(MARGIN, 801f, PAGE_WIDTH - MARGIN, 801f,
-            paint(1f, secondary).apply { alpha = 75; strokeWidth = 1f })
+            pagePaint(1f, secondary).apply { alpha = 75; strokeWidth = 1f })
         canvas.drawText("Offline report | telemetry, not a gameplay benchmark",
-            MARGIN, 817f, paint(8.5f, secondary))
+            MARGIN, 817f, pagePaint(8.5f, secondary))
         val pageText = page.toString() + " / " + pageCount
-        val footer = paint(8.5f, amber)
+        val footer = pagePaint(8.5f, amber)
         canvas.drawText(pageText, PAGE_WIDTH - MARGIN - footer.measureText(pageText),
             817f, footer)
     }
@@ -186,23 +195,24 @@ internal object DukoVisualRenderer {
         require(report.sections.isNotEmpty() && report.caveats.isNotEmpty()) {
             "EMPTY_VISUAL_REPORT"
         }
-        val pages = paginate(report)
+        if (format == Format.PDF) report.printData?.let { return ComparisonPdf(it).write(output) }
+        val print = report.printData?.let { ComparisonPdf(it) }
+        val pages = if (print == null) paginate(report) else
+            List(requireNotNull(report.printData).pages.coerceIn(1,3)) { emptyList<Block>() }
         if (format == Format.PDF) {
             val pdf = PdfDocument()
             try {
                 pages.forEachIndexed { index, blocks ->
                     val page = pdf.startPage(PdfDocument.PageInfo.Builder(
                         PAGE_WIDTH, PAGE_HEIGHT, index + 1).create())
-                    drawPage(page.canvas, report, blocks, index + 1, pages.size)
+                    drawPage(page.canvas, report, blocks, index + 1, pages.size, print = true)
                     pdf.finishPage(page)
                 }
                 pdf.writeTo(output)
                 output.flush()
             } finally { pdf.close() }
         } else {
-            // Keep multi-page PNG memory bounded on 6-run reports while
-            // retaining 2x resolution for shorter documents.
-            val scale = if (pages.size <= 6) PNG_SCALE else 1.45f
+            val scale = com.locutus5382.heimdall.engine.reportRasterScale(pages.size)
             val width = (PAGE_WIDTH * scale).toInt()
             val height = (PAGE_HEIGHT * scale).toInt() * pages.size
             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565)
@@ -212,7 +222,12 @@ internal object DukoVisualRenderer {
                 pages.forEachIndexed { index, blocks ->
                     canvas.save()
                     canvas.translate(0f, index.toFloat() * PAGE_HEIGHT)
-                    drawPage(canvas, report, blocks, index + 1, pages.size)
+                    if (print == null) drawPage(canvas, report, blocks, index + 1, pages.size)
+                    else {
+                        // drawColor fills the clip. Protect preceding pages in the stacked PNG.
+                        canvas.clipRect(0,0,PAGE_WIDTH,PAGE_HEIGHT)
+                        print.render(canvas,index+1)
+                    }
                     canvas.restore()
                 }
                 if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))

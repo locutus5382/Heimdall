@@ -74,6 +74,7 @@ internal class DukoSessionContextStore(
         val capturedAtMs: Long,
         val profileJson: String,
         val nextOnlyRevision: Long? = null,
+        val vendorSnapshot: String? = null,
     ) : RecordingPreparation
 
     fun prepareNewSession(): PreparedSessionMetadata {

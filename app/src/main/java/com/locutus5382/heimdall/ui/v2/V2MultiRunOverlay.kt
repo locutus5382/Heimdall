@@ -94,7 +94,7 @@ internal fun V2MultiRunOverlay(
 ) {
     if (runs.size < 2) return
     val capped = runs.take(6)
-    val colors = listOf(V2Palette.cyan, V2Palette.violet, V2Palette.teal,
+    val colors = listOf(V2Palette.cyan, V2Palette.runB, V2Palette.teal,
         V2Palette.coral, Color(0xFFA8B5F1), V2Palette.muted)
     val maxDuration = capped.maxOf { it.window.durationMs }.coerceAtLeast(1L)
     var metric by rememberSaveable { mutableStateOf("CPU") }
@@ -228,6 +228,7 @@ internal fun V2AbRunOverlay(runs: List<V2RunTracePreview>,
     var cursor by rememberSaveable(a.sessionId, b.sessionId, a.window.startMs,
         a.window.endMs, b.window.startMs, b.window.endMs) { mutableFloatStateOf(0f) }
     var gpu by rememberSaveable(a.sessionId, b.sessionId) { mutableStateOf(false) }
+    var normalized by rememberSaveable(a.sessionId,b.sessionId) { mutableStateOf(false) }
     val elapsed = elapsedAtFraction(duration, cursor)
     val height = if (!compact) 120.dp else if (selectedMetric == null) 68.dp else 148.dp
     V2Surface {
@@ -235,38 +236,61 @@ internal fun V2AbRunOverlay(runs: List<V2RunTracePreview>,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HorizonChoice(selectedMetric == null && !gpu, { gpu = false; onSelect(null) }, label = { Text("CPU") })
             HorizonChoice(selectedMetric == null && gpu, { gpu = true; onSelect(null) }, label = { Text("GPU") })
-            Text("━ A #${a.sessionId}", color = V2Palette.orange, fontSize = 11.sp)
-            Text("┄ B #${b.sessionId}", color = V2Palette.cobalt, fontSize = 11.sp)
+            HorizonChoice(selectedMetric == V2AbTraceMetric.POWER, { onSelect(V2AbTraceMetric.POWER) },
+                label = { Text("Power") })
+            val clock = if (gpu) V2AbTraceMetric.GPU_CLOCK else V2AbTraceMetric.CPU_CLOCK
+            HorizonChoice(selectedMetric == clock, { onSelect(clock) },
+                label = { Text(if (gpu) "GPU MHz" else "CPU MHz") })
+            HorizonChoice(normalized, { normalized = !normalized },
+                label = { Text(if (normalized) "Progress %" else "Elapsed") })
+            Text("━ A #${a.sessionId}", color = V2Palette.runA, fontSize = 11.sp)
+            Text("┄ B #${b.sessionId}", color = V2Palette.runB, fontSize = 11.sp)
+        }
+        if (!normalized && a.window.durationMs != b.window.durationMs) {
+            val shorter = minOf(a.window.durationMs, b.window.durationMs)
+            Text((if (a.window.durationMs < b.window.durationMs) "A" else "B") +
+                " ends at " + formatV2Time(shorter) + " · shaded area has one run",
+                color = V2Palette.muted, fontSize = 10.sp)
         }
         if (selectedMetric != null) {
             val pa = selectedMetric.points(a)
             val pb = selectedMetric.points(b)
+            val edges = remember(pa, pb, selectedMetric, a.window, b.window) {
+                val startEndA = com.locutus5382.heimdall.engine.duko.traceEndpoints(selectedMetric.metric,a.window,pa)
+                val startEndB = com.locutus5382.heimdall.engine.duko.traceEndpoints(selectedMetric.metric,b.window,pb)
+                if (startEndA == null && startEndB == null) null
+                else "First → last    A   ${startEndA ?: "—"}     B   ${startEndB ?: "—"}    ${selectedMetric.metric.unit.symbol}"
+            }
+            if (edges != null) Text(edges, color = V2Palette.muted, fontSize = 11.sp)
             val range = remember(pa, pb, selectedMetric) {
                 if (selectedMetric.metric.unit.symbol == "%") 0.0..100.0
                 else v2ObservedAxis((pa + pb).map { it.value })
             }
             AbTimelineLane(selectedMetric.signalKey, selectedMetric.metric.unit.symbol,
-                a, b, pa, pb, duration, elapsed, cursor, range.start, range.endInclusive, height) { cursor = it }
+                a, b, pa, pb, duration, elapsed, cursor, range.start, range.endInclusive, height, normalized) { cursor = it }
             if (selectedMetric == V2AbTraceMetric.POWER)
-                Text("Battery-terminal discharge, not game or wall power.", color = V2Palette.muted, fontSize = 10.sp)
+                Text("Whole-device battery draw", color = V2Palette.muted, fontSize = 10.sp)
         } else {
             AbTimelineLane(
                 if (gpu) "GPU LOAD" else "CPU LOAD", "%",
                 a, b, if (gpu) a.gpuLoad else a.cpuLoad,
-                if (gpu) b.gpuLoad else b.cpuLoad, duration, elapsed, cursor, 0.0, 100.0, height) { cursor = it }
+                if (gpu) b.gpuLoad else b.cpuLoad, duration, elapsed, cursor, 0.0, 100.0, height, normalized) { cursor = it }
             val ta = if (gpu) a.gpuTemp else a.cpuTemp
             val tb = if (gpu) b.gpuTemp else b.cpuTemp
             val tempRange = remember(ta, tb) { v2ObservedAxis((ta + tb).map { it.value }) }
             AbTimelineLane(
                 if (gpu) "GPU TEMPERATURE" else "CPU TEMPERATURE", "°C",
-                a, b, ta, tb, duration, elapsed, cursor, tempRange.start, tempRange.endInclusive, height) { cursor = it }
+                a, b, ta, tb, duration, elapsed, cursor, tempRange.start, tempRange.endInclusive, height, normalized) { cursor = it }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("+" + formatV2Time(elapsed), color = V2Palette.text, fontSize = 11.sp)
+            Text(if (normalized) "${(cursor*100).toInt()}%" else "+" + formatV2Time(elapsed), color = V2Palette.text, fontSize = 11.sp)
             Slider(value = cursor, onValueChange = { cursor = it }, modifier = Modifier.weight(1f))
-            Text(formatV2Time(duration), color = V2Palette.subtle, fontSize = 11.sp)
+            Text(if (normalized) "100%" else formatV2Time(duration), color = V2Palette.subtle, fontSize = 11.sp)
         }
-        if (!compact) Text("Bucket averages aligned by elapsed time", color = V2Palette.muted, fontSize = 10.sp)
+        if (normalized) Text("A +" + formatV2Time(elapsedAtFraction(a.window.durationMs,cursor)) +
+            "   B +" + formatV2Time(elapsedAtFraction(b.window.durationMs,cursor)) + "   ·   Chart only",
+            color = V2Palette.muted, fontSize = 10.sp)
+        else if (!compact) Text("Bucket averages aligned by elapsed time", color = V2Palette.muted, fontSize = 10.sp)
     }
 }
 
@@ -275,27 +299,27 @@ private fun AbTimelineLane(title: String, unit: String,
     a: V2RunTracePreview, b: V2RunTracePreview,
     pa: List<TimelinePoint>, pb: List<TimelinePoint>,
     duration: Long, elapsed: Long, cursor: Float, low: Double, high: Double,
-    chartHeight: androidx.compose.ui.unit.Dp, onSeek: (Float) -> Unit,
+    chartHeight: androidx.compose.ui.unit.Dp, normalized: Boolean, onSeek: (Float) -> Unit,
 ) {
     if (pa.isEmpty() && pb.isEmpty()) {
         Text("$title · No readings", color = V2Palette.muted, fontSize = 11.sp)
         return
     }
     fun at(run: V2RunTracePreview, points: List<TimelinePoint>): TimelinePoint? =
-        alignedReading(run, points, elapsed, max(4_000L, run.window.durationMs / 150L + 2_000L))
+        alignedReading(run, points, if (normalized) elapsedAtFraction(run.window.durationMs,cursor) else elapsed, max(4_000L, run.window.durationMs / 150L + 2_000L))
     val ap = at(a, pa)
     val bp = at(b, pb)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title.replace("TEMPERATURE", "TEMP"), color = V2Palette.text, fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold)
-        Text("A " + (ap?.let { formatV2Number(it.value) + unit } ?: "—"),
-            color = V2Palette.orange, fontSize = 11.sp)
+        Text("Cursor   A " + (ap?.let { formatV2Number(it.value) + unit } ?: "—"),
+            color = V2Palette.runA, fontSize = 11.sp)
         Text("B " + (bp?.let { formatV2Number(it.value) + unit } ?: "—"),
-            color = V2Palette.cobalt, fontSize = 11.sp)
+            color = V2Palette.runB, fontSize = 11.sp)
     }
-    val aGeometry = remember(a.window, pa, duration, low, high) { V2TracePathCache() }
-    val bGeometry = remember(b.window, pb, duration, low, high) { V2TracePathCache() }
+    val aGeometry = remember(a.window, pa, duration, low, high, normalized) { V2TracePathCache() }
+    val bGeometry = remember(b.window, pb, duration, low, high, normalized) { V2TracePathCache() }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Column(Modifier.width(49.dp).height(chartHeight), verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.End) {
@@ -304,6 +328,13 @@ private fun AbTimelineLane(title: String, unit: String,
             }
         }
         Canvas(Modifier.weight(1f).height(chartHeight).scrubTrace(onSeek).background(V2Palette.background, RoundedCornerShape(6.dp))) {
+            val common = minOf(a.window.durationMs, b.window.durationMs)
+            if (!normalized && common < duration) {
+                val end = size.width * (common.toDouble() / duration).toFloat()
+                drawRect(V2Palette.muted.copy(alpha = .10f), Offset(end, 0f),
+                    androidx.compose.ui.geometry.Size(size.width - end, size.height))
+                drawLine(V2Palette.muted, Offset(end, 0f), Offset(end, size.height))
+            }
             for (i in 0..4) {
                 val y = size.height * i / 4f
                 drawLine(V2Palette.border, Offset(0f, y), Offset(size.width, y), strokeWidth = .6.dp.toPx())
@@ -312,7 +343,7 @@ private fun AbTimelineLane(title: String, unit: String,
             fun drawRun(run: V2RunTracePreview, points: List<TimelinePoint>,
                 nearby: TimelinePoint?, tint: Color) {
                 fun coordinate(point: TimelinePoint): Offset {
-                    val x = ((point.elapsedMs - run.window.startMs).toDouble() / duration).coerceIn(0.0, 1.0)
+                    val x = ((point.elapsedMs - run.window.startMs).toDouble() / (if (normalized) run.window.durationMs else duration)).coerceIn(0.0, 1.0)
                     val y = ((point.value - low) / (high - low)).coerceIn(0.0, 1.0)
                     return Offset((x * size.width).toFloat(), ((1.0 - y) * size.height).toFloat())
                 }
@@ -340,7 +371,7 @@ private fun AbTimelineLane(title: String, unit: String,
                 if (nearby != null) drawCircle(tint, radius = 3.dp.toPx(), center = coordinate(nearby))
             }
             drawRun(a, pa, ap, V2Palette.cyan)
-            drawRun(b, pb, bp, V2Palette.violet)
+            drawRun(b, pb, bp, V2Palette.runB)
             drawLine(V2Palette.text.copy(alpha = .7f), Offset(size.width * cursor, 0f),
                 Offset(size.width * cursor, size.height), strokeWidth = 1.dp.toPx())
         }

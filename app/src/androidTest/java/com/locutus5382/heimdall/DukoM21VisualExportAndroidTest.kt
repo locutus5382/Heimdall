@@ -9,7 +9,7 @@ import android.os.ParcelFileDescriptor
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.locutus5382.heimdall.engine.duko.DukoVisualDocument
+import com.locutus5382.heimdall.engine.duko.*
 import com.locutus5382.heimdall.engine.duko.DukoVisualRow
 import com.locutus5382.heimdall.engine.duko.DukoVisualSection
 import com.locutus5382.heimdall.recording.DukoVisualRenderer
@@ -43,6 +43,37 @@ class DukoM21VisualExportAndroidTest {
                 "Unmeasured metrics are never interpreted as zero."
             )
         )
+
+    @Test fun comparisonPngPreservesSummaryAndSevenChartsWhenPaintingPageThree() {
+        val window = DukoWindow(1000L,61000L)
+        val report = DukoComparisonReport(1L,2L,DukoComparisonQuality.CAUTION, emptyList(),emptyMap())
+        val points = listOf(TimelinePoint(1000L,20.0),TimelinePoint(61000L,40.0,true))
+        val charts = listOf(DukoMetric.CPU_TEMPERATURE,DukoMetric.GPU_TEMPERATURE,
+            DukoMetric.BATTERY_DISCHARGE_POWER,DukoMetric.CPU_CLOCK,DukoMetric.GPU_CLOCK,
+            DukoMetric.CPU_LOAD,DukoMetric.GPU_LOAD).map { AbPrintChart(it,points,emptyList()) }
+        val doc = snapshot(1).copy(printData = AbPrintData(report,window,window,charts=charts,pages=3))
+        val bytes = ByteArrayOutputStream()
+        DukoVisualRenderer.write(bytes, doc, DukoVisualRenderer.Format.PNG)
+        val png = BitmapFactory.decodeByteArray(bytes.toByteArray(),0,bytes.size())
+        try {
+            assertEquals(1190,png.width)
+            assertEquals(5052,png.height)
+            for (page in 0..2) {
+                val top = page*1684
+                assertEquals(android.graphics.Color.WHITE,png.getPixel(0,top))
+                assertTrue((120..180).any { y -> (72..550).any { x ->
+                    png.getPixel(x,top+y) != android.graphics.Color.WHITE
+                } })
+            }
+            for (index in 0..6) {
+                val top = 1684 + 2*(174 + index*84 + 13)
+                assertTrue((top..top+88).any { y -> (200..1090).any { x ->
+                    val pixel = png.getPixel(x,y)
+                    android.graphics.Color.blue(pixel) - android.graphics.Color.red(pixel) > 80
+                } })
+            }
+        } finally { png.recycle() }
+    }
 
     @Test fun pngExportsRenderRealPixelsWithoutScreenCaptureOrNetwork() {
         val result = ByteArrayOutputStream()

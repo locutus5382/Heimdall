@@ -1,7 +1,6 @@
 package com.locutus5382.heimdall.ui.hud2
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -54,6 +53,14 @@ internal fun MetricDrawer(p: HudProfile, pinned: Boolean, pin: () -> Unit,
                 Section.DISPLAY -> {
                     Setting(if (pinned) "Unpin position" else "Pin position", pinned,
                         if (pinned) "Unlock HUD position" else "Lock HUD position", pin)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf(com.locutus5382.heimdall.engine.HudLayout.PILL,
+                            com.locutus5382.heimdall.engine.HudLayout.RIBBON,
+                            com.locutus5382.heimdall.engine.HudLayout.SPINE).forEach { layout ->
+                            Choice(if (layout.token == "pill") "Grid" else if (layout.token == "spine") "Table" else "Ribbon",
+                                p.layout == layout, Modifier.weight(1f)) { save(p.copy(layout = layout)) }
+                        }
+                    }
                     Setting("Show labels", p.showLabels) { save(p.copy(showLabels = !p.showLabels)) }
                     Setting("CPU history", p.showGraph) { save(p.copy(showGraph = !p.showGraph)) }
                     Setting("Category colors", p.categoryColors) { save(p.copy(categoryColors = !p.categoryColors)) }
@@ -73,8 +80,7 @@ internal fun MetricDrawer(p: HudProfile, pinned: Boolean, pin: () -> Unit,
 @Composable
 private fun Choice(label: String, active: Boolean, modifier: Modifier = Modifier, select: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
-    Box(modifier.heightIn(min = 40.dp).background(if (active) Ink.panel else Ink.inner, shape)
-        .border(1.dp, if (active) Ink.cyan else Ink.line, shape)
+    Box(modifier.heightIn(min = 40.dp).background(if (active) Ink.panel else Ink.white.copy(alpha = .085f), shape)
         .selectable(selected = active, role = Role.Tab, onClick = select)
         .padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
         Text(label, color = if (active) Ink.cyan else Ink.white, fontSize = 11.sp, maxLines = 1)
@@ -102,12 +108,22 @@ private fun Metrics(p: HudProfile, selected: List<HudMetric>, save: (HudProfile)
         }
     }
     val full = selected.size >= p.layout.metricLimit()
-    Text(if (full) "Remove a reading to add another" else "Tap a reading to add or remove it",
+    var swap by remember(selected) { mutableStateOf<HudMetric?>(null) }
+    if (swap != null) {
+        Text("Replace with " + swap!!.title, color = Ink.cyan)
+        Choice("Cancel", false) { swap = null }
+        selected.forEach { old -> MetricRow(old, true, true) {
+            swap?.let { save(p.replaceSlot(old, it)) }
+            swap = null
+        } }
+        return
+    }
+    Text(if (full) "Choose a new reading to replace a slot" else "Tap to add or remove",
         color = Ink.muted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 4.dp))
     selected.forEach { metric ->
         MetricRow(metric, true, selected.size > 1) { p.withMetricToggled(metric)?.let(save) }
     }
-    if (!full) {
+    Column {
         var open by remember { mutableStateOf<String?>(null) }
         hudMetricGroups.forEach { (group, metrics) ->
             val remaining = metrics.filterNot { it in selected }
@@ -116,7 +132,7 @@ private fun Metrics(p: HudProfile, selected: List<HudMetric>, save: (HudProfile)
                     modifier = Modifier.fillMaxWidth().clickable { open = if (open == group) null else group }
                         .padding(vertical = 12.dp, horizontal = 6.dp))
                 if (group == open) remaining.forEach { metric ->
-                    MetricRow(metric, false, true) { p.withMetricToggled(metric)?.let(save) }
+                    MetricRow(metric, false, true) { if (full) swap = metric else p.withMetricToggled(metric)?.let(save) }
                 }
             }
         }

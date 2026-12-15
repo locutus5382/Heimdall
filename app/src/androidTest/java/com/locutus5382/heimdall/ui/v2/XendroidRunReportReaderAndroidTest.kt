@@ -28,6 +28,16 @@ class XendroidRunReportReaderAndroidTest {
         "frameTimeHistogramMs":[$bins]}}}
     """.trimIndent()
 
+    @Test fun importGuestMedianSeparatelyFromFrameTime() {
+        val bins = List(17) { if (it == 16) "100" else "0" }.joinToString(",")
+        val fps = List(61) { if (it == 60) "5" else "0" }.joinToString(",")
+        val json = report(bins).replace("\"frameTimeHistogramMs\"", "\"fpsHistogram\":[$fps],\"frameTimeHistogramMs\"")
+        val item = XendroidRunReportReader.read(ByteArrayInputStream(zip(json)))
+        assertEquals("60 FPS", item.guest?.label)
+        assertEquals(5L,item.guest?.seconds)
+        assertEquals(100L,item.bounds.measuredGuestFrames)
+    }
+
     @Test fun trimmedXendroidFrameHistogramIsImportedCorrectly() {
         val hist = List(17) { if (it == 16) "100" else "0" }.joinToString(",")
         val item = XendroidRunReportReader.read(ByteArrayInputStream(zip(report(hist))))

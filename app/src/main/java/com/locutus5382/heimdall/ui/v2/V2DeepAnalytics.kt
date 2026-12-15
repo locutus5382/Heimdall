@@ -72,7 +72,7 @@ internal fun V2CoreDashboard(report: DukoFoundationReport) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         group.forEach { core ->
                             val active = core.coreId == selectedCore
-                            val tint = if (active) V2Palette.orange else V2Palette.cobalt
+                            val tint = if (active) V2Palette.cyan else V2Palette.violet
                             Column(Modifier.weight(1f).horizonCard(tint, active).v2FocusOutline()
                                 .selectable(selected = active, role = Role.Tab, onClick = { selectedCore = core.coreId })
                                 .padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -134,7 +134,7 @@ private fun V2ResidencySummary(name: String, signal: ClockResidencyResult) {
                     "> " + signal.bandUpperMHz.last() + " MHz"
                 else -> "Frequency band unknown"
             }
-            if (signal.coveredMs > 0L) MetricFill(indexed.value.toDouble() / signal.coveredMs, V2Palette.cobalt)
+            if (signal.coveredMs > 0L) MetricFill(indexed.value.toDouble() / signal.coveredMs, V2Palette.violet)
             Text(band + "  /  " + formatV2Time(indexed.value),
                 color = V2Palette.muted, fontSize = 11.sp)
         }
@@ -145,10 +145,10 @@ private fun V2ResidencySummary(name: String, signal: ClockResidencyResult) {
 internal fun V2ClocksDashboard(report: DukoFoundationReport) {
     PairedCharts(
         first = { V2RecordedTrace("CPU", listOfNotNull(report.timelines["CPU CLOCK"]?.let {
-            V2Trace(it, V2Palette.orange)
+            V2Trace(it, V2Palette.cyan)
         }), chartHeight = 134.dp) },
         second = { V2RecordedTrace("GPU", listOfNotNull(report.timelines["GPU CLOCK"]?.let {
-            V2Trace(it, V2Palette.cobalt)
+            V2Trace(it, V2Palette.violet)
         }), chartHeight = 134.dp) }
     )
     V2PolicyClockDashboard(report)

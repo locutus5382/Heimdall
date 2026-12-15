@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
@@ -129,17 +130,28 @@ internal fun V2ComposeHudStudio() {
             }, phase = Hud2Phase.RECORDING, intervalMs = 3_000L)
     }
 
+    var copySource by remember { mutableStateOf<Int?>(null) }
     var slotRevision by remember { mutableStateOf(0) }
     var confirmSlot by remember { mutableStateOf<Int?>(null) }
     var lightBackdrop by rememberSaveable { mutableStateOf(false) }
     var customOpen by rememberSaveable { mutableStateOf(false) }
     var policiesOpen by rememberSaveable { mutableStateOf(false) }
+    var fitPreview by rememberSaveable { mutableStateOf(true) }
     var previewLocked by rememberSaveable { mutableStateOf(false) }
     var previewRecording by rememberSaveable { mutableStateOf(true) }
     var previewMinimized by rememberSaveable { mutableStateOf(false) }
     var editor by rememberSaveable { mutableStateOf("Appearance") }
     val appearance: @Composable () -> Unit = {
     V2Surface {
+        HorizonAction(onClick = {
+            val fields = listOf(HudMetric.CPU_LOAD, HudMetric.GPU_LOAD, HudMetric.CPU_TEMP, HudMetric.BATTERY_POWER)
+            store.save(config.copy(layout = HudLayout.RIBBON, compactLocked = true,
+                metrics = fields.toSet(), metricOrder = fields + config.metricOrder,
+                customMetrics = config.customMetrics ?: config.selectedMetrics(),
+                showGraph = false, canvasReadouts = false, scale = 1f))
+            config = store.read()
+            previewLocked = true
+        }) { Text("Thin ribbon · 4 readings when locked") }
         Text("Layout", color = V2Palette.text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         FlowRow(Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -251,24 +263,44 @@ internal fun V2ComposeHudStudio() {
     val profiles: @Composable () -> Unit = {
         V2Surface {
         Text("SAVED HUD PROFILES", color = V2Palette.cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-        val occupied = remember(slotRevision) { (1..3).filter(store::hasSlot) }
-        (1..3).forEach { slot ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Profile $slot" + (if (slot in occupied) " · saved" else " · empty"),
-                    Modifier.weight(1f), color = V2Palette.muted, fontSize = 11.sp)
-                HorizonAction(enabled = slot in occupied, onClick = {
+        val occupied = remember(slotRevision) { (1..6).filter(store::hasSlot) }
+        if (copySource != null) HorizonAction({ copySource = null }) { Text("Copy #$copySource to an empty slot · Cancel") }
+        (1..6).forEach { slot ->
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                var name by remember(slot) { mutableStateOf(store.slotName(slot)) }
+                androidx.compose.material3.OutlinedTextField(value = name, onValueChange = { name = it.take(32) },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Slot $slot" + if (slot in occupied) "" else " · empty") })
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                if (slot in occupied && occupied.size < 6 && copySource == null)
+                    HorizonAction({ copySource = slot }) { Text("Copy") }
+                if (slot !in occupied && copySource != null) {
+                    HorizonAction({
+                        val from = copySource ?: return@HorizonAction
+                        store.loadSlot(from)?.let { original ->
+                            name = (store.slotName(from).take(25) + " copy")
+                            store.rename(slot,name)
+                            store.saveSlot(slot,original)
+                            slotRevision++
+                        }
+                        copySource = null
+                    }) { Text("Paste") }
+                } else HorizonAction(enabled = slot in occupied, onClick = {
                     store.loadSlot(slot)?.let { store.save(it); config = store.read() }
                     confirmSlot = null
                 }) { Text("LOAD") }
                 HorizonAction(onClick = {
                     if (slot in occupied && confirmSlot != slot) confirmSlot = slot
                     else {
+                        store.rename(slot, name)
                         store.saveSlot(slot, config)
                         slotRevision++
                         confirmSlot = null
                     }
                 }) { Text(if (confirmSlot == slot) "REPLACE?" else "SAVE") }
+                if (slot in occupied && name.isNotBlank() && name != store.slotName(slot))
+                    HorizonAction({ store.rename(slot,name); slotRevision++ }) { Text("Rename") }
+                }
             }
         }
         }
@@ -307,6 +339,19 @@ internal fun V2ComposeHudStudio() {
             config.layout.metricLimit() + " visible slots · select or remove below",
             color = V2Palette.muted, fontSize = 11.sp)
         val selectedMetrics = remember(config) { config.selectedMetrics() }
+        var swap by remember(config) { mutableStateOf<HudMetric?>(null) }
+        swap?.let { replacement ->
+            androidx.compose.material3.AlertDialog(onDismissRequest = { swap = null },
+                title = { Text("Replace with " + replacement.title) },
+                text = { FlowRow(Modifier.verticalScroll(rememberScrollState())) {
+                    selectedMetrics.forEach { old ->
+                        HorizonAction(onClick = {
+                            store.save(config.replaceSlot(old, replacement))
+                            config = store.read(); swap = null; issue = null
+                        }) { Text(old.title) }
+                    }
+                } }, confirmButton = { HorizonAction({ swap = null }) { Text("Cancel") } })
+        }
         val groups = com.locutus5382.heimdall.ui.hud2.hudMetricGroups
         listOf("CPU & GPU", "Thermals", "Memory & pressure", "Battery & electrical",
             "Individual CPU cores", "CPU policy clocks & ceilings", "Recording").forEach { group ->
@@ -323,7 +368,7 @@ internal fun V2ComposeHudStudio() {
                         val change = config.withMetricToggled(metric)
                         if (change == null) {
                             issue = if (selected) "Keep at least one HUD metric."
-                                else "Eight slots are filled. Remove a metric first."
+                                else { swap = metric; null }
                         } else {
                             store.save(change); config = store.read(); issue = null
                         }
@@ -386,6 +431,8 @@ internal fun V2ComposeHudStudio() {
             }) { Text("GRANT OVERLAY PERMISSION") }
             Button(
                 enabled = permission || enabled,
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                    containerColor = V2Palette.electric, contentColor = androidx.compose.ui.graphics.Color.White),
                 onClick = {
                     issue = setHudArmed(context, store, !store.enabled())
                     enabled = store.enabled()
@@ -411,7 +458,8 @@ internal fun V2ComposeHudStudio() {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("HUD Studio", Modifier.weight(1f), color = V2Palette.text,
                     fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Text("${config.selectedMetrics().size} / ${config.layout.metricLimit()} slots",
+                HorizonAction({ fitPreview = !fitPreview }) { Text(if (fitPreview) "Fit" else "1:1") }
+                Text("   ${config.selectedMetrics().size} / ${config.layout.metricLimit()} slots",
                     color = V2Palette.muted, fontSize = 11.sp)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -424,7 +472,7 @@ internal fun V2ComposeHudStudio() {
                     listOf(Color(0xFFFFE6B9), Color(0xFFB7E6FA), Color(0xFF7595BD))
                 else listOf(Color(0xFF101226), Color(0xFF254554), Color(0xFF151122))),
                 RoundedCornerShape(10.dp)).heightIn(min = 76.dp)
-                .horizontalScroll(rememberScrollState()).padding(10.dp),
+                .then(if (fitPreview) Modifier else Modifier.horizontalScroll(rememberScrollState())).padding(10.dp),
                 contentAlignment = Alignment.Center) {
                 val lockedPreview = previewLocked
                 val previewAlpha = if (lockedPreview && android.os.Build.VERSION.SDK_INT >= 31) {
@@ -432,7 +480,18 @@ internal fun V2ComposeHudStudio() {
                     com.locutus5382.heimdall.engine.hudWindowAlpha(true,
                         runCatching { manager?.maximumObscuringOpacityForTouch ?: .8f }.getOrDefault(.8f))
                 } else 1f
-                Box(Modifier.alpha(previewAlpha)) {
+                val fit = if (!fitPreview) Modifier else Modifier.layout { measurable, bounds ->
+                    val child = measurable.measure(bounds.copy(minWidth = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity))
+                    val scale = minOf(1f, bounds.maxWidth.toFloat() / child.width.coerceAtLeast(1))
+                    layout((child.width * scale).toInt(), (child.height * scale).toInt()) {
+                        child.placeWithLayer(0, 0) {
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f,0f)
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                    }
+                }
+                Box(fit.alpha(previewAlpha)) {
                     HeimdallHud2(if (previewRecording) preview else Hud2Snapshot(0L, 0L, 0L, null), config.copy(locked = lockedPreview), positionLocked = positionLocked,
                         onStart = { previewRecording = true }, onStop = { previewRecording = false },
                         onMinimize = { previewMinimized = true }, onRestore = { previewMinimized = false },

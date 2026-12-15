@@ -59,15 +59,15 @@ data class Hud2Snapshot(
 )
 
 internal object Ink {
-    val cyan = Color(0xFFFF873D)
+    val cyan = Color(0xFF62E4FF)
     val amber = Color(0xFFFFD65A)
-    val violet = Color(0xFF82A2FF)
-    val coral = Color(0xFFFF747F)
+    val violet = Color(0xFFB5ACFF)
+    val coral = Color(0xFFFF6578)
     val white = Color(0xFFF5F7FA)
     val muted = Color(0xFFE0E2E7)
     val line = Color(0xFF3A414B)
-    val panel = Color(0xFF111E32)
-    val inner = Color(0xFF070E1B)
+    val panel = Color(0xFF193C79)
+    val inner = Color(0xFF080E1B)
 }
 
 private fun number(value: Double?, decimals: Int = 0): String =
@@ -136,7 +136,7 @@ private fun metricTint(item: HudMetric, profile: HudProfile): Color = if (!profi
     HudMetric.GPU_LOAD, HudMetric.GPU_CLOCK -> Ink.violet
     HudMetric.FREE_MEMORY, HudMetric.MEMORY_PSI, HudMetric.MEMORY_FULL_PSI -> Color(0xFFCAB2FF)
     HudMetric.BATTERY_POWER, HudMetric.BATTERY_CURRENT, HudMetric.BATTERY_VOLTAGE,
-    HudMetric.BATTERY, HudMetric.BATTERY_RUNTIME -> Color(0xFF61D8ED)
+    HudMetric.BATTERY, HudMetric.BATTERY_RUNTIME -> Color(0xFF7DE4C2)
     HudMetric.CPU_TEMP, HudMetric.GPU_TEMP, HudMetric.BATTERY_TEMP, HudMetric.THERMAL_HEADROOM, HudMetric.THERMAL_STATUS -> Ink.amber
     HudMetric.CPU_LOAD, HudMetric.CPU_CLOCK, HudMetric.BUSIEST_CORE -> Ink.cyan
     else -> if (item.coreIndex != null || item.policyId != null || item == HudMetric.CPU_PSI) Ink.cyan else Ink.white
@@ -180,6 +180,36 @@ fun HeimdallHud2(
             configuration.screenHeightDp, systemFontScale)
     }
     var drawer by remember(p.locked) { mutableStateOf(false) }
+    // A compact locked ribbon shares the status row. Fall back to the full renderer
+    // when the user's type size, graph or field count needs more space.
+    val ribbonStatus = (92 * systemFontScale * p.textScale).roundToInt().coerceAtLeast(64)
+    if (fit.inline && fit.rows == 1 && !p.showGraph && !p.canvasReadouts &&
+        state.phase in listOf(Hud2Phase.READY, Hud2Phase.FINISHED, Hud2Phase.RECORDING) &&
+        fit.widthDp + ribbonStatus <= configuration.screenWidthDp - 16 &&
+        state.alert == null) {
+        Row(Modifier.width((fit.widthDp + ribbonStatus).dp)
+            .background(Ink.inner.copy(alpha = panelAlpha), RoundedCornerShape(10.dp))
+            .testTag("hud2-" + p.layout.token).padding(horizontal = 8.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            val rec = state.phase == Hud2Phase.RECORDING
+            Text(when {
+                demo -> "DEMO"
+                rec && HudMetric.ELAPSED !in values -> "● " + time(state.elapsedMs)
+                rec -> "● REC"
+                else -> "LIVE"
+            }, color = if (rec) Ink.coral else Ink.cyan, fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace, fontSize = (10 * fit.fontScale).sp, maxLines = 1)
+            values.forEach { metric ->
+                val (label, value) = reading(metric, state)
+                Box(Modifier.weight(1f)) {
+                    PrecisionHudValue(PrecisionReadout(metric, label, value, metricTint(metric, p)),
+                        fit, p.showLabels, TextStyle(shadow = if (p.textShadow)
+                            Shadow(Color.Black, Offset(1.5f, 1.5f), 4f) else null))
+                }
+            }
+        }
+        return
+    }
     val width = if (p.locked) fit.widthDp else fit.widthDp.coerceAtLeast(
         minOf(if (drawer) 300 else 248, (configuration.screenWidthDp - 16).coerceAtLeast(1)))
     val compact = p.locked && p.compactLocked
@@ -334,7 +364,7 @@ private fun MinimizedHudDock(
         Hud2Phase.SAVING -> "SAVING"
         Hud2Phase.NEEDS_ATTENTION -> "REVIEW"
     }
-    val tint = if (recording) Ink.coral else Ink.amber
+    val tint = if (recording) Ink.coral else Ink.cyan
     val shape = RoundedCornerShape(14.dp)
     Row(Modifier.heightIn(min = 30.dp).clip(shape)
         .background(Ink.inner.copy(alpha = profile.opacity.coerceAtLeast(.70f)))

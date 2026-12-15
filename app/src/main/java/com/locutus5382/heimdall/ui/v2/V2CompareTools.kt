@@ -1,5 +1,7 @@
 package com.locutus5382.heimdall.ui.v2
 
+import com.locutus5382.heimdall.engine.duko.LinkedFps
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -34,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -47,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.locutus5382.heimdall.recording.GameplayMemory
 import com.locutus5382.heimdall.ui.CompareScreenViewModel
 import com.locutus5382.heimdall.ui.ComparisonExport
 import com.locutus5382.heimdall.ui.DukoMultiRunViewModel
@@ -105,7 +109,7 @@ internal fun V2CompareScreen(
             if (state.report == null || editRuns) V2Surface {
                 val picker: @Composable (Boolean) -> Unit = { first ->
                     val id = if (first) state.a else state.b
-                    val tint = if (first) V2Palette.orange else V2Palette.cobalt
+                    val tint = if (first) V2Palette.runA else V2Palette.runB
                     Column(Modifier.fillMaxWidth().horizonCard(tint, true).padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(if (first) "A  ·  Baseline" else "B  ·  Candidate",
@@ -152,7 +156,9 @@ internal fun V2CompareScreen(
                 if (state.presetA == AbWindowPreset.CUSTOM) V2CustomAbRange("A", state.startA, state.endA,
                     model::setStartA, model::setEndA, V2Palette.cyan)
                 if (state.presetB == AbWindowPreset.CUSTOM) V2CustomAbRange("B", state.startB, state.endB,
-                    model::setStartB, model::setEndB, V2Palette.violet)
+                    model::setStartB, model::setEndB, V2Palette.runB)
+                HorizonChoice(state.matched, onClick = { model.setMatched(!state.matched) },
+                    label = { Text(if (state.matched) "✓ Matched duration · trim longer end" else "Match durations") })
                 Button(onClick = { editRuns = false; model.compare() }, enabled = state.canCompare, modifier = Modifier.fillMaxWidth()) {
                     Text(if (state.busy) "ANALYZING…" else "COMPARE SELECTED RUNS")
                 }
@@ -170,15 +176,15 @@ internal fun V2CompareScreen(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (fixedWorkspace) {
                         val windows = state.selectedWindows
-                        Text("A " + (state.sessions.firstOrNull { it.id == result.sessionA }?.runCaption(names) ?: "#${result.sessionA}") + " · " + (windows?.first?.durationMs?.let(::formatV2Time) ?: "—"), Modifier.weight(1f), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = V2Palette.orange, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Text("B " + (state.sessions.firstOrNull { it.id == result.sessionB }?.runCaption(names) ?: "#${result.sessionB}") + " · " + (windows?.second?.durationMs?.let(::formatV2Time) ?: "—"), Modifier.weight(1f), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = V2Palette.cobalt, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("A " + (state.sessions.firstOrNull { it.id == result.sessionA }?.runCaption(names) ?: "#${result.sessionA}") + " · " + (windows?.first?.durationMs?.let(::formatV2Time) ?: "—"), Modifier.weight(1f), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = V2Palette.runA, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("B " + (state.sessions.firstOrNull { it.id == result.sessionB }?.runCaption(names) ?: "#${result.sessionB}") + " · " + (windows?.second?.durationMs?.let(::formatV2Time) ?: "—"), Modifier.weight(1f), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = V2Palette.runB, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         HorizonAction({ cautionsOpen = true }) {
                             Text(result.quality.name.replace('_', ' ') + " · Conditions ($conditionCount) ▾",
                                 color = V2Palette.yellow, fontSize = 11.sp)
                         }
                     } else {
                     Box(Modifier.weight(1f)) { V2CompareRunCard("RUN A", state.sessions.firstOrNull { it.id == result.sessionA }, V2Palette.cyan) }
-                    Box(Modifier.weight(1f)) { V2CompareRunCard("RUN B", state.sessions.firstOrNull { it.id == result.sessionB }, V2Palette.violet) }
+                    Box(Modifier.weight(1f)) { V2CompareRunCard("RUN B", state.sessions.firstOrNull { it.id == result.sessionB }, V2Palette.runB) }
                     }
                 }
                 if (!fixedWorkspace) Column(Modifier.fillMaxWidth().horizonCard()
@@ -210,16 +216,32 @@ internal fun V2CompareScreen(
                     }
                     }
                 }
+                val linkContext = androidx.compose.ui.platform.LocalContext.current
+                val fpsA = linkContext.linkedFps(state.sessions.firstOrNull { it.id == result.sessionA })
+                val fpsB = linkContext.linkedFps(state.sessions.firstOrNull { it.id == result.sessionB })
+                val fpsChange = LinkedFps.difference(fpsA, fpsB,
+                    result.quality != DukoComparisonQuality.NOT_COMPARABLE &&
+                    "CROSS_RUNTIME_COMPARE_DEVICE_SIGNALS_NOT_GAME_PERFORMANCE" !in result.contextWarnings)
                 val matrixPanel: @Composable () -> Unit = {
                     V2Surface {
+                    if (fpsA != null || fpsB != null) {
+                        var showFps by rememberSaveable(result.sessionA, result.sessionB) { mutableStateOf(false) }
+                        HorizonChoice(showFps, { showFps = !showFps }, { Text("Imported FPS · whole sessions") })
+                        if (showFps) {
+                            Text("A    " + (fpsA?.label() ?: "Unlinked"), color = V2Palette.runA, fontSize = 12.sp)
+                            Text("B    " + (fpsB?.label() ?: "Unlinked"), color = V2Palette.runB, fontSize = 12.sp)
+                            Text(fpsChange, color = V2Palette.text, fontSize = 12.sp)
+                            Text("Imported values stay fixed when the analysis range changes.", color = V2Palette.muted, fontSize = 11.sp)
+                        }
+                    }
                     HorizonComparison(result, selectedTrace) { selectedTraceName = it.name }
                     var showAll by rememberSaveable(result.sessionA, result.sessionB) { mutableStateOf(false) }
                     val items = result.metrics.values
                     val measured = items.filter { it.aMean?.isFinite() == true || it.bMean?.isFinite() == true }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp)) {
-                        Text("Time mean", Modifier.weight(1.65f), color = V2Palette.muted, fontSize = 11.sp)
-                        Text("A", Modifier.weight(1f), color = V2Palette.orange, fontSize = 11.sp)
-                        Text("B", Modifier.weight(1f), color = V2Palette.cobalt, fontSize = 11.sp)
+                        Text(if (state.matched) "Matched avg" else "Time mean", Modifier.weight(1.65f), color = V2Palette.muted, fontSize = 11.sp)
+                        Text("A", Modifier.weight(1f), color = V2Palette.runA, fontSize = 11.sp)
+                        Text("B", Modifier.weight(1f), color = V2Palette.runB, fontSize = 11.sp)
                         Text("B − A", Modifier.weight(1f), color = V2Palette.muted, fontSize = 11.sp)
                     }
                     val visible = if (showAll || measured.isEmpty()) items else measured
@@ -237,18 +259,18 @@ internal fun V2CompareScreen(
                             .padding(horizontal = 5.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1.65f)) {
-                                Text(metricCaption(item.metric), color = if (selected) V2Palette.orange else V2Palette.text,
+                                Text(metricCaption(item.metric), color = if (selected) V2Palette.cyan else V2Palette.text,
                                     fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold)
-                                Text(when {
+                                val note = when {
                                     !comparable -> "No comparison"
-                                    item.quality == DukoComparisonQuality.CAUTION -> "Caution"
+                                    "QUALIFIED_METRIC_EVIDENCE" in item.warnings -> "Qualified"
                                     selected -> "On chart"
-                                    else -> "Comparable"
-                                }, color = if (item.quality == DukoComparisonQuality.CAUTION) V2Palette.yellow else V2Palette.subtle,
-                                    fontSize = 9.sp, lineHeight = 12.sp)
+                                    else -> null
+                                }
+                                if (note != null) Text(note, color = V2Palette.subtle, fontSize = 9.sp, lineHeight = 12.sp)
                             }
                             val scale = if (comparable) comparisonScale(item) else null
-                            listOf(item.aMean to V2Palette.orange, item.bMean to V2Palette.cobalt).forEach { (value, tint) ->
+                            listOf(item.aMean to V2Palette.runA, item.bMean to V2Palette.runB).forEach { (value, tint) ->
                                 Column(Modifier.weight(1f).padding(end = 5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     val unit = item.metric.unit.symbol
                                     Text(value?.takeIf { it.isFinite() }?.let {
@@ -276,6 +298,7 @@ internal fun V2CompareScreen(
                         color = V2Palette.subtle, fontSize = 10.sp)
                 }
                 }
+                var expanded by rememberSaveable(result.sessionA,result.sessionB) { mutableStateOf(false) }
                 val timelinePanel: @Composable () -> Unit = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (state.traceOverlays == null) V2Surface {
@@ -287,14 +310,17 @@ internal fun V2CompareScreen(
                     }
                     state.tracesIssue?.let { Text(it, color = V2Palette.amber, fontSize = 11.sp) }
                 }
-                state.traceOverlays?.let { V2AbRunOverlay(it, selectedTrace, compact = fixedWorkspace) { metric -> selectedTraceName = metric?.name } }
+                state.traceOverlays?.let { V2AbRunOverlay(it, selectedTrace, compact = fixedWorkspace && !expanded) { metric -> selectedTraceName = metric?.name } }
                     }
                 }
                 if (!showExports) BoxWithConstraints(if (fixedWorkspace) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth()) {
                     if (maxWidth >= 560.dp) {
+                        Column {
+                        HorizonAction({ expanded = !expanded }) { Text(if (expanded) "Show table" else "Expand charts") }
                         Row(if (fixedWorkspace) Modifier.fillMaxSize() else Modifier.heightIn(max = workspaceHeight), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(Modifier.weight(1.13f).verticalScroll(rememberScrollState())) { matrixPanel() }
+                            if (!expanded) Box(Modifier.weight(1.13f).verticalScroll(rememberScrollState())) { matrixPanel() }
                             Box(Modifier.weight(1f).verticalScroll(rememberScrollState())) { timelinePanel() }
+                        }
                         }
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -304,19 +330,55 @@ internal fun V2CompareScreen(
                     }
                 }
                 if (showExports) V2Surface {
-                    Text("DUKO COMPARISON REPORT / OFFLINE EXPORT",
+                    Text("Export comparison",
                         color = V2Palette.cyan, fontWeight = FontWeight.Bold)
                     val allowed = !state.busy && !state.writing &&
                         !state.visualWriting && state.pendingExport == null &&
                         state.pendingVisual == null
+                    var pages by rememberSaveable { mutableStateOf(2) }
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        listOf("Quick PDF", "Full PDF", "Technical PDF").forEachIndexed { index, label ->
+                            HorizonChoice(pages == index + 1, { pages = index + 1 }, { Text(label) })
+                        }
+                    }
+                    Text(when (pages) {
+                        1 -> "One page · findings and measurements"
+                        2 -> "Recorded temperature, power, clocks and load"
+                        else -> "Summary, charts and evidence notes"
+                    }, color = V2Palette.muted, fontSize = 11.sp)
+                    if (pages > 1 && state.traceOverlays == null) {
+                        if (state.tracesBusy) Text("Loading charts…", color = V2Palette.muted)
+                        else HorizonAction(onClick = model::loadTraces) { Text("Retry loading charts") }
+                    }
                     V2AbTextExportActions(
                         allowed = allowed,
                         onPrepare = model::prepareExport,
                         onResult = model::onExportResult,
                     )
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    val linked = listOf(result.sessionA, result.sessionB).map { id ->
+                        context.linkSummary(state.sessions.firstOrNull { it.id == id })
+                    }
+                    var include by rememberSaveable(result.sessionA, result.sessionB) { mutableStateOf(false) }
+                    if (pages == 3 && linked.any { it.isNotBlank() }) {
+                        HorizonChoice(include, { include = !include }, { Text("Include linked session summaries") })
+                    }
+                    var setup by rememberSaveable(result.sessionA,result.sessionB) { mutableStateOf(false) }
+                    if (pages == 3 && result.setups.any { it.isNotBlank() })
+                        HorizonChoice(setup, { setup = !setup }, { Text("Include game, runtime and settings tags") })
+                    val attachments = if (include && pages == 3)
+                        linked + listOfNotNull(fpsChange.takeIf { fpsA != null && fpsB != null }) else emptyList()
+                    var preview by rememberSaveable { mutableStateOf(false) }
+                    HorizonAction({ preview = !preview }) { Text(if (preview) "Close preview" else "Preview PDF") }
+                    if (preview) {
+                        val snapshot = androidx.compose.runtime.remember(result, pages, state.traceOverlays, attachments, setup) {
+                            model.previewDocument(pages, attachments, setup && pages == 3)?.printData
+                        }
+                        if (snapshot != null) ComparisonPreview(snapshot)
+                    }
                     V2VisualReportExportActions(
-                        allowed = allowed,
-                        onPrepare = model::prepareVisual,
+                        allowed = allowed && (pages == 1 || state.traceOverlays != null),
+                        onPrepare = { model.preparePrint(it, pages, attachments, setup && pages == 3) },
                         onResult = model::onVisualResult,
                     )
                     state.exportStatus?.let {
@@ -325,8 +387,7 @@ internal fun V2CompareScreen(
                     state.visualStatus?.let {
                         Text(it, color = V2Palette.muted, fontSize = 11.sp)
                     }
-                    Text("Exports use the analyzed, frozen A/B evidence. " +
-                        "No game FPS, inferred winner or throttling cause.",
+                    Text("PDF and PNG use the same pages. Linked summaries are optional on page 3.",
                         color = V2Palette.subtle, fontSize = 10.sp)
                 }
             }
@@ -544,7 +605,18 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel, immersive: Boolean = fal
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (section == "Diagnostics") {
         V2Surface {
-            Text("Controller shortcuts", color = V2Palette.orange, fontWeight = FontWeight.SemiBold)
+            val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
+            var probe by remember { mutableStateOf(GameplayMemory.enabled(app)) }
+            val latestSample by GameplayMemory.samples.collectAsStateWithLifecycle()
+            val summary = latestSample.ifEmpty { GameplayMemory.summary(app) }
+            HorizonChoice(probe, { probe = !probe; GameplayMemory.set(app, probe) },
+                { Text(if (probe) "Memory & CPU · On" else "Memory & CPU · Off") })
+            Text("Background recording · 100% CPU = one core · 10 s in each mode, then every 30 s",
+                color = V2Palette.muted, fontSize = 11.sp)
+            if (summary.isNotEmpty()) Text(summary, color = V2Palette.text, fontSize = 12.sp)
+        }
+        V2Surface {
+            Text("Controller shortcuts", color = V2Palette.cyan, fontWeight = FontWeight.SemiBold)
             Text("L1 / R1   Switch tabs     ·     X   Runs     ·     Y   HUD Studio     ·     B   Back",
                 color = V2Palette.text, fontSize = 12.sp)
             Text("Shortcuts apply inside Heimdall and pause during text entry.",
@@ -591,6 +663,7 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel, immersive: Boolean = fal
         }
         } else if (section == "ClusterTune") {
             V2ClusterTuneCard()
+            CompanionApps()
         } else if (section == "Display" && onImmersiveChange != null) {
             V2Surface {
                 Text("DISPLAY / SCREEN SPACE", color = V2Palette.text, fontWeight = FontWeight.Bold)

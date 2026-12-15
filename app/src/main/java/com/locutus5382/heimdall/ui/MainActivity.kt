@@ -182,16 +182,33 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         applyDisplayMode()
         AppVisibilityHub.setVisible(true)
+        if (::sessions.isInitialized) sessions.restoreReleasedAnalysis()
+        if (::compare.isInitialized) compare.restoreReleasedPlots()
+        if (::multi.isInitialized) multi.restoreReleasedPlots()
         if (::dashboard.isInitialized)
             dashboard.onOverlayPermissionChanged(Settings.canDrawOverlays(this))
     }
 
+    private fun releaseAnalysisCaches() {
+        if (::compare.isInitialized) compare.releaseInactivePlots()
+        if (::multi.isInitialized) multi.releaseInactivePlots()
+        if (::sessions.isInitialized) sessions.releaseInactiveAnalysis()
+    }
+
+    override fun onStop() {
+        if (!isChangingConfigurations) releaseAnalysisCaches()
+        super.onStop()
+    }
+
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
-            if (::compare.isInitialized) compare.releaseInactivePlots()
-            if (::multi.isInitialized) multi.releaseInactivePlots()
-        }
+        if (com.locutus5382.heimdall.engine.releaseBackgroundCaches(level, AppVisibilityHub.visible.value))
+            releaseAnalysisCaches()
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        if (!AppVisibilityHub.visible.value) releaseAnalysisCaches()
     }
 
     override fun onPause() {

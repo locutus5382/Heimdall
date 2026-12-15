@@ -22,6 +22,7 @@ internal data class XendroidImportedRun(
     val runState: String,
     val upstreamBuild: String?,
     val bounds: DukoFrameTimeBounds,
+    val guest: com.locutus5382.heimdall.engine.duko.GuestFps? = null,
 )
 
 internal object XendroidRunReportReader {
@@ -95,6 +96,11 @@ internal object XendroidRunReportReader {
             ?: "UNKNOWN"
         val build = (run.opt("buildVersion") as? String).orEmpty().trim()
             .takeIf { it.isNotBlank() }?.take(64)
-        return XendroidImportedRun(title, state, build, bounds)
+        val guest = performance.optJSONArray("fpsHistogram")?.takeIf { it.length() in 1..241 }?.let { raw ->
+            com.locutus5382.heimdall.engine.duko.GuestFps.from(List(raw.length()) { i ->
+                (raw.opt(i) as? Number)?.toString()?.toLongOrNull() ?: -1L
+            })
+        }
+        return XendroidImportedRun(title, state, build, bounds, guest)
     }
 }

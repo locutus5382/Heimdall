@@ -54,7 +54,9 @@ internal class LocalRecordingStore(
     }
 
     override suspend fun prepareStart(): RecordingPreparation =
-        withContext(Dispatchers.IO) { dukoContextStore.prepareNewSession() }
+        withContext(Dispatchers.IO) {
+            dukoContextStore.prepareNewSession().copy(vendorSnapshot = ClusterTuneReadOnlyProbe.atStart(app))
+        }
 
     // Backward-compatible adapter for direct storage users.
     override suspend fun begin(): Long = begin(prepareStart())
@@ -69,13 +71,14 @@ internal class LocalRecordingStore(
             ?: error("INVALID_SESSION_PREPARATION")
         val database = db.writableDatabase
         database.beginTransaction()
+        val startedWall = System.currentTimeMillis()
         val committedId = try {
             val existing = database.rawQuery(
                 "SELECT id FROM sessions WHERE status='RECORDING' LIMIT 1", null
             ).use { it.moveToFirst() }
             check(!existing) { "UNFINISHED_SESSION" }
             val id = database.insertOrThrow("sessions", null, ContentValues().apply {
-                put("started_at_ms", System.currentTimeMillis())
+                put("started_at_ms", startedWall)
                 put("started_elapsed_ms", SystemClock.elapsedRealtime())
                 put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}")
                 put("android_sdk", Build.VERSION.SDK_INT)
@@ -95,6 +98,12 @@ internal class LocalRecordingStore(
             id
         } finally {
             database.endTransaction()
+        }
+        preparedContext.vendorSnapshot?.let { snapshot ->
+            runCatching {
+                app.getSharedPreferences("heimdall_vendor_v1", Context.MODE_PRIVATE).edit()
+                    .putString("run_${committedId}_${startedWall}", snapshot).apply()
+            }
         }
         // Never consume a one-run test profile if START rolled back.
         dukoContextStore.consumeNextOnlyAfterCommit(preparedContext)

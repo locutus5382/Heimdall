@@ -65,7 +65,7 @@ internal fun V2LinkedMetrics(report: DukoFoundationReport) {
         listOf("A" to first, "B" to second).forEach { (lane, signal) ->
             HorizonChoice(picking == lane, { picking = if (picking == lane) "" else lane },
                 label = { Text("$lane  ·  $signal ▾", fontSize = 11.sp,
-                    color = if (lane == "A") V2Palette.orange else V2Palette.cobalt) })
+                    color = if (lane == "A") V2Palette.runA else V2Palette.runB) })
         }
         HorizonAction({
             selectedA = second
@@ -89,10 +89,10 @@ internal fun V2LinkedMetrics(report: DukoFoundationReport) {
     }
     PairedCharts(
         first = { report.timelines[first]?.let {
-            V2RecordedTrace("A", listOf(V2Trace(it, V2Palette.orange)), chartHeight = 126.dp)
+            V2RecordedTrace("A", listOf(V2Trace(it, V2Palette.runA)), chartHeight = 126.dp)
         } },
         second = { report.timelines[second]?.let {
-            V2RecordedTrace("B", listOf(V2Trace(it, V2Palette.cobalt)), chartHeight = 126.dp)
+            V2RecordedTrace("B", listOf(V2Trace(it, V2Palette.runB)), chartHeight = 126.dp)
         } }
     )
 }

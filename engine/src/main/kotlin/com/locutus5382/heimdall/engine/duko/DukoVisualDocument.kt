@@ -16,6 +16,7 @@ data class DukoVisualDocument(
     val sections: List<DukoVisualSection>,
     val caveats: List<String>,
     val version: Int = 1,
+    val printData: AbPrintData? = null,
 )
 
 object DukoVisualReport {
@@ -61,7 +62,7 @@ object DukoVisualReport {
                 report.metrics[metric]?.let { item ->
                     val comparable = item.quality != DukoComparisonQuality.NOT_COMPARABLE
                     val delta = if (comparable) {
-                        "  |  B-A " + number(item.delta) + " " + metric.unit.symbol
+                        "  |  B-A " + number(item.delta) + " " + (if (metric.unit.symbol == "%") "pp" else metric.unit.symbol)
                     } else "  |  DELTA BLOCKED"
                     DukoVisualRow(label(metric),
                         "A " + number(item.aMean) + "  |  B " +
@@ -76,7 +77,7 @@ object DukoVisualReport {
             "DUKO / A-B COMPARISON",
             "Sessions #" + report.sessionA + " and #" + report.sessionB +
                 " | " + report.quality.name,
-            sections, standardCaveats
+            sections, standardCaveats, printData = AbPrintData(report, windowA, windowB)
         )
     }
 

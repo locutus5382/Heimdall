@@ -35,6 +35,8 @@ data class DukoComparisonReport(
     val quality: DukoComparisonQuality,
     val contextWarnings: List<String>,
     val metrics: Map<DukoMetric, DukoMetricDifference>,
+    // Optional technical report labels only. Free-form notes are never exported here.
+    val setups: List<String> = emptyList(),
 )
 
 /**
@@ -128,6 +130,11 @@ object DukoComparison {
             else -> DukoComparisonQuality.COMPARABLE
         }
         return DukoComparisonReport(a.sessionId, b.sessionId, quality,
-            warnings, metrics)
+            warnings, metrics, listOf(a,b).map { run ->
+                val t = run.context
+                listOf(t.game,t.emulator,t.graphicsDriver,t.performanceMode,t.fanProfile,t.tuningTool,
+                    t.clusterTuneProfile.takeUnless { it == "Unknown" }.orEmpty())
+                    .filter { it.isNotBlank() }.joinToString(" · ") { it.replace('\n',' ').take(30) }
+            })
     }
 }

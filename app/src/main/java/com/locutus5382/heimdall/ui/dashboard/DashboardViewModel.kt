@@ -52,7 +52,7 @@ class DashboardViewModel(
     }.combine(profiles.preview) { current, preview ->
         current.copy(testProfile = preview)
     }.stateIn(
-        viewModelScope, SharingStarted.Eagerly,
+        viewModelScope, SharingStarted.WhileSubscribed(stopTimeoutMillis = 1000L),
         DashboardUiState(status = runtime.status.value, hudEnabled = hud.enabled.value,
             testProfile = profiles.preview.value)
     )

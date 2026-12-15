@@ -114,8 +114,9 @@ internal fun V2AnalyticsScreen(
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(bodyScroll),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (showExternalReport) {
-            V2ExternalReportPanel()
+            androidx.compose.runtime.key(selected?.nameKey) { V2ExternalReportPanel(selected) }
         } else {
+        LinkedReport(selected)
         if (runPicker && state.history.isNotEmpty()) {
             LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 items(state.history, key = { it.id }) { run ->

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.locutus5382.heimdall.ui.v2
 
+import com.locutus5382.heimdall.engine.duko.LinkedFps
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -25,7 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun V2ExternalReportPanel() {
+internal fun V2ExternalReportPanel(run: com.locutus5382.heimdall.recording.SavedSession? = null) {
     var source by rememberSaveable { mutableStateOf("Peanuts") }
     V2Surface {
         Text("EXTERNAL PERFORMANCE EVIDENCE", color = V2Palette.cyan, fontWeight = FontWeight.Bold)
@@ -35,14 +37,14 @@ internal fun V2ExternalReportPanel() {
                     label = { Text(label) })
             }
         }
-        Text("User-selected reports only. Not authenticated, not live, not joined to device recordings.",
+        Text("Imported reports are unverified. Only explicitly linked summaries are saved.",
             color = V2Palette.muted, fontSize = 11.sp)
     }
-    if (source == "Peanuts") V2PeanutsImportPanel() else V2XendroidImportPanel()
+    if (source == "Peanuts") V2PeanutsImportPanel(run) else V2XendroidImportPanel(run)
 }
 
 @Composable
-private fun V2PeanutsImportPanel() {
+private fun V2PeanutsImportPanel(run: com.locutus5382.heimdall.recording.SavedSession?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var a by remember { mutableStateOf<PeanutsImportedRun?>(null) }
@@ -97,13 +99,16 @@ private fun V2PeanutsImportPanel() {
             }
         }
         issue?.let { Text(it, color = V2Palette.amber, fontSize = 12.sp) }
-        Text("Reports stay in this view only. Leaving it discards the imported copies.",
+        Text("Link a summary below to retain it after leaving this screen.",
             color = V2Palette.muted, fontSize = 10.sp)
     }
     a?.let { first ->
+        val fps = LinkedFps(LinkedFps.Source.PEANUTS, first.titleId, first.playedSeconds,
+            first.fpsAverage, first.reportedLow1)
+        LinkedReport(run, fps.label(), fps)
         PeanutsSummary(first, "REPORT A", V2Palette.cyan)
         b?.let { second ->
-            PeanutsSummary(second, "REPORT B", V2Palette.violet)
+            PeanutsSummary(second, "REPORT B", V2Palette.runB)
             PeanutsComparison(first, second)
         }
         x?.let { other ->
@@ -111,7 +116,8 @@ private fun V2PeanutsImportPanel() {
                 Text("MIXED SOURCE / SIDE BY SIDE", color = V2Palette.cyan, fontWeight = FontWeight.Bold)
                 Text("A · Peanuts: " + first.name, color = V2Palette.cyan)
                 Text("Average FPS " + pnValue(first.fpsAverage) + " · Reported 1% low " + pnValue(first.reportedLow1), color = V2Palette.text)
-                Text("B · Xendroid+ / " + (other.titleId ?: "Title unknown"), color = V2Palette.violet)
+                Text("B · Xendroid+ / " + (other.titleId ?: "Title unknown"), color = V2Palette.runB)
+                other.guest?.let { Text("Guest median ${it.label} · ${it.seconds}s sampled", color = V2Palette.text) }
                 Text("Measured guest intervals " + other.bounds.measuredGuestFrames, color = V2Palette.text)
                 Text("Median " + other.bounds.formatUpperBound(other.bounds.medianUpperMs) +
                     " · P99 " + other.bounds.formatUpperBound(other.bounds.p99UpperMs), color = V2Palette.text)
@@ -196,7 +202,7 @@ private fun PeanutsComparison(a: PeanutsImportedRun, b: PeanutsImportedRun) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             Text("METRIC", Modifier.weight(1.6f), color = V2Palette.muted, fontSize = 10.sp)
             Text("A", Modifier.weight(1f), color = V2Palette.cyan, fontSize = 10.sp)
-            Text("B", Modifier.weight(1f), color = V2Palette.violet, fontSize = 10.sp)
+            Text("B", Modifier.weight(1f), color = V2Palette.runB, fontSize = 10.sp)
             Text("B−A", Modifier.weight(1f), color = V2Palette.amber, fontSize = 10.sp)
         }
         val metrics = listOf(Triple("Average FPS", a.fpsAverage, b.fpsAverage),
@@ -209,14 +215,14 @@ private fun PeanutsComparison(a: PeanutsImportedRun, b: PeanutsImportedRun) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(label, Modifier.weight(1.6f), color = V2Palette.muted, fontSize = 11.sp)
                 Text(pnValue(left), Modifier.weight(1f), color = V2Palette.cyan, fontSize = 12.sp)
-                Text(pnValue(right), Modifier.weight(1f), color = V2Palette.violet, fontSize = 12.sp)
+                Text(pnValue(right), Modifier.weight(1f), color = V2Palette.runB, fontSize = 12.sp)
                 val d = if (sameTitle && label !in listOf("Energy Wh", "Reported stutters") && left != null && right != null) right - left else null
                 Text(d?.let { (if (it > 0) "+" else "") + formatV2Number(it) } ?: "—",
                     Modifier.weight(1f), color = V2Palette.amber, fontSize = 11.sp)
             }
             if (left != null && right != null && left >= 0 && right >= 0 && maxOf(left, right) > 0) {
                 val scale = maxOf(left, right)
-                listOf(left to V2Palette.cyan, right to V2Palette.violet).forEach { (v, tint) ->
+                listOf(left to V2Palette.cyan, right to V2Palette.runB).forEach { (v, tint) ->
                     Box(Modifier.fillMaxWidth().height(4.dp).background(V2Palette.border)) {
                         if (v > 0) Box(Modifier.fillMaxWidth((v / scale).toFloat()).height(4.dp).background(tint))
                     }

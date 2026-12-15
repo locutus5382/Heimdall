@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.locutus5382.heimdall.ui.v2
 
+import com.locutus5382.heimdall.engine.duko.LinkedFps
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -32,7 +34,7 @@ import java.util.Locale
 
 /** User-initiated offline ZIP review. No automatic runtime access or session merge. */
 @Composable
-internal fun V2XendroidImportPanel() {
+internal fun V2XendroidImportPanel(run: com.locutus5382.heimdall.recording.SavedSession? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(false) }
@@ -69,8 +71,7 @@ internal fun V2XendroidImportPanel() {
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("EXTERNAL / XENDROID+ RUN REPORT", color = V2Palette.cyan)
             Text("Select a ZIP exported by Xendroid+ using Share run report. " +
-                "This reads one run-report.json locally. Nothing is uploaded or " +
-                "attached to a Heimdall recording.", color = V2Palette.muted, fontSize = 12.sp)
+                "This reads one run-report.json locally. Linking saves only a summary.", color = V2Palette.muted, fontSize = 12.sp)
             OutlinedButton(
                 enabled = !loading,
                 onClick = {
@@ -88,7 +89,7 @@ internal fun V2XendroidImportPanel() {
                             "application/octet-stream"))
                     }, modifier = Modifier.weight(1f)) {
                         Text(if (comparison == null) "ADD REPORT B" else "REPLACE B",
-                            color = V2Palette.violet)
+                            color = V2Palette.runB)
                     }
                     if (comparison != null) {
                         OutlinedButton(enabled = !loading, onClick = {
@@ -101,6 +102,13 @@ internal fun V2XendroidImportPanel() {
             error?.let { Text(it, color = V2Palette.coral, fontSize = 12.sp) }
             imported?.let { record ->
                 val frame = record.bounds
+                val guest = record.guest
+                val summary = "Xendroid+ · " + (guest?.let { "Guest median ${it.label} · ${it.seconds}s sampled" }
+                    ?: "${frame.measuredGuestFrames} guest frames · FPS unavailable")
+                val fps = guest?.let { LinkedFps(LinkedFps.Source.XENDROID, record.titleId,
+                    it.seconds, it.median.toDouble(), complete = record.runState == "ENDED") }
+                LinkedReport(run, fps?.label() ?: summary, fps)
+                Text(summary, color = V2Palette.cyan)
                 Text("REPORT A / GAME TITLE ID / " + (record.titleId ?: "NOT PROVIDED"),
                     color = V2Palette.text)
                 Text("RUN / " + record.runState + "  ·  " +
@@ -151,6 +159,7 @@ internal fun V2XendroidImportPanel() {
                         else "Titles differ or are unknown. Treat these as separate workloads.",
                         color = V2Palette.muted, fontSize = 11.sp)
                     comparisonRow("METRIC", "REPORT A", "REPORT B")
+                    comparisonRow("Guest median", guest?.label ?: "—", other.guest?.label ?: "—")
                     comparisonRow("Intervals", frame.measuredGuestFrames.toString(), b.measuredGuestFrames.toString())
                     comparisonRow("Median", frame.formatUpperBound(frame.medianUpperMs), b.formatUpperBound(b.medianUpperMs))
                     comparisonRow("P95", frame.formatUpperBound(frame.p95UpperMs), b.formatUpperBound(b.p95UpperMs))
@@ -168,7 +177,7 @@ internal fun V2XendroidImportPanel() {
                             share(right.frames, b.measuredGuestFrames))
                         val aShare = left.frames.toDouble() / frame.measuredGuestFrames
                         val bShare = right.frames.toDouble() / b.measuredGuestFrames
-                        listOf(aShare to V2Palette.cyan, bShare to V2Palette.violet).forEach { (ratio, tint) ->
+                        listOf(aShare to V2Palette.cyan, bShare to V2Palette.runB).forEach { (ratio, tint) ->
                             Box(Modifier.fillMaxWidth().height(4.dp).background(V2Palette.border)) {
                                 if (ratio > 0) Box(Modifier.fillMaxWidth(ratio.toFloat().coerceIn(0f, 1f))
                                     .height(4.dp).background(tint))
@@ -199,6 +208,6 @@ private fun comparisonRow(label: String, a: String, right: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, Modifier.weight(1f), color = V2Palette.muted, fontSize = 11.sp)
         Text(a, Modifier.weight(1f), color = V2Palette.cyan, fontSize = 11.sp)
-        Text(right, Modifier.weight(1f), color = V2Palette.violet, fontSize = 11.sp)
+        Text(right, Modifier.weight(1f), color = V2Palette.runB, fontSize = 11.sp)
     }
 }
