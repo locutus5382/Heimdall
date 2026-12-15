@@ -1,6 +1,8 @@
 package com.locutus5382.heimdall
 
 import android.app.Application
+import com.heimdall.fps.transport.TransportDiscovery
+import com.locutus5382.heimdall.recording.FpsRuntime
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -24,6 +26,9 @@ class HeimdallApplication : Application() {
         super.onCreate()
         RecorderForensics.note("APP_STARTED")
         RecorderForensics.installCrashCapture(this)
+        TransportDiscovery.first(classLoader)?.let { factory ->
+            FpsRuntime.install(this) { factory.create(this) }
+        }
     }
 
     override fun onTrimMemory(level: Int) {

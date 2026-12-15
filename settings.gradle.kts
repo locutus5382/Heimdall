@@ -7,3 +7,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Heimdall"
 include(":engine", ":app")
+
+if (file("fps-transport-plugin").isDirectory) include(":fps-transport-plugin")

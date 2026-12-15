@@ -21,3 +21,5 @@ __MACOSX/
 # Local Python quality-gate caches
 __pycache__/
 *.pyc
+
+/fps-transport-plugin/
