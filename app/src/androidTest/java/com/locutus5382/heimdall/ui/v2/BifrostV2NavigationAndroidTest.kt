@@ -4,6 +4,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -29,11 +31,11 @@ class BifrostV2NavigationAndroidTest {
         compose.onNodeWithText("START").assertExists()
         compose.onNodeWithText("Recent runs").assertExists()
         compose.onNodeWithText("All runs  ›").performClick()
-        compose.onNodeWithText("Name, game, emulator, ID or date").assertExists()
+        compose.onNodeWithText("Reorder").assertExists()
         compose.onNodeWithContentDescription("Navigate to Live").performClick()
         compose.onNodeWithText("STOP & SAVE").assertDoesNotExist()
         compose.onNodeWithContentDescription("Navigate to Analyze").performClick()
-        compose.onNodeWithText("Analysis").assertExists()
+        compose.onNodeWithText("External").assertExists()
         compose.onNodeWithText("DUKO / RECORDED EVIDENCE").assertDoesNotExist()
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("Live observatory").assertExists()
@@ -41,8 +43,10 @@ class BifrostV2NavigationAndroidTest {
 
     @Test fun destinationRetainsSaveableUiStateAcrossNavigation() {
         compose.onNodeWithContentDescription("Navigate to Runs").performClick()
-        compose.onNodeWithText("Name, game, emulator, ID or date").assertExists()
-        compose.onNodeWithText("Interrupted").performClick()
+        compose.onNodeWithText("Reorder").assertExists()
+        val compact=compose.onAllNodesWithText("Search & filters",substring=true).fetchSemanticsNodes()
+        if (compact.isNotEmpty()) compose.onNodeWithText("Search & filters",substring=true).performClick()
+        compose.onNodeWithText("Interrupted").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Navigate to Live").performClick()
         compose.onNodeWithContentDescription("Navigate to Runs").performClick()
         compose.onNodeWithText("Interrupted").assertExists()
@@ -55,9 +59,22 @@ class BifrostV2NavigationAndroidTest {
         compose.onNodeWithText("Diagnostics").assertExists()
         compose.onNodeWithText("BUILD ID").assertExists()
         compose.onNodeWithText("RUN DIAGNOSTICS").assertExists()
-        compose.onNodeWithText("HUD Studio").performClick()
+        compose.onNodeWithText("HUD Studio").performScrollTo().performClick()
         compose.onNodeWithText("Bright scene").assertExists()
         compose.onNodeWithText("Dark scene").assertExists()
+    }
+
+    @Test fun guideSearchAndContextDrawer() {
+        compose.onNodeWithContentDescription("Navigate to Tools").performClick()
+        compose.onNodeWithText("Measurement guide").performScrollTo().performClick()
+        compose.onNodeWithText("Search the measurement guide").performTextInput("P95")
+        compose.onNodeWithText("Statistics and graphs").performScrollTo().performClick()
+        compose.onNodeWithText("How to read it").assertExists()
+        compose.onNodeWithText("Frame monitoring").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("About FPS and frame pacing").performScrollTo().performClick()
+        compose.onNodeWithText("Keep in mind").assertExists()
+        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithText("Enable FPS monitoring").assertExists()
     }
 
     @Test fun shouldersWrapAcrossAllFiveDestinations() {
@@ -78,11 +95,11 @@ class BifrostV2NavigationAndroidTest {
             }
         }
         press(KeyEvent.KEYCODE_BUTTON_X)
-        compose.onNodeWithText("Name, game, emulator, ID or date").assertExists()
+        compose.onNodeWithText("Reorder").assertExists()
         press(KeyEvent.KEYCODE_BUTTON_Y)
         compose.onNodeWithText("Back to Runs").assertExists()
         press(KeyEvent.KEYCODE_BUTTON_B)
-        compose.onNodeWithText("Name, game, emulator, ID or date").assertExists()
+        compose.onNodeWithText("Reorder").assertExists()
         press(KeyEvent.KEYCODE_BUTTON_R1)
         compose.onNodeWithContentDescription("Navigate to Compare").assertIsSelected()
     }

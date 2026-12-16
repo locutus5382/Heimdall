@@ -1,6 +1,9 @@
 package com.locutus5382.heimdall.ui.v2
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import com.locutus5382.heimdall.engine.GuideTopic
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -331,10 +334,10 @@ private fun V2LiveMetrics(recording: RecorderStatus.Recording) {
     var details by rememberSaveable { mutableStateOf(false) }
     val labels = remember { listOf("CPU load", "GPU load", "CPU temp", "Battery draw", "Free RAM", "GPU temp") }
     val units = remember { listOf("%", "%", "°C", " W", " GiB", "°C") }
-    val colors = remember { listOf(V2Palette.cyan, V2Palette.amber, V2Palette.temperature, V2Palette.yellow, V2Palette.violet, V2Palette.teal) }
+    val colors = remember { listOf(V2Palette.cyan, V2Palette.amber, V2Palette.temperature, V2Palette.teal, V2Palette.cyan, V2Palette.yellow) }
     fun display(v: Double?, i: Int) = v?.let { formatV2Number(it, if (i < 2) 0 else 1) + units[i] } ?: "—"
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = when { maxWidth >= 760.dp -> 6; maxWidth >= 420.dp -> 3; else -> 2 }
+        val columns = when { maxWidth >= 704.dp -> 6; maxWidth >= 420.dp -> 3; else -> 2 }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             labels.indices.chunked(columns).forEach { group ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -367,6 +370,13 @@ private fun V2LiveMetrics(recording: RecorderStatus.Recording) {
         } else {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                MetricInfo(when (focus) {
+                    0 -> GuideTopic.CPU
+                    1 -> GuideTopic.GPU
+                    3 -> GuideTopic.POWER
+                    4 -> GuideTopic.MEMORY
+                    else -> GuideTopic.HEAT
+                })
                 Text(labels[focus] + " · " + formatV2Time(span), color = colors[focus],
                     fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 val readings = points.mapNotNull { it.reading(focus) }
@@ -393,6 +403,7 @@ private fun V2LiveMetrics(recording: RecorderStatus.Recording) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun V2RunsScreen(
     model: SessionScreenViewModel,
@@ -430,6 +441,8 @@ internal fun V2RunsScreen(
     var archived by remember { mutableStateOf(shelf.all.keys.toSet()) }
     var inArchive by rememberSaveable { mutableStateOf(false) }
     var manual by rememberSaveable { mutableStateOf(shelf.getBoolean("custom_active",false)) }
+    var reordering by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled=reordering && !selecting) { reordering=false }
     LaunchedEffect(manual) { shelf.edit().putBoolean("custom_active",manual).apply() }
     val ordering = remember(app) { app.getSharedPreferences("run_order",0) }
     var saved by remember { mutableStateOf(ordering.getString("custom","").orEmpty().split(',').filter { it.isNotEmpty() }) }
@@ -566,13 +579,18 @@ internal fun V2RunsScreen(
         RunFilter("Game",games,game) { game=it }
         RunFilter("Runtime",runtimes,runtime) { runtime=it }
         RunFilter("Mode",modes,mode) { mode=it }
-        HorizonChoice(grouped,{ grouped=!grouped; manual=false },{ Text("Group by game") })
+        HorizonChoice(grouped,{ grouped=!grouped; manual=false; reordering=false },{ Text("Group by game") })
         ProfileEntry(history={ title -> game=title; runtime=""; mode=""; query=""; filter="All" })
         HorizonAction({ query=""; filter="All"; game=""; runtime=""; mode="" }) { Text("Clear filters") }
         HorizonAction(model::reload) { Text("Refresh") }
     }
     BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
     val wide = maxWidth >= 630.dp
+    var inspected by rememberSaveable { mutableStateOf<Long?>(null) }
+    val inspector = maxWidth >= 790.dp && !selecting && !reordering
+    val highlighted = remember(inspected,shown,inspector) {
+        if (inspector) shown.firstOrNull { it.first.id==inspected } ?: shown.firstOrNull() else null
+    }
     Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
         if (wide) Column(Modifier.width(172.dp).verticalScroll(rememberScrollState()),
             verticalArrangement=Arrangement.spacedBy(4.dp)) { controls() }
@@ -595,9 +613,19 @@ internal fun V2RunsScreen(
                     HorizonChoice(!inArchive,{ inArchive=false; feedback="" },{ Text("Runs") })
                     HorizonChoice(inArchive,{ inArchive=true; feedback="" },{ Text("Archive") })
                     Text("${shown.size} / ${archive.size}",color=V2Palette.muted,fontSize=12.sp)
-                    HorizonAction({ selecting=true; feedback="" },enabled=!busy) { Text("Select") }
-                    HorizonChoice(manual,{ manual=!manual; grouped=false },{ Text("Reorder") })
-                    if (!manual) HorizonAction({ longestFirst=!longestFirst }) { Text(if (longestFirst) "Longest ↓" else "Newest ↓") }
+                    HorizonAction({ selecting=true; reordering=false; feedback="" },enabled=!busy) { Text("Select") }
+                    HorizonChoice(reordering,{
+                        reordering=!reordering
+                        manual=true
+                        grouped=false
+                    },{ Text(if (reordering) "Done" else "Reorder") })
+                    if (!reordering) HorizonAction({
+                        when {
+                            manual -> { manual=false; longestFirst=false }
+                            longestFirst && saved.isNotEmpty() -> { manual=true; grouped=false }
+                            else -> longestFirst=!longestFirst
+                        }
+                    }) { Text(if (manual) "Custom" else if (longestFirst) "Longest ↓" else "Newest ↓") }
                 }
             }
             if (!wide) {
@@ -610,9 +638,9 @@ internal fun V2RunsScreen(
                 Text("$game · " + formatV2Time(duration) + " · " + shown.count { it.first.hasFps } + " with FPS",
                     color=V2Palette.cyan,fontSize=12.sp)
             }
-            if (manual && !selecting) Text("Hold ≡ and drag to a row. Release to save.",color=V2Palette.cyan,fontSize=11.sp)
+            if (reordering && !selecting) Text("Hold ≡ and drag to a row. Release to save.",color=V2Palette.cyan,fontSize=11.sp)
             if (busy || feedback.isNotBlank()) Text(if (busy) "Working…" else feedback,color=V2Palette.muted)
-    val drag = if (!manual || selecting || busy) Modifier else Modifier.pointerInput(inArchive,visible) {
+    val drag = if (!reordering || selecting || busy) Modifier else Modifier.pointerInput(inArchive,visible) {
         detectDragGesturesAfterLongPress(
             onDragStart={ pos ->
                 y=pos.y
@@ -637,6 +665,7 @@ internal fun V2RunsScreen(
         if (state.loadingHistory) item { Text("Loading saved runs…", color = V2Palette.muted) }
         state.notice?.let { notice -> item { Text(notice, color = V2Palette.coral) } }
         itemsIndexed(shown, key = { _,row -> row.first.nameKey }) { index, (session, date) ->
+            Column(Modifier.fillMaxWidth().animateItemPlacement(tween(180))) {
             if (grouped && (index == 0 || !session.game.equals(shown[index-1].first.game,true))) {
                 Text(session.game.ifBlank { "Untagged" },color=V2Palette.cyan,fontWeight=FontWeight.Bold,
                     modifier=Modifier.padding(vertical=6.dp))
@@ -648,18 +677,20 @@ internal fun V2RunsScreen(
             if (dropHere && !insertAfter)
                 Box(Modifier.fillMaxWidth().height(3.dp).background(V2Palette.cyan))
             V2RunRow(inArchive,{ putAway(listOf(session)) },{ removal=listOf(session) },
-                manual && !selecting,dragging==session.nameKey,session, date, session.runName(names), { editing = session.nameKey },
+                reordering && !selecting,dragging==session.nameKey || highlighted?.first?.id==session.id,session, date, session.runName(names), { editing = session.nameKey },
                 { copyRun=session.id },selecting,order,star,{
                     if (star) stars.edit().remove(session.nameKey).apply()
                     else stars.edit().putBoolean(session.nameKey,true).apply()
                     favorites = stars.all.keys.toSet()
                 }) {
                 if (!busy) {
-                    if (!selecting) onAnalyze(session.id)
+                    if (inspector) inspected=session.id
+                    else if (!selecting) onAnalyze(session.id)
                     else selected = if (order < 0) selected + session.id else selected.filter { it != session.id }.toLongArray()
                 }
             }
             if (insertAfter) Box(Modifier.fillMaxWidth().height(3.dp).background(V2Palette.cyan))
+            }
         }
         if (shown.isEmpty() && !state.loadingHistory) item {
             V2Surface {
@@ -674,14 +705,38 @@ internal fun V2RunsScreen(
             HorizonAction(modifier = Modifier.fillMaxWidth(), onClick = model::loadOlder) { Text("LOAD OLDER") }
         }
     }
-    } } }
+        }
+        highlighted?.let { (run,date) ->
+            Column(Modifier.width(195.dp).fillMaxHeight().polarReveal(run.id).horizonCard()
+                .verticalScroll(rememberScrollState()).padding(12.dp),
+                verticalArrangement=Arrangement.spacedBy(9.dp)) {
+                Text("SELECTED   /   #"+run.id,color=V2Palette.cyan,fontWeight=FontWeight.Bold,fontSize=12.sp)
+                Text(run.runName(names).ifBlank { "Recorded session" },fontSize=18.sp,
+                    fontWeight=FontWeight.SemiBold,color=V2Palette.text)
+                Text(date,color=V2Palette.muted,fontSize=12.sp)
+                Text(formatV2Time(run.endedAtMs-run.startedAtMs),color=V2Palette.text,fontSize=22.sp,
+                    fontFamily=FontFamily.Monospace)
+                Text(run.reason.replace('_',' ')+" · "+run.samples+" samples",
+                    color=if (run.reason=="COMPLETED") V2Palette.teal else V2Palette.yellow,fontSize=12.sp)
+                if (run.performanceMode.isNotBlank()) Text(run.performanceMode,color=V2Palette.muted)
+                if (run.hasFps) Text("FPS recorded",color=V2Palette.cyan,fontSize=12.sp)
+                HorizonAction({ onAnalyze(run.id) },Modifier.fillMaxWidth(),enabled=!busy) { Text("Analyze run →") }
+                HorizonAction({ copyRun=run.id },enabled=!busy) { Text("Copy setup") }
+                HorizonAction({ putAway(listOf(run)) },enabled=!busy) { Text(if (inArchive) "Restore" else "Archive") }
+                HorizonAction({ removal=listOf(run) },enabled=!busy) { Text("Delete…",color=V2Palette.coral) }
+            }
+        }
+    }
+    }
 }
 
 @Composable
 private fun V2RunRow(inArchive: Boolean, archive: ()->Unit, delete: ()->Unit,
     manual: Boolean, moving: Boolean, s: SavedSession, date: String, name: String, rename: () -> Unit, copySetup: () -> Unit, selecting: Boolean, order: Int, favorite: Boolean, toggle: () -> Unit, onSelect: () -> Unit) {
+    val rowColor by animateColorAsState(if (moving || order>=0) V2Palette.selection else V2Palette.panel,
+        tween(140),label="Run selection")
     Row(Modifier.fillMaxWidth()
-        .background(if (moving || order>=0) V2Palette.selection else V2Palette.panel)
+        .background(rowColor)
         .v2FocusOutline().clickable(onClick = onSelect).padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(15.dp)) {
@@ -724,7 +779,7 @@ private fun V2RunRow(inArchive: Boolean, archive: ()->Unit, delete: ()->Unit,
                 }
             }
         }
-        Text("›", color = V2Palette.cyan, fontSize = 20.sp)
+        Text(if (moving) "◆" else "›", color = V2Palette.cyan, fontSize = 18.sp)
     }
 }
 

@@ -1,4 +1,6 @@
-# Heimdall 1.0.0-rc6 / Build 65
+# Heimdall 1.0.0-rc7 / Build 66
+
+[Polar Flare Ice, chart controls and Odin checks](docs/B66-POLAR-FLARE.md)
 
 [Run library, export folders, clock overlap and Odin QA](docs/B65-RUN-LIBRARY.md)
 

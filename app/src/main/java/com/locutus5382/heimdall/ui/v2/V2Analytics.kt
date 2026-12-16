@@ -24,6 +24,9 @@ import androidx.compose.material3.Text
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -86,9 +89,35 @@ internal fun V2AnalyticsScreen(
     val report = if (state.analysisWindow == null) fullReport
         else state.selectedAnalysis?.takeIf { it.window == state.analysisWindow }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        var runPicker by rememberSaveable { mutableStateOf(false) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val split = maxWidth >= 770.dp && !showExternalReport
+    var runPicker by rememberSaveable(split) { mutableStateOf(split) }
+    Row(Modifier.fillMaxSize()) {
+        if (split && runPicker) {
+            val rail = rememberLazyListState()
+            LaunchedEffect(selectedId,state.history.size) {
+                val index = state.history.indexOfFirst { it.id==selectedId }
+                if (index>=0 && rail.layoutInfo.visibleItemsInfo.none { it.index==index }) rail.scrollToItem(index)
+            }
+            Column(Modifier.width(184.dp).fillMaxHeight().padding(8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                V2PageTitle("Recordings")
+                LazyColumn(Modifier.weight(1f),state=rail,verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    items(state.history,key={ it.id }) { run ->
+                        val active=run.id==selectedId
+                        Column(Modifier.fillMaxWidth().horizonCard(if (active) V2Palette.electric else null,active)
+                            .clickable { if (!active || state.detail==null) model.focusSession(run.id) }.padding(9.dp)) {
+                            Text("#" + run.id + "   " + formatV2Time(run.endedAtMs-run.startedAtMs),
+                                color=if (active) V2Palette.cyan else V2Palette.muted,fontSize=12.sp)
+                            Text(run.runName(names).ifBlank { "Recorded session" },fontSize=13.sp,
+                                color=V2Palette.text,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (state.hasMoreHistory) item { HorizonAction(model::loadOlder) { Text("Load older") } }
+                }
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)) {
         var showRange by rememberSaveable(selectedId) { mutableStateOf(false) }
         if (!showExternalReport) {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
@@ -102,7 +131,7 @@ internal fun V2AnalyticsScreen(
                 if (selected!=null) Text(formatV2Time(selected.endedAtMs-selected.startedAtMs),
                     color=V2Palette.muted,fontSize=12.sp)
             }
-        if (runPicker && state.history.isNotEmpty()) {
+        if (!split && runPicker && state.history.isNotEmpty()) {
             LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 items(state.history, key = { it.id }) { run ->
                     V2AnalysisChip(run.runCaption(names) + " · " +
@@ -127,7 +156,7 @@ internal fun V2AnalyticsScreen(
                         V2AnalysisChip(item.label, section == item.name) { section = item.name }
                     }
                     V2AnalysisChip(if (state.analysisWindow == null) "Range & CSV" else "Custom range",
-                        showRange || state.analysisWindow != null) { showRange = !showRange; runPicker = false }
+                        showRange || state.analysisWindow != null) { showRange = !showRange; if (!split) runPicker = false }
                 }
                 if (selectedId != null) HorizonAction({ onCompare(selectedId) }) { Text("Compare") }
             }
@@ -138,7 +167,7 @@ internal fun V2AnalyticsScreen(
         val bodyScroll = rememberScrollState()
         val scope = rememberCoroutineScope()
         LaunchedEffect(section, selectedId, showExternalReport, hardware, exploreLane, runPicker, showRange, state.analysisWindow) { bodyScroll.scrollTo(0) }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(bodyScroll),
+        Column(Modifier.weight(1f).fillMaxWidth().polarReveal(section to selectedId).verticalScroll(bodyScroll),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (showExternalReport) {
             androidx.compose.runtime.key(selected?.nameKey) { V2ExternalReportPanel(selected) }
@@ -190,6 +219,10 @@ internal fun V2AnalyticsScreen(
                         viewportStart = traceStartAroundCursor(timeFraction, sharedZoom)
                     },
                     viewportStart = viewportStart,
+                    onDragPan = { delta ->
+                        viewportStart = com.locutus5382.heimdall.engine.panChart(viewportStart,sharedZoom,delta)
+                        timeFraction = timeFraction.coerceIn(viewportStart,viewportStart+1f/sharedZoom)
+                    },
                     onPan = { direction ->
                         viewportStart = tracePanStart(viewportStart, sharedZoom, direction)
                         timeFraction = timeFraction.coerceIn(viewportStart, viewportStart + 1f / sharedZoom)
@@ -211,10 +244,10 @@ internal fun V2AnalyticsScreen(
                             title = "Utilization",
                             traces = listOfNotNull(
                                 report.timelines["CPU LOAD"]?.let {
-                                    V2Trace(it, V2Palette.cyan)
+                                    V2Trace(it, V2Palette.cyan, report.integrity.metrics[DukoMetric.CPU_LOAD]?.p95)
                                 },
                                 report.timelines["GPU LOAD"]?.let {
-                                    V2Trace(it, V2Palette.amber)
+                                    V2Trace(it, V2Palette.amber, report.integrity.metrics[DukoMetric.GPU_LOAD]?.p95)
                                 }
                             ),
                             fixedRange = 0.0..100.0,
@@ -231,8 +264,8 @@ internal fun V2AnalyticsScreen(
                             V2RecordedTrace(
                                 title = "Temperature",
                                 traces = listOfNotNull(
-                                    report.timelines["CPU TEMP"]?.let { V2Trace(it, V2Palette.temperature) },
-                                    report.timelines["GPU TEMP"]?.let { V2Trace(it, V2Palette.teal) }
+                                    report.timelines["CPU TEMP"]?.let { V2Trace(it, V2Palette.temperature, report.integrity.metrics[DukoMetric.CPU_TEMPERATURE]?.p95) },
+                                    report.timelines["GPU TEMP"]?.let { V2Trace(it, V2Palette.teal, report.integrity.metrics[DukoMetric.GPU_TEMPERATURE]?.p95) }
                                 ),
                                 chartHeight = 110.dp,
                                 defaultShowMeans = true,
@@ -272,10 +305,10 @@ internal fun V2AnalyticsScreen(
                                 title = "Utilization",
                                 traces = listOfNotNull(
                                     report.timelines["CPU LOAD"]?.let {
-                                        V2Trace(it, V2Palette.cyan)
+                                        V2Trace(it, V2Palette.cyan, report.integrity.metrics[DukoMetric.CPU_LOAD]?.p95)
                                     },
                                     report.timelines["GPU LOAD"]?.let {
-                                        V2Trace(it, V2Palette.amber)
+                                        V2Trace(it, V2Palette.amber, report.integrity.metrics[DukoMetric.GPU_LOAD]?.p95)
                                     }
                                 ),
                                 fixedRange = 0.0..100.0, chartHeight = 165.dp,
@@ -360,6 +393,8 @@ internal fun V2AnalyticsScreen(
         }
     }
 }
+    }
+}
 
 @Composable
 private fun V2AnalysisChip(text: String, isSelected: Boolean, onClick: () -> Unit) {
@@ -372,8 +407,8 @@ private fun V2Overview(report: DukoFoundationReport) {
     V2RecordedTrace(
         title = "CPU / GPU LOAD   •   RECORDED TIMELINE",
         traces = listOfNotNull(
-            report.timelines["CPU LOAD"]?.let { V2Trace(it, V2Palette.cyan) },
-            report.timelines["GPU LOAD"]?.let { V2Trace(it, V2Palette.amber) },
+            report.timelines["CPU LOAD"]?.let { V2Trace(it, V2Palette.cyan, report.integrity.metrics[DukoMetric.CPU_LOAD]?.p95) },
+            report.timelines["GPU LOAD"]?.let { V2Trace(it, V2Palette.amber, report.integrity.metrics[DukoMetric.GPU_LOAD]?.p95) },
         ),
         fixedRange = 0.0..100.0,
     )
@@ -563,9 +598,9 @@ private fun V2Thermals(report: DukoFoundationReport) {
     V2RecordedTrace(
         title = "THERMAL SENSORS  /  RECORDED TIMELINE",
         traces = listOfNotNull(
-            report.timelines["BATTERY TEMP"]?.let { V2Trace(it, V2Palette.amber) },
-            report.timelines["CPU TEMP"]?.let { V2Trace(it, V2Palette.cyan) },
-            report.timelines["GPU TEMP"]?.let { V2Trace(it, V2Palette.coral) },
+            report.timelines["BATTERY TEMP"]?.let { V2Trace(it, V2Palette.amber, report.integrity.metrics[DukoMetric.BATTERY_TEMPERATURE]?.p95) },
+            report.timelines["CPU TEMP"]?.let { V2Trace(it, V2Palette.cyan, report.integrity.metrics[DukoMetric.CPU_TEMPERATURE]?.p95) },
+            report.timelines["GPU TEMP"]?.let { V2Trace(it, V2Palette.coral, report.integrity.metrics[DukoMetric.GPU_TEMPERATURE]?.p95) },
         ),
     )
     listOf(DukoMetric.BATTERY_TEMPERATURE, DukoMetric.CPU_TEMPERATURE,

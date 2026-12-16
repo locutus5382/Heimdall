@@ -64,25 +64,25 @@ internal enum class BifrostV2Destination(val label: String, val short: String) {
 }
 
 internal object V2Palette {
-    val background = Color(0xFF0B1017)
+    val background = Color(0xFF090E15)
     val rail = Color(0xFF0F1620)
-    val panel = Color(0xFF101822)
+    val panel = Color(0xFF101823)
     val raised = Color(0xFF1B2735)
     val border = Color(0xFF566F88)
     val divider = Color(0xFF34495E)
-    val text = Color(0xFFF1F5F9)
+    val text = Color(0xFFF2F7FC)
     val muted = Color(0xFFC0CBD9)
     val subtle = Color(0xFFA5B4C5)
-    val electric = Color(0xFF145EA9)
-    val cyan = Color(0xFF55C9F0)
+    val electric = Color(0xFF3385FF)
+    val cyan = Color(0xFF87E8FF)
     val violet = Color(0xFFBAACFF)
-    val yellow = Color(0xFFF0E442)
-    val coral = Color(0xFFFF8997)
-    val teal = Color(0xFF53D5CF)
+    val yellow = Color(0xFFFFD044)
+    val coral = Color(0xFFFF7894)
+    val teal = Color(0xFF51F5C2)
     val selection = Color(0xFF173D5E)
-    val temperature = Color(0xFFE78AC3)
+    val temperature = Color(0xFFC2AEFF)
     val runA = cyan
-    val runB = Color(0xFFF2B44B)
+    val runB = Color(0xFFFFD044)
     val amber = runB
     val horizon = Brush.linearGradient(listOf(background, Color(0xFF0E1721), Color(0xFF0D151F), background))
     val surfaceGlow: Brush = Brush.linearGradient(listOf(raised, panel))
@@ -222,7 +222,7 @@ private fun V2DestinationChip(
     var focused by remember { mutableStateOf(false) }
     Box(
         Modifier.fillMaxWidth().heightIn(min = 44.dp)
-            .then(if (selected) Modifier.horizonCard(V2Palette.electric, true) else Modifier)
+            .then(polarNavigation(selected))
             .then(if (focused) Modifier.border(2.dp, V2Palette.text, RoundedCornerShape(15.dp)) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable(role = Role.Tab, onClick = onClick)

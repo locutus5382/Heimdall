@@ -614,7 +614,7 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel, immersive: Boolean = fal
         val wide = maxWidth >= 660.dp
         val nav: @Composable () -> Unit = {
             V2PageTitle("Tools")
-            (listOf("Diagnostics", "Frame monitoring", "ClusterTune", "HUD Studio", "Exports") +
+            (listOf("Diagnostics", "Frame monitoring", "ClusterTune", "HUD Studio", "Exports", "Measurement guide") +
                 if (onImmersiveChange != null) listOf("Display") else emptyList()).forEach { label ->
                 HorizonChoice(selected = section == label, onClick = { section = label }, label = { Text(label) })
             }
@@ -627,7 +627,7 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel, immersive: Boolean = fal
                     horizontalArrangement=Arrangement.spacedBy(6.dp)) { nav() }
         val toolScroll = rememberScrollState()
         LaunchedEffect(section) { toolScroll.scrollTo(0) }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(toolScroll),
+        Column(Modifier.weight(1f).fillMaxWidth().polarReveal(section).verticalScroll(toolScroll),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (section == "Diagnostics") {
         V2Surface {
@@ -635,6 +635,7 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel, immersive: Boolean = fal
             var probe by remember { mutableStateOf(GameplayMemory.enabled(app)) }
             val latestSample by GameplayMemory.samples.collectAsStateWithLifecycle()
             val summary = latestSample.ifEmpty { GameplayMemory.summary(app) }
+            MetricInfo(com.locutus5382.heimdall.engine.GuideTopic.MEMORY)
             HorizonChoice(probe, { probe = !probe; GameplayMemory.set(app, probe) },
                 { Text(if (probe) "Memory & CPU · On" else "Memory & CPU · Off") })
             Text("Background recording · 100% CPU = one core · 10 s in each mode, then every 30 s",
@@ -689,6 +690,8 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel, immersive: Boolean = fal
                 }
             }
         }
+        } else if (section == "Measurement guide") {
+            MeasurementGuide()
         } else if (section == "Exports") {
             ExportFolders()
         } else if (section == "Frame monitoring") {

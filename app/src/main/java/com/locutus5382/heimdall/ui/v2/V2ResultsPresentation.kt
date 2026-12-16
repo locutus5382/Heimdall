@@ -125,9 +125,11 @@ internal fun V2ResultsEvidenceSummary(report: DukoFoundationReport) {
     val cpu = report.integrity.metrics[DukoMetric.CPU_LOAD]
     val gpu = report.integrity.metrics[DukoMetric.GPU_LOAD]
     V2Surface {
-        Text("EVIDENCE QUALITY  /  OBSERVATIONS",
-            color = V2Palette.cyan, fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold)
+        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Evidence quality", Modifier.weight(1f),color=V2Palette.cyan,
+                fontSize=14.sp,fontWeight=FontWeight.SemiBold)
+            MetricInfo(com.locutus5382.heimdall.engine.GuideTopic.QUALITY)
+        }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Text("CPU coverage " +
@@ -164,6 +166,7 @@ internal fun V2RunStatisticsPanel(report: DukoFoundationReport, inspect: (Long) 
     }
     V2Surface {
         Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            MetricInfo(com.locutus5382.heimdall.engine.GuideTopic.STATS)
             Text("Statistics", Modifier.weight(1f), color = V2Palette.text,
                 fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             HorizonAction({ expanded = !expanded }) {

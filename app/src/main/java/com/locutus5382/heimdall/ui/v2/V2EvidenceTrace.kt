@@ -3,6 +3,8 @@ package com.locutus5382.heimdall.ui.v2
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.calculatePan
+import com.locutus5382.heimdall.engine.GuideTopic
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.background
@@ -39,7 +41,7 @@ import kotlin.math.max
 /** A segment may be drawn only when the engine verifies source continuity.
  * All values remain observed bucket aggregates, never interpolated readings.
  */
-internal data class V2Trace(val signal: TimedSignalSummary, val color: Color)
+internal data class V2Trace(val signal: TimedSignalSummary, val color: Color, val p95: Double? = null)
 
 internal fun nearestRecordedPoint(points: List<TimelinePoint>, requestedMs: Long): TimelinePoint? {
     var nearest: TimelinePoint? = null
@@ -75,7 +77,14 @@ internal fun V2RecordedTrace(
     defaultShowMeans: Boolean = false,
     defaultShowExtrema: Boolean = false,
     allowExpansion: Boolean = true,
+    initialLabels: Set<String>? = null,
+    initialP95: Boolean = false,
 ) {
+    val labels = traces.map { it.signal.label }
+    var shownLabels by remember(title,labels) { mutableStateOf(initialLabels ?: labels.toSet()) }
+    var showMeans by rememberSaveable(title) { mutableStateOf(defaultShowMeans) }
+    var showExtrema by rememberSaveable(title) { mutableStateOf(defaultShowExtrema) }
+    var showP95 by rememberSaveable(title) { mutableStateOf(initialP95) }
     var expanded by remember(title) { mutableStateOf(false) }
     if (expanded && allowExpansion) {
         androidx.compose.ui.window.Dialog(onDismissRequest = { expanded = false },
@@ -95,7 +104,7 @@ internal fun V2RecordedTrace(
                         }
                     }
                     V2RecordedTrace(title,traces,fixedRange,plotHeight,eventTimesMs,
-                        defaultShowMeans,defaultShowExtrema,allowExpansion=false)
+                        showMeans,showExtrema,allowExpansion=false,initialLabels=shownLabels,initialP95=showP95)
                     if (shared != null) Slider(value=shared.fraction,onValueChange=shared.onChange)
                 }
             }
@@ -111,12 +120,6 @@ internal fun V2RecordedTrace(
         } else {
             // Trace selection is a rendering preference only. The underlying
             // DUKO source, extrema and coverage remain unchanged.
-            val labels = traces.map { it.signal.label }
-            var shownLabels by remember(title, labels) {
-                mutableStateOf(labels.toSet())
-            }
-            var showMeans by rememberSaveable(title) { mutableStateOf(defaultShowMeans) }
-            var showExtrema by rememberSaveable(title) { mutableStateOf(defaultShowExtrema) }
             var showEvents by rememberSaveable(title) {
                 mutableStateOf(eventTimesMs.isNotEmpty())
             }
@@ -150,6 +153,13 @@ internal fun V2RecordedTrace(
                 HorizonAction({ chartDetails = !chartDetails }) {
                     Text(title + if (chartDetails) " ▴" else " ▾", fontSize = 11.sp)
                 }
+                MetricInfo(when {
+                    title.contains("frame",true) -> GuideTopic.FPS
+                    title.contains("temp",true) || title.contains("thermal",true) -> GuideTopic.HEAT
+                    title.contains("power",true) -> GuideTopic.POWER
+                    title.contains("core",true) -> GuideTopic.CPU
+                    else -> GuideTopic.STATS
+                })
                 if (allowExpansion) HorizonAction({ expanded = true }) { Text("Expand",fontSize=11.sp) }
                 traces.forEach { trace ->
                     val selected = trace.signal.label in shownLabels
@@ -174,7 +184,7 @@ internal fun V2RecordedTrace(
                 }
             }
 
-            val range = remember(shown, viewport, fixedRange, showExtrema) {
+            val range = remember(shown, viewport, fixedRange, showExtrema,showP95,showMeans) {
                 val values = shown.flatMap { candidate ->
                     val signal = candidate.signal
                     val points = signal.trace.filter {
@@ -186,7 +196,8 @@ internal fun V2RecordedTrace(
                         signal.minimum?.takeIf { signal.minAtMs?.let { t -> t in viewport.startMs..viewport.endMs } == true },
                         signal.maximum?.takeIf { signal.maxAtMs?.let { t -> t in viewport.startMs..viewport.endMs } == true }
                     ) else emptyList()
-                    points + rawExtrema
+                    points + rawExtrema + listOfNotNull(candidate.p95?.takeIf { showP95 },
+                        signal.arithmeticMean?.takeIf { showMeans })
                 }
                 fixedRange ?: v2ObservedAxis(values)
             }
@@ -196,6 +207,7 @@ internal fun V2RecordedTrace(
             val axisUnit = shown.firstOrNull()?.signal?.unit.orEmpty()
             val pathCaches = remember(shown, viewport, low, high) { shown.associateWith { V2TracePathCache() } }
 
+            Box(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.width(50.dp).height(chartHeight),
@@ -218,12 +230,15 @@ internal fun V2RecordedTrace(
                                     scale = 1f
                                     continue
                                 }
-                                scale *= event.calculateZoom()
+                                val step = event.calculateZoom()
+                                scale *= step
                                 val shared = latestShared ?: continue
                                 if (scale > 1.32f || scale < .76f) {
                                     shared.onZoom(if (scale > 1f) (shared.zoom * 2).coerceAtMost(8)
                                         else (shared.zoom / 2).coerceAtLeast(1))
                                     scale = 1f
+                                } else if (shared.zoom>1 && abs(step-1f)<.025f) {
+                                    shared.onDragPan(event.calculatePan().x / size.width.coerceAtLeast(1))
                                 }
                                 event.changes.forEach { it.consume() }
                             }
@@ -275,6 +290,12 @@ internal fun V2RecordedTrace(
                                 strokeWidth = .8.dp.toPx(),
                                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(
                                     6.dp.toPx(), 5.dp.toPx())))
+                        }
+                        val p95 = trace.p95
+                        if (showP95 && p95 != null && p95 in low..high) {
+                            val y = position(shownWindow.startMs,p95).y
+                            drawLine(trace.color.copy(alpha=.85f),Offset(0f,y),Offset(size.width,y),
+                                strokeWidth=1.2.dp.toPx(),pathEffect=PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(),4.dp.toPx())))
                         }
                         val path = requireNotNull(pathCaches[trace]).get(size) {
                             val geometry = androidx.compose.ui.graphics.Path()
@@ -336,6 +357,20 @@ internal fun V2RecordedTrace(
                     }
                 }
             }
+            if (!allowExpansion) {
+                val left = tracePositionAtTime(viewport,cursorTime) > .5f
+                val side = if (left) androidx.compose.ui.Alignment.TopStart else androidx.compose.ui.Alignment.TopEnd
+                Column(Modifier.align(side).padding(start=if (left) 64.dp else 0.dp,end=6.dp,top=6.dp)
+                    .background(V2Palette.panel.copy(alpha=.91f),RoundedCornerShape(8.dp)).padding(8.dp)) {
+                    Text("+" + formatV2Time(cursorTime-shownWindow.startMs),fontSize=11.sp,color=V2Palette.text)
+                    shown.take(4).forEach { tr ->
+                        val value=nearbyRecordedPoint(tr.signal.trace,cursorTime,cursorToleranceMs)
+                        Text(tr.signal.label + "  " + (value?.let { formatV2Number(it.value)+tr.signal.unit } ?: "—"),
+                            fontSize=11.sp,color=tr.color)
+                    }
+                }
+            }
+            }
             Row(Modifier.fillMaxWidth().padding(start = 58.dp),
                 horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("+" + formatV2Time(viewport.startMs - shownWindow.startMs),
@@ -393,6 +428,9 @@ internal fun V2RecordedTrace(
                 HorizonAction(onClick = { showMeans = !showMeans }) {
                     Text(if (showMeans) "HIDE MEAN" else "SHOW MEAN", fontSize = 10.sp)
                 }
+                if (shown.any { it.p95 != null }) HorizonChoice(showP95,{ showP95=!showP95 },{
+                    Text("P95 ··· " + shown.mapNotNull { tr -> tr.p95?.let { formatV2Number(it)+tr.signal.unit } }.joinToString(" / "))
+                })
                 HorizonAction(onClick = { showExtrema = !showExtrema }) {
                     Text(if (showExtrema) "HIDE PEAKS" else "SHOW PEAKS", fontSize = 10.sp)
                 }

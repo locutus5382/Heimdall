@@ -32,6 +32,7 @@ internal data class V2SharedTimeCursor(
     val onZoom: (Int) -> Unit = {},
     val viewportStart: Float? = null,
     val onPan: (Int) -> Unit = {},
+    val onDragPan: (Float) -> Unit = {},
 )
 
 internal val LocalV2SharedTimeCursor = compositionLocalOf<V2SharedTimeCursor?> { null }

@@ -1,6 +1,10 @@
 package com.locutus5382.heimdall.ui.v2
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -232,10 +236,12 @@ internal fun V2AbRunOverlay(runs: List<V2RunTracePreview>,
     var gpu by rememberSaveable(a.sessionId, b.sessionId) { mutableStateOf(false) }
     var normalized by rememberSaveable(a.sessionId,b.sessionId) { mutableStateOf(false) }
     val elapsed = elapsedAtFraction(duration, cursor)
-    val height = if (!compact) 120.dp else if (selectedMetric == null) 68.dp else 148.dp
-    V2Surface {
+    var cinema by rememberSaveable(a.sessionId,b.sessionId) { mutableStateOf(false) }
+    val body: @Composable (androidx.compose.ui.unit.Dp) -> Unit = { height ->
         Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HorizonAction({ cinema=!cinema }) { Text(if (cinema) "Close" else "Full screen") }
+            MetricInfo(com.locutus5382.heimdall.engine.GuideTopic.COMPARE)
             HorizonChoice(selectedMetric == null && !gpu, { gpu = false; onSelect(null) }, label = { Text("CPU") })
             HorizonChoice(selectedMetric == null && gpu, { gpu = true; onSelect(null) }, label = { Text("GPU") })
             HorizonChoice(selectedMetric == V2AbTraceMetric.POWER, { onSelect(V2AbTraceMetric.POWER) },
@@ -312,6 +318,17 @@ internal fun V2AbRunOverlay(runs: List<V2RunTracePreview>,
             color = V2Palette.muted, fontSize = 10.sp)
         else if (!compact) Text("Bucket averages aligned by elapsed time", color = V2Palette.muted, fontSize = 10.sp)
     }
+    if (cinema) {
+        androidx.compose.ui.window.Dialog(onDismissRequest={ cinema=false },
+            properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)) {
+            BoxWithConstraints(Modifier.fillMaxSize().background(V2Palette.background).safeDrawingPadding().padding(12.dp)) {
+                val lane = ((maxHeight-168.dp)/(if (selectedMetric==null) 2f else 1f)).coerceAtLeast(92.dp)
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    verticalArrangement=Arrangement.spacedBy(7.dp)) { body(lane) }
+            }
+        }
+    } else V2Surface { body(if (!compact) 120.dp else if (selectedMetric==null) 68.dp else 148.dp) }
+
 }
 
 @Composable

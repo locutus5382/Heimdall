@@ -79,12 +79,14 @@ internal fun FrameSettings() {
     }
     V2Surface {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            MetricInfo(com.locutus5382.heimdall.engine.GuideTopic.FPS)
             Text("Enable FPS monitoring",Modifier.weight(1f),color = V2Palette.text)
             Switch(checked = enabled, onCheckedChange = {
                 settings.edit().putBoolean("enabled",it).apply()
                 FrameMonitor.refresh(context)
             })
         }
+
         Text("Preview here or monitor during recording. Surface-layer FPS requires a connected transport. Saved readings include package names.",
             color = V2Palette.muted,fontSize = 12.sp)
         if (enabled) {
