@@ -193,6 +193,9 @@ internal fun V2LiveScreen(
                     setup()
                     RunOptions(null)
                 }
+                (state.status as? RecorderStatus.Finished)?.let { saved ->
+                    androidx.compose.runtime.key(saved.sessionId) { SavedRunSummary(saved,onAnalyze,onCompare) }
+                }
                 RecentRuns(sessions, (state.status as? RecorderStatus.Finished)?.sessionId ?: 0L,
                     onAnalyze, onCompare, onRuns)
             }
@@ -218,7 +221,7 @@ private fun V2RecorderCard(
         }
         val accent = when (state.status) {
             is RecorderStatus.Recording -> V2Palette.coral
-            is RecorderStatus.NeedsAttention -> V2Palette.amber
+            is RecorderStatus.NeedsAttention -> V2Palette.warning
             else -> V2Palette.muted
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -717,7 +720,7 @@ internal fun V2RunsScreen(
                 Text(formatV2Time(run.endedAtMs-run.startedAtMs),color=V2Palette.text,fontSize=22.sp,
                     fontFamily=FontFamily.Monospace)
                 Text(run.reason.replace('_',' ')+" · "+run.samples+" samples",
-                    color=if (run.reason=="COMPLETED") V2Palette.teal else V2Palette.yellow,fontSize=12.sp)
+                    color=if (run.reason=="COMPLETED") V2Palette.teal else V2Palette.warning,fontSize=12.sp)
                 if (run.performanceMode.isNotBlank()) Text(run.performanceMode,color=V2Palette.muted)
                 if (run.hasFps) Text("FPS recorded",color=V2Palette.cyan,fontSize=12.sp)
                 HorizonAction({ onAnalyze(run.id) },Modifier.fillMaxWidth(),enabled=!busy) { Text("Analyze run →") }

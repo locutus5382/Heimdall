@@ -156,6 +156,31 @@ class FrameEvidenceTest {
         p.stop()
     }
 
+    @Test fun repeatedReadTimeoutsRecreateTransportWithoutLosingRecorder() = runBlocking {
+        val controller = FpsModuleController(this, Dispatchers.Unconfined, intervalMs = 1, sampleTimeoutMs = 25)
+        var started = 0
+        var released = 0
+        val resumed = CompletableDeferred<FrameEvidence>()
+        controller.monitor({ FrameRoute.Surface }, {
+            val generation = ++started
+            object : FrameProvider {
+                override suspend fun start() = true
+                override suspend fun read(): FrameEvidence {
+                    if (generation == 1) awaitCancellation()
+                    return FrameEvidence(5000, "dev.eden.eden_emulator", "test", 60.0, FrameSourceType.SURFACE_LAYER)
+                }
+                override suspend fun stop() { released++ }
+            }
+        }) { value, _, _ -> if (value != null) resumed.complete(value) }
+        try {
+            assertEquals(60.0, withTimeout(2000) { resumed.await() }.fps, 0.0)
+            assertEquals(2, started)
+            assertEquals(1, released)
+        } finally {
+            controller.disable()
+        }
+    }
+
     @Test fun rapidRestartWaitsForRelease() = runBlocking {
         val controller = FpsModuleController(this,Dispatchers.Unconfined)
         val ready = CompletableDeferred<Unit>()

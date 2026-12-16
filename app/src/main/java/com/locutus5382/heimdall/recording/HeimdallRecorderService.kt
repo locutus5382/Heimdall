@@ -29,6 +29,8 @@ class HeimdallRecorderService : Service() {
     companion object {
         const val START = "com.locutus5382.heimdall.action.START"
         const val STOP = "com.locutus5382.heimdall.action.STOP"
+        private const val BOOKMARK = "com.locutus5382.heimdall.action.BOOKMARK"
+        private const val BOOKMARK_SESSION = "com.locutus5382.heimdall.extra.BOOKMARK_SESSION"
         const val HUD_STOP_SESSION = "com.locutus5382.heimdall.extra.HUD_STOP_SESSION"
         const val INSPECT = "com.locutus5382.heimdall.action.INSPECT"
         /** User explicitly enables the READY HUD in Tools; no sampler is started. */
@@ -259,6 +261,19 @@ class HeimdallRecorderService : Service() {
             }
             return START_NOT_STICKY
         }
+        if (action == BOOKMARK) {
+            scope.launch {
+                try {
+                    val id = intent?.getLongExtra(BOOKMARK_SESSION, -1L) ?: -1L
+                    if ((engine.status.value as? RecorderStatus.Recording)?.sessionId == id)
+                        RunControls.bookmark(applicationContext, id)
+                } finally {
+                    commandTracker.finish()
+                    stopIfNoCommandsAndTerminal()
+                }
+            }
+            return START_NOT_STICKY
+        }
         if (action == INSPECT) {
             // Visible Activity may inspect an interrupted session without FGS.
             scope.launch {
@@ -397,7 +412,7 @@ class HeimdallRecorderService : Service() {
         val message = statusMessage(state)
         if (notificationGate.shouldPost(message, action)) {
             if (!notifySafely("RECORDER_STATUS_NOTIFY") {
-                    notification(message, action)
+                    notification(message, action, bookmarkSession = (state as? RecorderStatus.Recording)?.sessionId)
                 }) {
                 // A failed attempt must not be remembered as delivered.
                 // The next actual recorder-status emission can retry.
@@ -475,7 +490,8 @@ class HeimdallRecorderService : Service() {
     private fun notification(
         message: String,
         actionName: String? = "STOP",
-        ongoing: Boolean = true
+        ongoing: Boolean = true,
+        bookmarkSession: Long? = null,
     ): Notification {
         val stop = Intent(this, HeimdallRecorderService::class.java).setAction(
             if (actionName == "HIDE HUD") DISARM_HUD else STOP
@@ -500,6 +516,15 @@ class HeimdallRecorderService : Service() {
             .apply {
                 if (actionName != null) addAction(Notification.Action.Builder(
                     android.R.drawable.ic_media_pause, actionName, stopIntent).build())
+                if (bookmarkSession != null) {
+                    val bookmark = Intent(this@HeimdallRecorderService, HeimdallRecorderService::class.java)
+                        .setAction(BOOKMARK)
+                        .setData(android.net.Uri.parse("heimdall:bookmark/$bookmarkSession"))
+                        .putExtra(BOOKMARK_SESSION, bookmarkSession)
+                    val markIntent = PendingIntent.getService(this@HeimdallRecorderService, 4, bookmark,
+                        PendingIntent.FLAG_IMMUTABLE)
+                    addAction(Notification.Action.Builder(android.R.drawable.ic_menu_add, "Bookmark", markIntent).build())
+                }
             }
             .build()
     }

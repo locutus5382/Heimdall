@@ -10,7 +10,8 @@ class FpsModuleController(
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val intervalMs: Long = 2000L,
-    private val retryMs: Long = 10_000L
+    private val retryMs: Long = 10_000L,
+    private val sampleTimeoutMs: Long = 1500L
 ) {
     private val gate = Mutex()
     private var worker: Job? = null
@@ -55,7 +56,7 @@ class FpsModuleController(
                     break
                 } catch (failure: Exception) {
                     currentCoroutineContext().ensureActive()
-                    publish(null, 0.0, "FPS paused · " + failure.javaClass.simpleName + " · retrying in 10 s")
+                    publish(null, 0.0, "FPS paused · " + failure.javaClass.simpleName + " · retrying")
                     delay(retryMs)
                 }
             }
@@ -64,12 +65,14 @@ class FpsModuleController(
 
     private inner class Session(private val create: () -> FrameProvider) {
         private var provider: FrameProvider? = null
+        private var consecutiveTimeouts = 0
         var waiting = "Waiting for a frame sample"
             private set
 
         suspend fun release() {
             val old = provider ?: return
             provider = null
+            consecutiveTimeouts = 0
             withContext(NonCancellable + io) { old.stop() }
         }
 
@@ -82,16 +85,24 @@ class FpsModuleController(
                 check(ready == true) { "Provider unavailable" }
                 active = fresh
             }
-            return withContext(io) {
-                val result = withTimeoutOrNull(1500) { Result.success(active.read()) }
-                waiting = when {
-                    result == null -> "FPS sample timed out"
-                    active is ForegroundSample -> active.sampleReason
-                    active is SurfaceFlingerTimestatsProvider -> active.waitReason
-                    else -> "Waiting for a frame sample"
+            val result = withContext(io) { withTimeoutOrNull(sampleTimeoutMs) { Result.success(active.read()) } }
+            if (result == null) {
+                consecutiveTimeouts++
+                if (consecutiveTimeouts >= 3) {
+                    release()
+                    waiting = "FPS source restarted after repeated timeouts"
+                    return null
                 }
-                result?.getOrNull()
+            } else {
+                consecutiveTimeouts = 0
             }
+            waiting = when {
+                result == null -> "FPS sample timed out"
+                active is ForegroundSample -> active.sampleReason
+                active is SurfaceFlingerTimestatsProvider -> active.waitReason
+                else -> "Waiting for a frame sample"
+            }
+            return result?.getOrNull()
         }
     }
 

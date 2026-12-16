@@ -8,10 +8,10 @@ import java.util.Locale
 
 /** Print from the same immutable windows and gap-aware traces used by Compare. */
 internal class ComparisonPdf(private val data: AbPrintData) {
-    private val ink = Color.rgb(19,34,53)
-    private val blue = Color.rgb(18,73,173)
-    private val ochre = Color.rgb(145,66,8)
-    private val muted = Color.rgb(66,84,104)
+    private val ink = Color.rgb(15,23,42)
+    private val blue = Color.rgb(0,87,217)
+    private val ochre = Color.rgb(168,98,0)
+    private val muted = Color.rgb(71,85,105)
     private val rule = Color.rgb(203,213,225)
     private lateinit var c: Canvas
     private val report = data.report

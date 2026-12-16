@@ -1,4 +1,6 @@
-# Heimdall 1.0.0-rc7 / Build 66
+# Heimdall 1.0.0-rc8 / Build 67
+
+[Mac build with the optional FPS plugin and Odin checks](docs/B67-ODIN-BUILD.md)
 
 [Polar Flare Ice, chart controls and Odin checks](docs/B66-POLAR-FLARE.md)
 

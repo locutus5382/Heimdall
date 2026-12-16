@@ -11,15 +11,17 @@ class GameTracking(private val followAll: Boolean, preferred: String?, private v
     fun accept(raw: FrameEvidence?, verifiedForeground: String?): Decision {
         val candidate = raw?.takeUnless { it.app == own }
         if (followAll) return Decision(candidate, false, null)
-        if (target == null && candidate != null && candidate.app !in utilities &&
+        val foreground = verifiedForeground?.takeIf(FrameEvidenceValidator::validPackage)
+        if (target == null && candidate != null && (foreground == null || candidate.app == foreground) &&
+            candidate.app !in utilities &&
             !candidate.app.startsWith("com.android.") && !candidate.app.contains("launcher",true)) {
             target = candidate.app
         }
         val game = target ?: return Decision(null, candidate != null, null)
         var marker: String? = null
         // A tuned package alone is not evidence that an app moved to the foreground.
-        if (verifiedForeground != null && FrameEvidenceValidator.validPackage(verifiedForeground)) {
-            if (verifiedForeground == game) {
+        if (foreground != null) {
+            if (foreground == game) {
                 if (away) marker = "Game back in foreground"
                 seen = true
                 away = false
@@ -28,7 +30,7 @@ class GameTracking(private val followAll: Boolean, preferred: String?, private v
                 away = true
             }
         }
-        val other = verifiedForeground != null && verifiedForeground != game ||
+        val other = foreground != null && foreground != game ||
             candidate != null && candidate.app != game
         val waiting = other || away
         return Decision(candidate?.takeUnless { waiting }, waiting, marker)

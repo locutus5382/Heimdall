@@ -23,6 +23,13 @@ class GameTrackingTest {
         assertEquals(eden,track.target)
     }
 
+    @Test fun staleReadingCannotPickTheInitialGame() {
+        val track = GameTracking(false, null, own)
+        assertNull(track.accept(sample("dev.other.app"), eden).reading)
+        assertNull(track.target)
+        assertEquals(eden, track.accept(sample(eden), eden).reading?.app)
+    }
+
     @Test fun explicitChoiceAndUnknownForeground() {
         val track = GameTracking(false,eden,own)
         assertNull(track.accept(sample("dev.other.app"),null).reading)

@@ -67,7 +67,7 @@ internal class NativeHudHost(
     private fun label(name: String = "") = TextView(context).apply {
         text = name
         gravity = Gravity.CENTER
-        setTextColor(Color.WHITE)
+        setTextColor(0xfff2f7fc.toInt())
         textSize = 11f
         typeface = Typeface.MONOSPACE
         isSingleLine = true
@@ -196,7 +196,7 @@ internal class NativeHudHost(
             p.locked -> if (fpsPrefs.getBoolean("enabled",false) && fpsPrefs.getBoolean("hud",true)) max(222, fit.widthDp) else fit.widthDp
             else -> max(if (fpsPrefs.getBoolean("enabled",false) && fpsPrefs.getBoolean("hud",true)) 374 else 294, fit.widthDp)
         }.coerceAtMost((screen.screenWidthDp - 12).coerceAtLeast(1)))
-        panel.setColor(Color.argb((255 * hudPanelPaintAlpha(p.opacity, alphaWindow)).roundToInt(), 8, 14, 27))
+        panel.setColor(Color.argb((255 * hudPanelPaintAlpha(p.opacity, alphaWindow)).roundToInt(), 9, 14, 21))
         val interactive = !dock && !p.locked
         status.visibility = if (dock && dockMode() == "fps") GONE else VISIBLE
         fps.layoutParams.width = dp(if (dock) 128 else if (p.locked) 124 else
@@ -262,7 +262,7 @@ internal class NativeHudHost(
                 val display = state.indicatorLabel(current)
                 fps.setTextColor(when (display) {
                     "FPS ↻" -> 0xffb5acff.toInt()
-                    "FPS !", "FPS …", "FPS —" -> 0xffffd65a.toInt()
+                    "FPS !", "FPS …", "FPS —" -> 0xffff7a2f.toInt()
                     else -> CYAN
                 })
                 fps.visibility = VISIBLE
@@ -352,8 +352,8 @@ internal class NativeHudHost(
     }
 }
 
-private val CYAN = 0xff62e4ff.toInt()
-private val CORAL = 0xffff6578.toInt()
+private val CYAN = 0xff7ce4ff.toInt()
+private val CORAL = 0xffff4d6d.toInt()
 
 private class MetricSurface(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE }
@@ -383,9 +383,9 @@ private class MetricSurface(context: Context) : View(context) {
                 HudMetric.GPU_LOAD, HudMetric.GPU_CLOCK -> 0xffb5acff.toInt()
                 HudMetric.FREE_MEMORY, HudMetric.MEMORY_PSI, HudMetric.MEMORY_FULL_PSI -> 0xffcab2ff.toInt()
                 HudMetric.CPU_TEMP, HudMetric.GPU_TEMP, HudMetric.BATTERY_TEMP,
-                HudMetric.THERMAL_HEADROOM, HudMetric.THERMAL_STATUS -> 0xffffd65a.toInt()
+                HudMetric.THERMAL_HEADROOM, HudMetric.THERMAL_STATUS -> 0xffff7a2f.toInt()
                 HudMetric.BATTERY_POWER, HudMetric.BATTERY_CURRENT, HudMetric.BATTERY_VOLTAGE,
-                HudMetric.BATTERY, HudMetric.BATTERY_RUNTIME -> 0xff7de4c2.toInt()
+                HudMetric.BATTERY, HudMetric.BATTERY_RUNTIME -> 0xff1dd3a7.toInt()
                 HudMetric.ELAPSED, HudMetric.SAMPLE_COUNT -> Color.WHITE
                 else -> CYAN
             }

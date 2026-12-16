@@ -17,6 +17,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import com.locutus5382.heimdall.engine.duko.DukoMetric
 import com.locutus5382.heimdall.ui.SessionScreenViewModel
 import java.text.DateFormat
 import java.util.Date
@@ -37,6 +39,59 @@ internal fun RecordingClock(start: Long) {
     val elapsed by ticks.collectAsStateWithLifecycle(initialValue = SystemClock.elapsedRealtime() - start)
     Text(formatV2Time(elapsed), color = V2Palette.text, fontSize = 19.sp,
         fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
+}
+
+@Composable
+internal fun SavedRunSummary(
+    saved: com.locutus5382.heimdall.engine.RecorderStatus.Finished,
+    analyze: (Long) -> Unit,
+    compare: (Long) -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val hasFps = fpsEnabled()
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val summary by produceState<List<Pair<String,String>>?>(null, saved.sessionId, hasFps, lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            val report = try {
+                com.locutus5382.heimdall.recording.SessionArchive(context).dukoFoundation(saved.sessionId)
+            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+              catch (_: Exception) { null }
+            val power = report?.energy?.timeWeightedDischargeWatts
+            val cpu = report?.integrity?.metrics?.get(DukoMetric.CPU_TEMPERATURE)?.maximum
+            val gpu = report?.integrity?.metrics?.get(DukoMetric.GPU_TEMPERATURE)?.maximum
+            val fps = if (!hasFps) null else try {
+                com.locutus5382.heimdall.recording.FrameMonitor.history(context,saved.sessionId)
+            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+              catch (_: Exception) { null }
+            value = buildList {
+                power?.let { add("Average battery draw" to (formatV2Number(it) + " W")) }
+                cpu?.let { add("Peak CPU sensor" to (formatV2Number(it) + " °C")) }
+                gpu?.let { add("Peak GPU sensor" to (formatV2Number(it) + " °C")) }
+                if (fps != null && fps.values.isNotEmpty()) {
+                    val label = if (fps.presented) "Presented FPS" else "ClusterTune FPS"
+                    val basis = if (fps.intervals.rate != null) "interval mean" else "poll mean"
+                    add(label to (formatV2Number(fps.rate) + " · " + basis))
+                }
+            }
+        }
+    }
+    V2Surface {
+        Text((if (saved.reason=="COMPLETED") "Saved run #" else "Interrupted run #") + saved.sessionId,
+            color=V2Palette.text,fontWeight=FontWeight.Bold)
+        Text("${saved.samples} samples",color=V2Palette.muted,fontSize=12.sp)
+        val readings = summary
+        if (readings == null) Text("Reading saved measurements…",color=V2Palette.muted,fontSize=12.sp)
+        else readings.forEach { (name,reading) ->
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text(name,Modifier.weight(1f),color=V2Palette.muted,fontSize=12.sp)
+                Text(reading,color=V2Palette.cyan,fontFamily=FontFamily.Monospace,fontSize=12.sp)
+            }
+        }
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            HorizonAction({ analyze(saved.sessionId) }) { Text("Analyze") }
+            HorizonAction({ compare(saved.sessionId) }) { Text("Compare as A") }
+        }
+    }
 }
 
 @Composable

@@ -137,7 +137,7 @@ internal object FrameMonitor {
                 live.value = null
                 val pending = decision?.waiting == true
                 val failed = reason.contains("unavailable",true) || reason.contains("paused",true) ||
-                    reason.contains("timed out") || reason == "No permitted live source"
+                    reason.contains("timed out") || reason.contains("repeated timeouts") || reason == "No permitted live source"
                 indicator.value = Indicator(id,when {
                     failed -> "FPS !"
                     pending -> "FPS ↻"

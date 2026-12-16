@@ -39,22 +39,22 @@ import androidx.compose.ui.unit.sp
 import com.locutus5382.heimdall.engine.*
 
 internal object Ink {
-    val cyan = Color(0xFF62E4FF)
-    val amber = Color(0xFFFFD65A)
+    val cyan = Color(0xFF7CE4FF)
+    val amber = Color(0xFFFF7A2F)
     val violet = Color(0xFFB5ACFF)
-    val coral = Color(0xFFFF6578)
-    val white = Color(0xFFF5F7FA)
-    val muted = Color(0xFFE0E2E7)
+    val coral = Color(0xFFFF4D6D)
+    val white = Color(0xFFF2F7FC)
+    val muted = Color(0xFF94A7BE)
     val line = Color(0xFF3A414B)
     val panel = Color(0xFF193C79)
-    val inner = Color(0xFF080E1B)
+    val inner = Color(0xFF090E15)
 }
 
 private fun metricTint(item: HudMetric, profile: HudProfile): Color = if (!profile.categoryColors) Ink.white else when (item) {
     HudMetric.GPU_LOAD, HudMetric.GPU_CLOCK -> Ink.violet
     HudMetric.FREE_MEMORY, HudMetric.MEMORY_PSI, HudMetric.MEMORY_FULL_PSI -> Color(0xFFCAB2FF)
     HudMetric.BATTERY_POWER, HudMetric.BATTERY_CURRENT, HudMetric.BATTERY_VOLTAGE,
-    HudMetric.BATTERY, HudMetric.BATTERY_RUNTIME -> Color(0xFF7DE4C2)
+    HudMetric.BATTERY, HudMetric.BATTERY_RUNTIME -> Color(0xFF1DD3A7)
     HudMetric.CPU_TEMP, HudMetric.GPU_TEMP, HudMetric.BATTERY_TEMP, HudMetric.THERMAL_HEADROOM, HudMetric.THERMAL_STATUS -> Ink.amber
     HudMetric.CPU_LOAD, HudMetric.CPU_CLOCK, HudMetric.BUSIEST_CORE -> Ink.cyan
     else -> if (item.coreIndex != null || item.policyId != null || item == HudMetric.CPU_PSI) Ink.cyan else Ink.white

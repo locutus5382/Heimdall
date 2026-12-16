@@ -150,11 +150,11 @@ internal object DukoVisualRenderer {
     ) {
         fun tone(color: Int) = if (!print) color else when (color) {
             midnight -> Color.WHITE
-            blade -> Color.rgb(246,248,251)
-            amber, signal -> Color.rgb(18,73,173)
-            coral -> Color.rgb(145,66,8)
-            secondary -> Color.rgb(66,84,104)
-            else -> Color.rgb(19,34,53)
+            blade -> Color.rgb(244,247,251)
+            amber, signal -> Color.rgb(0,87,217)
+            coral -> Color.rgb(168,98,0)
+            secondary -> Color.rgb(71,85,105)
+            else -> Color.rgb(15,23,42)
         }
         fun pagePaint(size: Float, color: Int, bold: Boolean = false) = paint(size,tone(color),bold)
         canvas.drawColor(tone(midnight))
