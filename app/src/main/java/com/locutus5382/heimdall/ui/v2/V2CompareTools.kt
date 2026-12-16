@@ -608,19 +608,23 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel, immersive: Boolean = fal
     val state by model.ui.collectAsStateWithLifecycle()
     var section by rememberSaveable { mutableStateOf("Diagnostics") }
     val exportPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/plain")
+        ExportDocument("text/plain")
     ) { uri -> model.onExportResult(uri) }
-    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(10.dp)) {
+        val wide = maxWidth >= 660.dp
+        val nav: @Composable () -> Unit = {
             V2PageTitle("Tools")
-            (listOf("Diagnostics", "Frame monitoring", "ClusterTune", "HUD Studio") +
+            (listOf("Diagnostics", "Frame monitoring", "ClusterTune", "HUD Studio", "Exports") +
                 if (onImmersiveChange != null) listOf("Display") else emptyList()).forEach { label ->
                 HorizonChoice(selected = section == label, onClick = { section = label }, label = { Text(label) })
             }
         }
+        Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            if (wide) Column(Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement=Arrangement.spacedBy(6.dp)) { nav() }
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                if (!wide) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement=Arrangement.spacedBy(6.dp)) { nav() }
         val toolScroll = rememberScrollState()
         LaunchedEffect(section) { toolScroll.scrollTo(0) }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(toolScroll),
@@ -685,6 +689,8 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel, immersive: Boolean = fal
                 }
             }
         }
+        } else if (section == "Exports") {
+            ExportFolders()
         } else if (section == "Frame monitoring") {
             FrameSettings()
         } else if (section == "ClusterTune") {
@@ -706,6 +712,7 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel, immersive: Boolean = fal
         } else {
             V2ComposeHudStudio()
         }
+        } }
         }
     }
 }

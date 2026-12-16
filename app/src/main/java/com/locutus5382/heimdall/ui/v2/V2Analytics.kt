@@ -78,7 +78,7 @@ internal fun V2AnalyticsScreen(
     }
     val names = rememberRunNames(state.history)
     val csvPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/csv")
+        ExportDocument("text/csv")
     ) { uri -> model.onExportResult(uri) }
     val selectedId = state.expandedId
     val selected = state.history.firstOrNull { it.id == selectedId }
@@ -90,11 +90,38 @@ internal fun V2AnalyticsScreen(
         verticalArrangement = Arrangement.spacedBy(5.dp)) {
         var runPicker by rememberSaveable { mutableStateOf(false) }
         var showRange by rememberSaveable(selectedId) { mutableStateOf(false) }
+        if (!showExternalReport) {
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+                horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                HorizonAction({ runPicker=!runPicker; showRange=false }) {
+                    Text(selectedId?.let { "RUN #$it ▾" } ?: "Choose run ▾",color=V2Palette.cyan,fontWeight=FontWeight.Bold)
+                }
+                Text(selected?.runName(names)?.ifBlank { "Recorded session" } ?: "Select a recording",
+                    Modifier.weight(1f),color=V2Palette.text,fontWeight=FontWeight.SemiBold,maxLines=1,
+                    overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (selected!=null) Text(formatV2Time(selected.endedAtMs-selected.startedAtMs),
+                    color=V2Palette.muted,fontSize=12.sp)
+            }
+        if (runPicker && state.history.isNotEmpty()) {
+            LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                items(state.history, key = { it.id }) { run ->
+                    V2AnalysisChip(run.runCaption(names) + " · " +
+                        formatV2Time(run.endedAtMs - run.startedAtMs), run.id == selectedId) {
+                        runPicker = false
+                        if (selectedId != run.id || state.detail == null) model.focusSession(run.id)
+                    }
+                }
+                if (state.hasMoreHistory) item {
+                    HorizonAction(model::loadOlder, enabled = !state.loadingHistory) { Text("Load older") }
+                }
+            }
+        }
+        }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Analysis", color = V2Palette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            if (showExternalReport) Text("Imports",color=V2Palette.text,fontWeight=FontWeight.Bold)
             if (!showExternalReport) {
-                V2AnalysisChip(selectedId?.let { "Run #$it ▾" } ?: "Runs ▾", runPicker) { runPicker = !runPicker; showRange = false }
+
                 if (fullReport != null) {
                     V2AnalysisSection.entries.forEach { item ->
                         V2AnalysisChip(item.label, section == item.name) { section = item.name }
@@ -121,24 +148,6 @@ internal fun V2AnalyticsScreen(
         val trace = if (section == V2AnalysisSection.RESULTS.name || section == V2AnalysisSection.EXPLORE.name)
             rememberFpsTrace(selectedId) else null
         if (report == null && state.analysisWindow == null) FrameChart(trace)
-        if (runPicker && state.history.isNotEmpty()) {
-            LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                items(state.history, key = { it.id }) { run ->
-                    V2AnalysisChip(run.runCaption(names) + " · " +
-                        formatV2Time(run.endedAtMs - run.startedAtMs), run.id == selectedId) {
-                        runPicker = false
-                        if (selectedId != run.id || state.detail == null) model.focusSession(run.id)
-                    }
-                }
-                if (state.hasMoreHistory) item {
-                    HorizonAction(model::loadOlder, enabled = !state.loadingHistory) { Text("Load older") }
-                }
-            }
-        }
-        selected?.runName(names)?.takeIf { it.isNotBlank() }?.let {
-            Text(it, color = V2Palette.muted, fontSize = 12.sp, maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        }
         if (state.loadingHistory || state.reading || state.readingSelection)
             Text("Reading saved evidence…", color = V2Palette.muted)
         if (selected == null && !state.loadingHistory)

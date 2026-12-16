@@ -65,7 +65,7 @@ class SessionArchive(
 
     suspend fun recent(limit: Int = 20): List<SavedSession> = withContext(Dispatchers.IO) {
         if (!path.isFile) return@withContext emptyList()
-        val count = limit.coerceIn(1, 100)
+        val count = if (limit == Int.MAX_VALUE) -1 else limit.coerceIn(1, 100)
         run { val database = helper.readableDatabase
                 database.rawQuery(
                     """

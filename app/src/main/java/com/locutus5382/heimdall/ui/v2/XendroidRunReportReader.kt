@@ -23,6 +23,7 @@ internal data class XendroidImportedRun(
     val upstreamBuild: String?,
     val bounds: DukoFrameTimeBounds,
     val guest: com.locutus5382.heimdall.engine.duko.GuestFps? = null,
+    val clock: com.locutus5382.heimdall.engine.duko.SessionClock? = null,
 )
 
 internal object XendroidRunReportReader {
@@ -101,6 +102,9 @@ internal object XendroidRunReportReader {
                 (raw.opt(i) as? Number)?.toString()?.toLongOrNull() ?: -1L
             })
         }
-        return XendroidImportedRun(title, state, build, bounds, guest)
+        val clock = com.locutus5382.heimdall.engine.duko.SessionClock.from(
+            (run.opt("startedAt") as? Number)?.toString()?.toLongOrNull(),
+            (run.opt("endedAt") as? Number)?.toString()?.toLongOrNull())
+        return XendroidImportedRun(title, state, build, bounds, guest, clock)
     }
 }

@@ -66,7 +66,7 @@ internal enum class BifrostV2Destination(val label: String, val short: String) {
 internal object V2Palette {
     val background = Color(0xFF0B1017)
     val rail = Color(0xFF0F1620)
-    val panel = Color(0xFF131C27)
+    val panel = Color(0xFF101822)
     val raised = Color(0xFF1B2735)
     val border = Color(0xFF566F88)
     val divider = Color(0xFF34495E)

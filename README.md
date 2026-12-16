@@ -1,4 +1,6 @@
-# Heimdall 1.0.0-rc5 / Build 64
+# Heimdall 1.0.0-rc6 / Build 65
+
+[Run library, export folders, clock overlap and Odin QA](docs/B65-RUN-LIBRARY.md)
 
 [Game profiles, Mac build and Odin checks](docs/B64-ODIN-RC.md)
 

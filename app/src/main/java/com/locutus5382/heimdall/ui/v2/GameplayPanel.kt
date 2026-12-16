@@ -273,7 +273,7 @@ private fun ReviewExport(options: List<ReviewRun>,results: List<PlayResult>,warm
     val scope = rememberCoroutineScope()
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf("") }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+    val picker = rememberLauncherForActivityResult(ExportDocument("text/csv")) { uri ->
         val snapshot = pending
         if (uri == null || snapshot == null) {
             pending = null

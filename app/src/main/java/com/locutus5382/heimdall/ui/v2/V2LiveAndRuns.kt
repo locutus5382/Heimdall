@@ -1,6 +1,13 @@
 package com.locutus5382.heimdall.ui.v2
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
+import com.locutus5382.heimdall.engine.libraryOrder
+import com.locutus5382.heimdall.engine.moveInLibrary
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateListOf
 import com.locutus5382.heimdall.ui.hud2.batteryDischargeW
@@ -169,13 +176,20 @@ internal fun V2LiveScreen(
                 LiveFps(recording.sessionId)
                 V2LiveMetrics(recording)
             } else if (state.status is RecorderStatus.Idle || state.status is RecorderStatus.Finished) {
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
-                    horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    ProfileEntry()
-                    Text((if (state.testProfile.nextOnly) "Next only · " else "") + state.testProfile.details,
-                        Modifier.weight(1f),color=V2Palette.muted,fontSize=12.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
+                val setup: @Composable () -> Unit = {
+                    Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                        ProfileEntry()
+                        Text((if (state.testProfile.nextOnly) "Next only · " else "") + state.testProfile.details,
+                            color=V2Palette.muted,fontSize=12.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    }
                 }
-                RunOptions(null)
+                if (wideLayout) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.weight(1f)) { setup() }
+                    Box(Modifier.weight(1.35f)) { RunOptions(null) }
+                } else {
+                    setup()
+                    RunOptions(null)
+                }
                 RecentRuns(sessions, (state.status as? RecorderStatus.Finished)?.sessionId ?: 0L,
                     onAnalyze, onCompare, onRuns)
             }
@@ -388,7 +402,7 @@ internal fun V2RunsScreen(
     onRemoved: () -> Unit,
 ) {
     val state by model.ui.collectAsStateWithLifecycle()
-    LaunchedEffect(refreshKey) { model.refresh(refreshKey) }
+    LaunchedEffect(refreshKey) { model.openLibrary(refreshKey) }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("All") }
     var longestFirst by rememberSaveable { mutableStateOf(false) }
@@ -409,9 +423,28 @@ internal fun V2RunsScreen(
     var removal by remember { mutableStateOf<List<SavedSession>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     var feedback by rememberSaveable { mutableStateOf("") }
-    val chosen = selected.toList().mapNotNull { id -> state.history.firstOrNull { it.id == id } }
+    val indexById = remember(state.history) { state.history.associateBy { it.id } }
+    val chosen = remember(selected,indexById) { selected.toList().mapNotNull { indexById[it] } }
+    val selectionOrder = remember(selected) { selected.withIndex().associate { it.value to it.index } }
+    val shelf = remember(app) { app.getSharedPreferences("run_archive",0) }
+    var archived by remember { mutableStateOf(shelf.all.keys.toSet()) }
+    var inArchive by rememberSaveable { mutableStateOf(false) }
+    var manual by rememberSaveable { mutableStateOf(shelf.getBoolean("custom_active",false)) }
+    LaunchedEffect(manual) { shelf.edit().putBoolean("custom_active",manual).apply() }
+    val ordering = remember(app) { app.getSharedPreferences("run_order",0) }
+    var saved by remember { mutableStateOf(ordering.getString("custom","").orEmpty().split(',').filter { it.isNotEmpty() }) }
+    val keys = remember(state.history,saved) { libraryOrder(state.history.map { it.nameKey },saved) }
+    fun putAway(rows: List<SavedSession>) {
+        val edit = shelf.edit()
+        rows.forEach { if (inArchive) edit.remove(it.nameKey) else edit.putBoolean(it.nameKey,true) }
+        edit.apply()
+        archived = shelf.all.keys.toSet()
+        selected = longArrayOf()
+        selecting = false
+        feedback = (if (inArchive) "Restored " else "Archived ") + rows.size
+    }
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")
+        ExportDocument("application/zip")
     ) { uri ->
         val ids = exporting.toList()
         exporting = longArrayOf()
@@ -451,10 +484,14 @@ internal fun V2RunsScreen(
             }
         },enabled=removal.isNotEmpty() && !busy) { Text("Delete permanently") } })
     BackHandler(enabled=selecting && !busy) { selecting=false; selected=longArrayOf() }
-    val archive = remember(state.history, longestFirst, grouped) {
+    val archive = remember(state.history, longestFirst, grouped, archived, inArchive, manual, keys) {
         val dateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-        val sorted = if (longestFirst) state.history.sortedByDescending { it.endedAtMs - it.startedAtMs }
-            else state.history.sortedByDescending { it.startedAtMs }
+        val rows = state.history.filter { (it.nameKey in archived) == inArchive }
+        val sorted = if (manual) {
+            val byKey = rows.associateBy { it.nameKey }
+            keys.mapNotNull { byKey[it] }
+        } else if (longestFirst) rows.sortedByDescending { it.endedAtMs - it.startedAtMs }
+            else rows.sortedByDescending { it.startedAtMs }
         (if (grouped) sorted.sortedBy { it.game.lowercase(Locale.ROOT) } else sorted).map { it to dateFormat.format(Date(it.startedAtMs)) }
     }
     val names = rememberRunNames(state.history)
@@ -470,6 +507,7 @@ internal fun V2RunsScreen(
                 "Saved FPS" -> run.hasFps
                 "Completed" -> run.reason == "COMPLETED"
                 "Interrupted" -> run.reason != "COMPLETED"
+                "Cleanup" -> run.reason != "COMPLETED" || run.samples == 0L || run.endedAtMs - run.startedAtMs < 30_000L
                 else -> true
             }
             matches && (game.isBlank() || com.locutus5382.heimdall.engine.duko.sameGame(game,run.game)) &&
@@ -481,102 +519,136 @@ internal fun V2RunsScreen(
                 date.contains(term, ignoreCase = true))
         }
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                V2PageTitle("Runs")
-                Text("${shown.size} / ${state.history.size}", color = V2Palette.muted,
-                    fontSize = 12.sp, modifier = Modifier.weight(1f))
-                HorizonAction({ longestFirst = !longestFirst }) {
-                    Text(if (longestFirst) "Longest ↓" else "Newest ↓")
-                }
-                HorizonAction(onClick = model::reload) { Text("Refresh") }
+    val list = rememberLazyListState()
+    val visible = remember(shown) { shown.map { it.first.nameKey } }
+    var dragging by remember { mutableStateOf<String?>(null) }
+    var target by remember { mutableStateOf<String?>(null) }
+    var y by remember { mutableStateOf(0f) }
+    fun dropTarget() {
+        val items = list.layoutInfo.visibleItemsInfo
+        val hit = items.firstOrNull { y >= it.offset && y < it.offset + it.size }
+            ?: items.minByOrNull { kotlin.math.abs(y - it.offset - it.size/2f) }
+        target = hit?.key as? String
+    }
+    val dragState by rememberUpdatedState(keys to visible)
+    LaunchedEffect(dragging) {
+        if (dragging != null) while (true) {
+            androidx.compose.runtime.withFrameNanos { }
+            val edge = 56f
+            val h = list.layoutInfo.viewportEndOffset
+            val shift = when {
+                y < edge -> -12f
+                y > h - edge -> 12f
+                else -> 0f
+            }
+            if (shift != 0f && list.scrollBy(shift) != 0f) dropTarget()
+        }
+    }
+    LaunchedEffect(query,filter,game,runtime,mode,inArchive,longestFirst,manual,grouped) {
+        selected = longArrayOf()
+        if (list.firstVisibleItemIndex != 0) list.scrollToItem(0)
+    }
+    val games = remember(archive) { archive.map { it.first.game } }
+    val runtimes = remember(archive) { archive.map { it.first.emulator } }
+    val modes = remember(archive) { archive.map { it.first.performanceMode } }
+    val controls: @Composable () -> Unit = {
+        OutlinedTextField(query,{ query=it.take(80) },Modifier.fillMaxWidth(),singleLine=true,
+            label={ Text("Search runs") },trailingIcon=if (query.isBlank()) null else {
+                { HorizonAction({ query="" }) { Text("×") } }
+            })
+        for (f in listOf("All","Favorites","Cleanup","Interrupted","Completed","Saved FPS")) {
+            if (f != "Saved FPS" || state.history.any { it.hasFps }) {
+                HorizonChoice(filter==f,{ filter=f },{ Text(f) })
             }
         }
-        item {
-            val search: @Composable () -> Unit = {
-                OutlinedTextField(value = query, onValueChange = { query = it.take(80) },
-                    label = { Text("Name, game, emulator, ID or date", fontSize = 12.sp) }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    trailingIcon = if (query.isBlank()) null else {
-                        { HorizonAction({ query = "" }) { Text("Clear") } }
-                    })
-            }
-            val filters: @Composable () -> Unit = {
-                Row(Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val choices = listOf("All", "Favorites", "Completed", "Interrupted") +
-                        if (state.history.any { it.hasFps } || filter == "Saved FPS") listOf("Saved FPS") else emptyList()
-                    choices.forEach { mode ->
-                        HorizonChoice(selected = mode == filter, onClick = { filter = mode },
-                            label = { Text(mode) })
-                    }
-                }
-            }
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                if (maxWidth >= 600.dp) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(Modifier.weight(1f)) { search() }
-                        Box(Modifier.weight(1f)) { filters() }
-                    }
-                } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    search()
-                    filters()
-                }
-            }
-        }
-        item {
-            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp),
-                verticalAlignment=Alignment.CenterVertically) {
-                HorizonAction({ selecting = !selecting; selected = longArrayOf(); feedback = "" },enabled=!busy) {
-                    Text(if (selecting) "Done · ${chosen.size}" else "Select runs")
-                }
+        if (filter=="Cleanup") Text("Interrupted, empty or under 30 seconds. Review before deleting.",
+            color=V2Palette.muted,fontSize=11.sp)
+        RunFilter("Game",games,game) { game=it }
+        RunFilter("Runtime",runtimes,runtime) { runtime=it }
+        RunFilter("Mode",modes,mode) { mode=it }
+        HorizonChoice(grouped,{ grouped=!grouped; manual=false },{ Text("Group by game") })
+        ProfileEntry(history={ title -> game=title; runtime=""; mode=""; query=""; filter="All" })
+        HorizonAction({ query=""; filter="All"; game=""; runtime=""; mode="" }) { Text("Clear filters") }
+        HorizonAction(model::reload) { Text("Refresh") }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
+    val wide = maxWidth >= 630.dp
+    Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        if (wide) Column(Modifier.width(172.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement=Arrangement.spacedBy(4.dp)) { controls() }
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically,
+                horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                 if (selecting) {
-                    HorizonAction({ selected = shown.map { it.first.id }.toLongArray() },enabled=!busy) { Text("Select visible") }
-                    HorizonAction({ selected = longArrayOf() },enabled=!busy) { Text("Clear") }
+                    HorizonAction({ selecting=false; selected=longArrayOf() },enabled=!busy) { Text("Done · ${chosen.size}") }
+                    HorizonAction({ selected=shown.map { it.first.id }.toLongArray() },enabled=!busy) { Text("Select all (${shown.size})") }
+                    HorizonAction({ putAway(chosen) },enabled=chosen.isNotEmpty() && !busy) { Text(if (inArchive) "Restore" else "Archive") }
+                    HorizonAction({ removal=chosen },enabled=chosen.isNotEmpty() && !busy) { Text("Delete",color=V2Palette.coral) }
+                    HorizonAction({ selected=longArrayOf() },enabled=!busy) { Text("Clear") }
                     HorizonAction({ onPair(chosen[0].id,chosen[1].id) },enabled=chosen.size==2 && !busy) { Text("Compare A/B") }
                     HorizonAction({
                         exporting = chosen.map { it.id }.toLongArray()
                         try { picker.launch("Heimdall-${chosen.size}-runs.zip") }
                         catch (_: Exception) { exporting = longArrayOf(); feedback = "No file picker available" }
                     },enabled=chosen.isNotEmpty() && !busy) { Text("Sensor CSV · ZIP") }
-                    HorizonAction({ removal = chosen },enabled=chosen.isNotEmpty() && !busy) { Text("Delete",color=V2Palette.coral) }
                 } else {
-                    ProfileEntry(history={ title ->
-                        game=title
-                        runtime=""
-                        mode=""
-                        query=""
-                        filter="All"
-                    })
-                    RunFilter("Game",state.history.map { it.game },game) { game=it }
-                    HorizonChoice(grouped,{ grouped = !grouped },{ Text("Group by game") })
-                    RunFilter("Runtime",state.history.map { it.emulator },runtime) { runtime=it }
-                    RunFilter("Mode",state.history.map { it.performanceMode },mode) { mode=it }
+                    HorizonChoice(!inArchive,{ inArchive=false; feedback="" },{ Text("Runs") })
+                    HorizonChoice(inArchive,{ inArchive=true; feedback="" },{ Text("Archive") })
+                    Text("${shown.size} / ${archive.size}",color=V2Palette.muted,fontSize=12.sp)
+                    HorizonAction({ selecting=true; feedback="" },enabled=!busy) { Text("Select") }
+                    HorizonChoice(manual,{ manual=!manual; grouped=false },{ Text("Reorder") })
+                    if (!manual) HorizonAction({ longestFirst=!longestFirst }) { Text(if (longestFirst) "Longest ↓" else "Newest ↓") }
                 }
             }
-            if (game.isNotBlank() && !selecting) {
-                val duration = shown.sumOf { (it.first.endedAtMs - it.first.startedAtMs).coerceAtLeast(0L) }
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    Text(game + "   ·   " + shown.size + " loaded   ·   " + formatV2Time(duration) +
-                        "   ·   " + shown.count { it.first.hasFps } + " with FPS",Modifier.weight(1f),color=V2Palette.cyan,fontSize=12.sp)
-                    HorizonAction({ game="" }) { Text("All games") }
-                }
+            if (!wide) {
+                var filters by rememberSaveable { mutableStateOf(false) }
+                HorizonAction({ filters=!filters }) { Text(if (filters) "Close filters" else "Search & filters · $filter") }
+                if (filters) Column(Modifier.heightIn(max=140.dp).verticalScroll(rememberScrollState())) { controls() }
             }
+            if (game.isNotBlank()) {
+                val duration = shown.sumOf { (it.first.endedAtMs-it.first.startedAtMs).coerceAtLeast(0L) }
+                Text("$game · " + formatV2Time(duration) + " · " + shown.count { it.first.hasFps } + " with FPS",
+                    color=V2Palette.cyan,fontSize=12.sp)
+            }
+            if (manual && !selecting) Text("Hold ≡ and drag to a row. Release to save.",color=V2Palette.cyan,fontSize=11.sp)
             if (busy || feedback.isNotBlank()) Text(if (busy) "Working…" else feedback,color=V2Palette.muted)
-        }
+    val drag = if (!manual || selecting || busy) Modifier else Modifier.pointerInput(inArchive,visible) {
+        detectDragGesturesAfterLongPress(
+            onDragStart={ pos ->
+                y=pos.y
+                dropTarget()
+                dragging=target
+            },
+            onDragCancel={ dragging=null; target=null },
+            onDragEnd={
+                val (all,subset) = dragState
+                val result = moveInLibrary(all,subset,dragging.orEmpty(),target.orEmpty())
+                if (result != all) {
+                    saved=result
+                    ordering.edit().putString("custom",result.joinToString(",")).apply()
+                }
+                dragging=null; target=null
+            },
+            onDrag={ change,_ -> change.consume(); y=change.position.y; dropTarget() }
+        )
+    }
+    LazyColumn(Modifier.weight(1f).fillMaxWidth().then(drag),state=list,
+        verticalArrangement=Arrangement.spacedBy(3.dp)) {
         if (state.loadingHistory) item { Text("Loading saved runs…", color = V2Palette.muted) }
         state.notice?.let { notice -> item { Text(notice, color = V2Palette.coral) } }
-        itemsIndexed(shown, key = { _,row -> row.first.id }) { index, (session, date) ->
+        itemsIndexed(shown, key = { _,row -> row.first.nameKey }) { index, (session, date) ->
             if (grouped && (index == 0 || !session.game.equals(shown[index-1].first.game,true))) {
                 Text(session.game.ifBlank { "Untagged" },color=V2Palette.cyan,fontWeight=FontWeight.Bold,
                     modifier=Modifier.padding(vertical=6.dp))
             }
-            val order = selected.indexOf(session.id)
+            val order = selectionOrder[session.id] ?: -1
             val star = session.nameKey in favorites
-            V2RunRow(session, date, session.runName(names), { editing = session.nameKey },
+            val dropHere = target==session.nameKey && dragging!=target
+            val insertAfter = dropHere && visible.indexOf(dragging.orEmpty()) < index
+            if (dropHere && !insertAfter)
+                Box(Modifier.fillMaxWidth().height(3.dp).background(V2Palette.cyan))
+            V2RunRow(inArchive,{ putAway(listOf(session)) },{ removal=listOf(session) },
+                manual && !selecting,dragging==session.nameKey,session, date, session.runName(names), { editing = session.nameKey },
                 { copyRun=session.id },selecting,order,star,{
                     if (star) stars.edit().remove(session.nameKey).apply()
                     else stars.edit().putBoolean(session.nameKey,true).apply()
@@ -587,11 +659,12 @@ internal fun V2RunsScreen(
                     else selected = if (order < 0) selected + session.id else selected.filter { it != session.id }.toLongArray()
                 }
             }
+            if (insertAfter) Box(Modifier.fillMaxWidth().height(3.dp).background(V2Palette.cyan))
         }
         if (shown.isEmpty() && !state.loadingHistory) item {
             V2Surface {
                 Text(if (state.history.isEmpty()) "No saved recordings yet. Start from Live."
-                    else "No matching loaded runs. Clear filters or load older recordings.",
+                    else "No matches here. Check filters or switch between Runs and Archive.",
                     color = V2Palette.muted)
                 if (game.isNotEmpty() || query.isNotEmpty() || filter != "All" || runtime.isNotEmpty() || mode.isNotEmpty())
                     HorizonAction(onClick = { query = ""; filter = "All"; mode = ""; runtime = ""; game = "" }) { Text("CLEAR FILTERS") }
@@ -601,15 +674,18 @@ internal fun V2RunsScreen(
             HorizonAction(modifier = Modifier.fillMaxWidth(), onClick = model::loadOlder) { Text("LOAD OLDER") }
         }
     }
+    } } }
 }
 
 @Composable
-private fun V2RunRow(s: SavedSession, date: String, name: String, rename: () -> Unit, copySetup: () -> Unit, selecting: Boolean, order: Int, favorite: Boolean, toggle: () -> Unit, onSelect: () -> Unit) {
+private fun V2RunRow(inArchive: Boolean, archive: ()->Unit, delete: ()->Unit,
+    manual: Boolean, moving: Boolean, s: SavedSession, date: String, name: String, rename: () -> Unit, copySetup: () -> Unit, selecting: Boolean, order: Int, favorite: Boolean, toggle: () -> Unit, onSelect: () -> Unit) {
     Row(Modifier.fillMaxWidth()
-        .horizonCard()
-        .v2FocusOutline().clickable(onClick = onSelect).padding(horizontal = 12.dp, vertical = 9.dp),
+        .background(if (moving || order>=0) V2Palette.selection else V2Palette.panel)
+        .v2FocusOutline().clickable(onClick = onSelect).padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(15.dp)) {
+        if (manual) Text("≡",color=V2Palette.cyan,fontSize=22.sp)
         if (selecting) Text(when(order) { -1 -> "○"; 0 -> "A"; 1 -> "B"; else -> (order+1).toString() },
             color=if (order < 0) V2Palette.muted else V2Palette.cyan,fontWeight=FontWeight.Bold)
         else HorizonAction(toggle,Modifier.semantics {
@@ -623,7 +699,7 @@ private fun V2RunRow(s: SavedSession, date: String, name: String, rename: () -> 
             Text(formatV2Time(s.endedAtMs - s.startedAtMs) + " · " + s.samples + " samples" +
                 (s.sampleIntervalMs?.let { " · " + cadenceLabel(it) + " cadence" } ?: ""),
                 color = V2Palette.text, fontSize = 13.sp)
-            if (s.game.isNotBlank() || s.emulator.isNotBlank())
+            if (name != listOf(s.game,s.emulator).filter { it.isNotBlank() }.joinToString(" · ") && (s.game.isNotBlank() || s.emulator.isNotBlank()))
                 Text(listOf(s.game,s.emulator).filter { it.isNotBlank() }.joinToString(" · "),
                     color=V2Palette.text,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
             if (s.performanceMode.isNotEmpty() || s.hasFps)
@@ -641,6 +717,10 @@ private fun V2RunRow(s: SavedSession, date: String, name: String, rename: () -> 
                         onClick={ menu=false; rename() })
                     androidx.compose.material3.DropdownMenuItem(text={ Text("Copy to game profile") },
                         onClick={ menu=false; copySetup() })
+                    androidx.compose.material3.DropdownMenuItem(text={ Text(if (inArchive) "Restore" else "Archive") },
+                        onClick={ menu=false; archive() })
+                    androidx.compose.material3.DropdownMenuItem(text={ Text("Delete…",color=V2Palette.coral) },
+                        onClick={ menu=false; delete() })
                 }
             }
         }

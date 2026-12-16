@@ -29,10 +29,10 @@ internal fun V2AbTextExportActions(
     onResult: (ComparisonExport, Uri?) -> Unit,
 ) {
     val txtPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/plain")
+        ExportDocument("text/plain")
     ) { uri -> onResult(ComparisonExport.TXT, uri) }
     val csvPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/csv")
+        ExportDocument("text/csv")
     ) { uri -> onResult(ComparisonExport.CSV, uri) }
     FlowRow(Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -58,10 +58,10 @@ internal fun V2VisualReportExportActions(
     onResult: (DukoVisualRenderer.Format, Uri?) -> Unit,
 ) {
     val pdfPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/pdf")
+        ExportDocument("application/pdf")
     ) { uri -> onResult(DukoVisualRenderer.Format.PDF, uri) }
     val pngPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("image/png")
+        ExportDocument("image/png")
     ) { uri -> onResult(DukoVisualRenderer.Format.PNG, uri) }
     FlowRow(Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

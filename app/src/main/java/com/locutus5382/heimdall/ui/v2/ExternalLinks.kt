@@ -28,7 +28,7 @@ internal fun LinkedReport(run: SavedSession?, summary: String? = null, fps: Link
     V2Surface {
         Text("Run #${run.id}  ·  ${run.emulator}  ·  ${(run.endedAtMs-run.startedAtMs)/1000}s", color = V2Palette.cyan)
         current?.let { Text("Linked locally  ·  $it", color = V2Palette.text, fontSize = 12.sp) }
-        Text("Whole external session. Check the game and duration before linking.", color = V2Palette.muted, fontSize = 11.sp)
+        Text("Whole session only · No per-frame alignment or trimming to the selected range. Check game and duration.", color = V2Palette.muted, fontSize = 11.sp)
         if (summary != null && (current != summary || payload != fps?.encode())) {
             Text(summary, color = V2Palette.text)
             HorizonAction({

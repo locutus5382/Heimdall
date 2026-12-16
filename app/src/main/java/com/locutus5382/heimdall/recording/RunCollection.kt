@@ -26,7 +26,7 @@ internal class RunCollection(context: Context) {
         } finally {
             db.endTransaction()
         }
-        for (name in listOf("heimdall_run_names_v1","heimdall_report_links_v1","heimdall_vendor_v1","run_stars")) {
+        for (name in listOf("heimdall_run_names_v1","heimdall_report_links_v1","heimdall_vendor_v1","run_stars","run_archive")) {
             val edit = app.getSharedPreferences(name,Context.MODE_PRIVATE).edit()
             for (run in runs) {
                 val key = "run_${run.id}_${run.startedAtMs}"

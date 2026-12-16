@@ -146,7 +146,7 @@ internal class CompareScreenViewModel(private val repo: ComparisonDataSource) : 
      */
     fun selectPairFromRuns(a: Long,b: Long) {
         if (a <= 0 || b <= 0 || a == b) return
-        historyLimit = 100
+        historyLimit = Int.MAX_VALUE
         changeDraft { it.copy(a = a,b = b,matched = false,presetA = AbWindowPreset.FULL,
             presetB = AbWindowPreset.FULL,startA = "0",startB = "0",endA = "",endB = "") }
         refresh(refreshKey ?: 0L,force = true)
@@ -157,7 +157,7 @@ internal class CompareScreenViewModel(private val repo: ComparisonDataSource) : 
         selectA(id)
         if (mutable.value.sessions.none { it.id == id }) {
             linkedBaselineId = id
-            historyLimit = 100
+            historyLimit = Int.MAX_VALUE
             refresh(refreshKey ?: 0L, force = true)
         }
     }
@@ -214,7 +214,7 @@ internal class CompareScreenViewModel(private val repo: ComparisonDataSource) : 
             try {
                 // Read one extra row (up to the repository's 100-row cap).
                 // An exact full page does NOT prove another page exists.
-                val retrieved = repo.recent((historyLimit + 1).coerceAtMost(100))
+                val retrieved = repo.recent(if (historyLimit == Int.MAX_VALUE) Int.MAX_VALUE else (historyLimit + 1).coerceAtMost(100))
                 val hasNext = historyLimit < 100 && retrieved.size > historyLimit
                 val rows = retrieved.take(historyLimit)
                 val ids = rows.map { it.id }.toSet()
@@ -226,7 +226,7 @@ internal class CompareScreenViewModel(private val repo: ComparisonDataSource) : 
                     s.copy(sessions = rows, loading = false,
                         hasMoreSessions = hasNext,
                         issue = if (linked != null && linked !in ids)
-                            "Baseline #$linked is not in the 100 most recent saved runs."
+                            "Baseline #$linked is not in the saved runs."
                             else null,
                         a = s.a?.takeIf { it in ids },
                         b = s.b?.takeIf { it in ids },

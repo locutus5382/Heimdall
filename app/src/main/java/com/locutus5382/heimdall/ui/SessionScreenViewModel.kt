@@ -108,6 +108,12 @@ internal class SessionScreenViewModel(private val repo: SessionScreenDataSource)
     private var historyLimit = 20
 
     /** An explicit touch action; never fetch all historical rows at startup. */
+    fun openLibrary(key: Long) {
+        val first = historyLimit != Int.MAX_VALUE
+        historyLimit = Int.MAX_VALUE
+        refresh(key, force = first)
+    }
+
     fun loadOlder() {
         val current = mutable.value
         if (current.loadingHistory || !current.hasMoreHistory || historyLimit >= 100) return
@@ -157,7 +163,7 @@ internal class SessionScreenViewModel(private val repo: SessionScreenDataSource)
             try {
                 // Read one extra row (up to the repository's 100-row cap).
                 // An exact full page does NOT prove another page exists.
-                val retrieved = repo.recent((historyLimit + 1).coerceAtMost(100))
+                val retrieved = repo.recent(if (historyLimit == Int.MAX_VALUE) Int.MAX_VALUE else (historyLimit + 1).coerceAtMost(100))
                 val hasNext = historyLimit < 100 && retrieved.size > historyLimit
                 val rows = retrieved.take(historyLimit)
                 mutable.update { old ->

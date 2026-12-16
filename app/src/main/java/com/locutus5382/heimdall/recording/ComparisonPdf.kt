@@ -167,7 +167,7 @@ internal class ComparisonPdf(private val data: AbPrintData) {
         }
         if (data.linked.any { it.isNotBlank() }) {
             data.linked.getOrNull(2)?.let { label(36,778,it,9,ink,true) }
-            label(36,715,"External data · Whole-session imports and ClusterTune start snapshots",10,blue,true)
+            label(36,715,"Whole-session imports (no per-frame alignment) · ClusterTune at start",10,blue,true)
             data.linked.take(2).forEachIndexed { i,s ->
                 if (s.isNotBlank()) s.split(" | ").take(2).forEachIndexed { k,note ->
                     label(36,729+i*24+k*11,(if (i==0) "A    " else "B    ")+note,9)

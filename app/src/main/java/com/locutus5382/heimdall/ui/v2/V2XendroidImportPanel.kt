@@ -107,7 +107,24 @@ internal fun V2XendroidImportPanel(run: com.locutus5382.heimdall.recording.Saved
                     ?: "${frame.measuredGuestFrames} guest frames · FPS unavailable")
                 val fps = guest?.let { LinkedFps(LinkedFps.Source.XENDROID, record.titleId,
                     it.seconds, it.median.toDouble(), complete = record.runState == "ENDED") }
-                LinkedReport(run, fps?.label() ?: summary, fps)
+                val local = run?.takeIf { it.reason=="COMPLETED" }?.let {
+                    com.locutus5382.heimdall.engine.duko.SessionClock.from(it.startedAtMs,it.endedAtMs)
+                }
+                val overlap = local?.let { record.clock?.overlapMs(it) }
+                val timing = when {
+                    overlap == null -> "Overlap unknown"
+                    overlap == 0L -> "No clock overlap"
+                    overlap < 1000L -> "Overlap <1s"
+                    else -> "Overlap " + formatV2Time(overlap)
+                }
+                record.clock?.let {
+                    val fmt = java.text.SimpleDateFormat("dd MMM yyyy HH:mm:ss", Locale.getDefault())
+                    Text("Xendroid+ · " + fmt.format(java.util.Date(it.start)) + " – " +
+                        fmt.format(java.util.Date(it.end)) + " · local time",color=V2Palette.muted,fontSize=12.sp)
+                }
+                if (run != null) Text(timing + " · Session clocks only. FPS covers the whole import.",
+                    color=if (overlap==0L) V2Palette.yellow else V2Palette.cyan,fontSize=12.sp)
+                LinkedReport(run, timing + " · " + (fps?.label() ?: summary), fps)
                 Text(summary, color = V2Palette.cyan)
                 Text("REPORT A / GAME TITLE ID / " + (record.titleId ?: "NOT PROVIDED"),
                     color = V2Palette.text)
@@ -194,7 +211,7 @@ internal fun V2XendroidImportPanel(run: com.locutus5382.heimdall.recording.Saved
                     Text("No winner is inferred from unverified imports. Shares are normalized to each report's own interval count.",
                         color = V2Palette.muted, fontSize = 11.sp)
                 }
-                Text("Histogram percentile bounds, not exact frame times or 1% lows. " +
+                Text("Histogram bounds only. No event order or clock alignment. " +
                     "User-supplied evidence is not authenticated or time-aligned " +
                     "with device recordings; no cross-runtime winner is inferred.",
                     color = V2Palette.muted, fontSize = 11.sp)

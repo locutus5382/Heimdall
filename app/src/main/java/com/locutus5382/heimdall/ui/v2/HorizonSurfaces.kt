@@ -27,10 +27,10 @@ private val cardShape = RoundedCornerShape(15.dp)
 private val pillShape = RoundedCornerShape(50)
 
 internal fun Modifier.horizonCard(tint: Color? = null, raised: Boolean = false): Modifier {
-    val top = if (raised) Color(0xFF2D405F) else Color(0xFF202B3F)
+    val top = if (raised) Color(0xFF203047) else Color(0xFF151F2C)
     val light = tint?.let { lerp(top, it, if (raised) .24f else .065f) } ?: top
-    return shadow(if (raised) 8.dp else 5.dp, cardShape, clip = false)
-        .background(Brush.verticalGradient(0f to lerp(light, Color.White, .07f), .075f to light,
+    return shadow(if (raised) 3.dp else 0.dp, cardShape, clip = false)
+        .background(Brush.verticalGradient(0f to lerp(light, Color.White, .025f), .025f to light,
             1f to if (raised) V2Palette.raised else V2Palette.panel), cardShape)
 }
 

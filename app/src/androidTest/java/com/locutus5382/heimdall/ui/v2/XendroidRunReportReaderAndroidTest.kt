@@ -28,6 +28,16 @@ class XendroidRunReportReaderAndroidTest {
         "frameTimeHistogramMs":[$bins]}}}
     """.trimIndent()
 
+    @Test fun onlyRunBoundariesCanSupplyClockEvidence() {
+        val bins = List(17) { if (it == 16) "100" else "0" }.joinToString(",")
+        val created = report(bins).replace("{\"version\":1,\"run\"", "{\"version\":1,\"createdAt\":1797000009999,\"run\"")
+        fun read(raw: String) = XendroidRunReportReader.read(ByteArrayInputStream(zip(raw)))
+        assertTrue(read(created).clock == null)
+        val timed = created.replace("\"titleId\"", "\"startedAt\":1797000000000,\"endedAt\":1797000005000,\"titleId\"")
+        assertEquals(1797000005000L,read(timed).clock?.end)
+        assertTrue(read(timed.replace("1797000005000","1797000000000")).clock == null)
+    }
+
     @Test fun importGuestMedianSeparatelyFromFrameTime() {
         val bins = List(17) { if (it == 16) "100" else "0" }.joinToString(",")
         val fps = List(61) { if (it == 60) "5" else "0" }.joinToString(",")
