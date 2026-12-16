@@ -1,6 +1,6 @@
-# B57 optional FPS transport
+# Optional FPS transport
 
-The B56 TimestatsTransport signatures are frozen for B57–B64.
+Keep the public TimestatsTransport and TimestatsTransportFactory signatures stable.
 The app works without a plugin. Only place a reviewed Android library in
 `fps-transport-plugin/`. Its presence includes its Gradle build logic and
 packages the dependency in every app variant, including release. The directory
