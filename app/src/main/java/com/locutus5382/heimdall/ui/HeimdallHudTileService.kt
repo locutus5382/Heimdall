@@ -1,6 +1,8 @@
 package com.locutus5382.heimdall.ui
 
 import android.app.PendingIntent
+import android.graphics.drawable.Icon
+import com.locutus5382.heimdall.R
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -104,16 +106,18 @@ class HeimdallHudTileService : TileService() {
         val armed = preference && granted &&
             decision != HudTileDecision.RESTORE
         tile.label = "Heimdall HUD"
+        tile.icon = Icon.createWithResource(this, R.drawable.ic_tile_hud)
         tile.state = if (armed) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         if (Build.VERSION.SDK_INT >= 29) {
             tile.subtitle = when {
-                !granted && preference -> "Permission revoked · tap to disarm"
-                !granted -> "Grant overlay in Heimdall"
-                decision == HudTileDecision.RESTORE -> "HUD missing · tap to restore"
-                armed -> "HUD armed · tap to hide"
-                else -> "Tap to show over game"
+                !granted && preference -> "Disarm HUD"
+                !granted -> "Allow overlay"
+                decision == HudTileDecision.RESTORE -> "Restore overlay"
+                armed -> "Hide overlay"
+                else -> "Show overlay"
             }
         }
+        tile.contentDescription = "${tile.label}, ${tile.subtitle}"
         tile.updateTile()
     }
 

@@ -2,6 +2,8 @@ package com.locutus5382.heimdall.ui
 
 import android.Manifest
 import android.app.PendingIntent
+import android.graphics.drawable.Icon
+import com.locutus5382.heimdall.R
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -121,22 +123,25 @@ class HeimdallTileService : TileService() {
     private fun refresh(pending: Long?, diskChecked: Boolean = true) {
         val tile = qsTile ?: return
         val status = RecorderStatusHub.state.value
-        tile.label = "Heimdall"
+        tile.label = "Heimdall Record"
+        val icon = if (status is RecorderStatus.Recording) R.drawable.ic_tile_stop else R.drawable.ic_tile_record
+        tile.icon = Icon.createWithResource(this, icon)
         // The tile is never shown active merely because a crashed session
         // exists. "Active" means a live engine is sampling now.
         tile.state = if (status is RecorderStatus.Recording)
             Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         if (Build.VERSION.SDK_INT >= 29) {
             tile.subtitle = when (status) {
-                is RecorderStatus.Recording -> "REC · tap to save"
+                is RecorderStatus.Recording -> "Stop and save"
                 is RecorderStatus.NeedsAttention -> "Session needs review"
                 RecorderStatus.Preparing -> "Preparing"
                 is RecorderStatus.Stopping, is RecorderStatus.Saving -> "Saving"
-                else -> if (!diskChecked) "Open Heimdall to check storage"
-                        else if (pending != null) "Review interrupted session"
-                        else "Tap to record"
+                else -> if (!diskChecked) "Check storage"
+                        else if (pending != null) "Review session"
+                        else "Start recording"
             }
         }
+        tile.contentDescription = "${tile.label}, ${tile.subtitle}"
         tile.updateTile()
     }
 

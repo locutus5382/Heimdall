@@ -159,6 +159,9 @@ internal fun V2LiveScreen(
                 Box(Modifier.weight(1f)) {
                     V2PageTitle("Live observatory")
                 }
+                if (state.status is RecorderStatus.Idle || state.status is RecorderStatus.Finished) {
+                    QuickSetupEntry { hudSettingsOpen = true }
+                }
                 val start = recording?.startedElapsedMs
                 if (start != null) RecordingClock(start)
                 else Text(state.testProfile.title, color = V2Palette.muted, fontSize = 12.sp,

@@ -37,7 +37,7 @@
         <!-- HUD arm/disarm is independent of the recorder START/STOP tile. -->
         <service android:name=".ui.HeimdallHudTileService"
             android:label="Heimdall HUD"
-            android:icon="@drawable/ic_heimdall_tile"
+            android:icon="@drawable/ic_tile_hud"
             android:exported="true"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
@@ -48,7 +48,7 @@
         </service>
         <service android:name=".ui.HeimdallTileService"
             android:label="Heimdall Record"
-            android:icon="@drawable/ic_heimdall_tile"
+            android:icon="@drawable/ic_tile_record"
             android:exported="true"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>

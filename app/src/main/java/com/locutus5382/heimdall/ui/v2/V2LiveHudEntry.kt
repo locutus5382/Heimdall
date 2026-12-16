@@ -159,32 +159,7 @@ internal fun V2LiveHudEntry(compact: Boolean = false, onSettings: () -> Unit) {
             Text(if (detailsOpen) "Hide tile setup" else "Quick Settings  ▾", fontSize = 10.sp)
         }
         if (detailsOpen) {
-        HorizonAction(onClick = {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val manager = context.getSystemService(StatusBarManager::class.java)
-                if (manager == null) {
-                    issue = "Quick Settings setup unavailable on this device."
-                } else {
-                    runCatching {
-                        manager.requestAddTileService(
-                            ComponentName(context, HeimdallHudTileService::class.java),
-                            "Heimdall HUD",
-                            Icon.createWithResource(context, R.drawable.ic_heimdall_tile),
-                            context.mainExecutor,
-                        ) { outcome ->
-                            issue = quickTileResultMessage(outcome)
-                        }
-                    }.onFailure {
-                        issue = "Android could not open the Quick Settings tile prompt."
-                    }
-                }
-            } else {
-                issue = "Expand Quick Settings, tap Edit, then add Heimdall HUD."
-            }
-        }) { Text("ADD HUD QUICK TILE", fontSize = 11.sp) }
-        Text("The HUD and recording tiles are separate. Add each in Android " +
-            "Quick Settings once; they remain available during gameplay.",
-            color = V2Palette.subtle, fontSize = 10.sp)
+            TileSetupButtons()
         }
         if (!permission) {
             HorizonAction(onClick = {
@@ -200,4 +175,35 @@ internal fun V2LiveHudEntry(compact: Boolean = false, onSettings: () -> Unit) {
         if (!compact || detailsOpen) Text("The HUD is independent of the recorder. It does not collect " +
             "data while recording is off.", color = V2Palette.subtle, fontSize = 10.sp)
     }
+}
+
+@Composable
+internal fun TileSetupButtons() {
+    val context = LocalContext.current
+    var feedback by remember { mutableStateOf("") }
+    fun request(hud: Boolean) {
+        val label = if (hud) "Heimdall HUD" else "Heimdall Record"
+        val service = if (hud) HeimdallHudTileService::class.java
+            else com.locutus5382.heimdall.ui.HeimdallTileService::class.java
+        val icon = if (hud) R.drawable.ic_tile_hud else R.drawable.ic_tile_record
+        val manual = "Open Quick Settings → Edit and add $label."
+        if (Build.VERSION.SDK_INT < 33) {
+            feedback = manual
+            return
+        }
+        try {
+            val manager = checkNotNull(context.getSystemService(StatusBarManager::class.java))
+            manager.requestAddTileService(ComponentName(context, service), label,
+                Icon.createWithResource(context, icon), context.mainExecutor) { result ->
+                feedback = quickTileResultMessage(result).replace("Heimdall HUD", label)
+            }
+        } catch (_: RuntimeException) {
+            feedback = manual
+        }
+    }
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        HorizonAction({ request(false) },Modifier.weight(1f)) { Text("Add Record") }
+        HorizonAction({ request(true) },Modifier.weight(1f)) { Text("Add HUD") }
+    }
+    if (feedback.isNotBlank()) Text(feedback,color=V2Palette.muted,fontSize=12.sp)
 }

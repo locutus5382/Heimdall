@@ -1,6 +1,8 @@
-# Heimdall 1.0.0-rc8 / Build 67
+# Heimdall 1.0.0-rc9 / Build 68
 
-[Mac build with the optional FPS plugin and Odin checks](docs/B67-ODIN-BUILD.md)
+Open **Live → Get started** to add the Record and HUD tiles, apply a starter ribbon or create a named game profile. Reopen the guide with **Setup**.
+
+[Mac build with the optional FPS plugin and Odin checks](docs/B68-ODIN-BUILD.md)
 
 [Polar Flare Ice, chart controls and Odin checks](docs/B66-POLAR-FLARE.md)
 
