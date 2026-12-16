@@ -635,6 +635,8 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel, immersive: Boolean = fal
                 { Text(if (probe) "Memory & CPU · On" else "Memory & CPU · Off") })
             Text("Background recording · 100% CPU = one core · 10 s in each mode, then every 30 s",
                 color = V2Palette.muted, fontSize = 11.sp)
+            if (probe) Text("For a process memory comparison, record at least 45 s with the HUD hidden and 45 s in each HUD mode during the same run. Two samples per mode are required.",
+                color=V2Palette.muted,fontSize=11.sp)
             if (summary.isNotEmpty()) Text(summary, color = V2Palette.text, fontSize = 12.sp)
         }
         V2Surface {

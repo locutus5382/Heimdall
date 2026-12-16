@@ -179,7 +179,9 @@ internal object FrameMonitor {
             FROM frame_buckets f JOIN sessions s ON s.id=f.session_id
             WHERE f.session_id=? AND s.started_elapsed_ms IS NOT NULL ORDER BY f.elapsed_ms
         """.trimIndent(),arrayOf(id.toString())).use { rows ->
+            val job = currentCoroutineContext()
             while (rows.moveToNext()) {
+                if (rows.position % 128 == 0) job.ensureActive()
                 val source = listOf(rows.getString(1),rows.getString(2),rows.getString(3))
                 sources += source.first()
                 if (identity != source) {

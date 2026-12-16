@@ -89,13 +89,15 @@ private class Saturation {
 
 class GameplayAccumulator(
     private val window: DukoWindow, private val gameOnly: Boolean, cadenceMs: Long,
-    private val bins: Int = 180
+    private val bins: Int = 180,
+    private val input: Iterator<PresentedSpan>? = null
 ) {
     init { require(bins in 1..512 && window.durationMs <= Long.MAX_VALUE / (bins+1)) }
     private val maxGap = cadenceMs.coerceIn(250L,10_000L) * 2
     private val signals = PlayMetric.entries.associateWith { Signal(window,bins) }
     private val saturation = listOf(PlayMetric.CPU,PlayMetric.GPU,PlayMetric.BUSY).associateWith { Saturation() }
     private val spans = ArrayList<PresentedSpan>()
+    private var lastEnd: Long? = null
     private var included = 0L
     private var segments = 0
     private var dropped = 0
@@ -112,15 +114,20 @@ class GameplayAccumulator(
     private var matchedFrames = 0L
 
     fun frame(span: PresentedSpan) {
-        check(previous == null)
-        val last = spans.lastOrNull()?.end
+        check(input == null && previous == null)
+        accept(span, true)
+    }
+
+    private fun accept(span: PresentedSpan, retain: Boolean) {
+        val last = lastEnd
         if (span.start < window.startMs || span.end > window.endMs || span.ms !in 250L..5000L ||
             span.frames !in 1..span.ms || (last != null && span.start < last)) {
             dropped++
             return
         }
         if (last != span.start) segments++
-        spans.add(span)
+        lastEnd = span.end
+        if (retain) spans.add(span)
         included += span.ms
         signals.getValue(PlayMetric.FPS).add(span.start,span.end,span.fps,span.fps)
         if (span.end-window.startMs <= 60_000L) { earlyFrames += span.frames; earlyMs += span.ms }
@@ -141,6 +148,22 @@ class GameplayAccumulator(
         if (prev == null || next.at-prev.at > maxGap) return
         val a = prev.at
         val b = next.at
+        // Keep only intervals intersecting this edge plus at most one future interval.
+        if (input != null) {
+            if (index > 0) {
+                spans.subList(0,index).clear()
+                index = 0
+            }
+            if (spans.isNotEmpty() && spans.first().end <= a) {
+                spans.clear()
+                partialMs = 0L
+                partialJoules = 0.0
+            }
+            while ((lastEnd ?: -1L) < b && input.hasNext()) {
+                val span = input.next()
+                accept(span,span.end > a)
+            }
+        }
         val w0 = prev.watts
         val w1 = next.watts
         val validPower = w0 != null && w1 != null && w0 in .001..150.0 && w1 in .001..150.0
@@ -187,6 +210,7 @@ class GameplayAccumulator(
     }
 
     fun finish(): GameplayReview {
+        if (input != null) while (input.hasNext()) accept(input.next(),false)
         val trend = window.durationMs >= 120_000 && earlyMs >= 45_000 && lateMs >= 45_000
         return GameplayReview(window,gameOnly,if (gameOnly) included else window.durationMs,
             signals.mapValues { it.value.result() },

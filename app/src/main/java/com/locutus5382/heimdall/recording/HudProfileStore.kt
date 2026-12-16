@@ -75,21 +75,28 @@ class HudProfileStore(context: Context) {
 
     fun saveSlot(slot: Int, profile: HudProfile) {
         require(slot in 1..6)
+        slots.edit().putString("slot_$slot", encodeAppearance(profile)).apply()
+    }
+
+    internal fun encodeAppearance(profile: HudProfile): String {
         val p = profile.sanitized()
-        val json = org.json.JSONObject()
+        return org.json.JSONObject()
             .put("layout", p.layout.token).put("scale", p.scale.toDouble())
             .put("opacity", p.opacity.toDouble()).put("text", p.textScale.toDouble())
             .put("metrics", p.selectedMetrics().joinToString(",") { it.token })
             .put("dock", p.dock.token).put("colors", p.categoryColors)
             .put("graph", p.showGraph).put("labels", p.showLabels)
             .put("compact", p.compactLocked).put("shadow", p.textShadow)
-            .put("canvas", p.canvasReadouts)
-        slots.edit().putString("slot_$slot", json.toString()).apply()
+            .put("canvas", p.canvasReadouts).toString()
     }
 
     fun loadSlot(slot: Int): HudProfile? {
         require(slot in 1..6)
         val raw = slots.getString("slot_$slot", null) ?: return null
+        return decodeAppearance(raw)
+    }
+
+    internal fun decodeAppearance(raw: String): HudProfile? {
         return runCatching {
             val j = org.json.JSONObject(raw)
             val order = j.getString("metrics")

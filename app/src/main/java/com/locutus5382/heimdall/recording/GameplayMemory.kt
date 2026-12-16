@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Debug
 import android.os.SystemClock
 import com.locutus5382.heimdall.engine.ProcessLoad
+import com.locutus5382.heimdall.engine.deltaFromHidden
 import com.locutus5382.heimdall.engine.BackgroundMemory
 import com.locutus5382.heimdall.engine.RecorderStatus
 import kotlinx.coroutines.*
@@ -52,7 +53,10 @@ internal object GameplayMemory {
                             previousTime = time
                             previousCpu = cpu
                             stats[key] = (stats[key] ?: BackgroundMemory()).add(kib)
-                            latest.value = "Run #$id\n" + stats.entries.joinToString("\n") { (k,v) -> "$k   ${v.summary()}${loads[k]?.summary().orEmpty()}" }
+                            latest.value = "Run #$id\n" + stats.entries.joinToString("\n") { (k,v) ->
+                                val delta = if (k == "HUD hidden") "" else v.deltaFromHidden(stats["HUD hidden"])
+                                "$k   ${v.summary()}${loads[k]?.summary().orEmpty()}$delta"
+                            }
                             prefs(context).edit().putString("summary", latest.value).apply()
                         }
                     }.onFailure { if (it is CancellationException) throw it }

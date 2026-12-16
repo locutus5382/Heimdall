@@ -43,6 +43,8 @@ internal class DukoSessionContextStore(
             MeasurementOrigin.USER_DECLARED else MeasurementOrigin.UNKNOWN,
     ).sanitized()
 
+    fun clearDraft() { prefs.edit().clear().apply() }
+
     fun isNextOnly(): Boolean = prefs.getBoolean("one_session_only", false)
 
     fun saveDraft(context: DukoSessionContext, nextOnly: Boolean = isNextOnly()) {

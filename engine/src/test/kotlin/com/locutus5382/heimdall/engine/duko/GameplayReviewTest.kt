@@ -110,4 +110,31 @@ class GameplayReviewTest {
         assertTrue(csv.trim().lines().all { it.split(',').size == 10 })
         assertFalse(csv.contains("null"))
     }
+
+    @Test fun streamingMatchesBufferedAcrossLongGapsAndPartialIntervals() {
+        val spans = (0L until 120000L step 2000).filter { it !in 40000L..46000L }.map { span(it) }
+        val a = full()
+        spans.forEach(a::frame)
+        val b = GameplayAccumulator(DukoWindow(0,120000),true,2000,input=spans.iterator())
+        for (t in 500L..108000L step 1500) if (t !in 23000L..33000L) {
+            val s = sample(t,if (t in 62000L..67000L) null else 5.0)
+            a.sample(s)
+            b.sample(s)
+        }
+        assertEquals(a.finish(),b.finish())
+    }
+
+    @Test fun twoHoursAreReadIncrementallyAndChartSizeIsFixed() {
+        var consumed = 0
+        val frames = (0L until 7200000L step 2000).asSequence().map { consumed++; span(it) }
+        val a = GameplayAccumulator(DukoWindow(0,7200000L),true,1000,input=frames.iterator())
+        for (t in 0L..7200000L step 1000) {
+            a.sample(sample(t))
+            assertTrue(consumed <= t / 2000 + 1)
+        }
+        val r = a.finish()
+        assertEquals(7200000L,r.matchedMs)
+        assertEquals(12.0,r.framesPerJoule!!,.0001)
+        assertEquals(180,r.stats.getValue(PlayMetric.FPS).bins.size)
+    }
 }

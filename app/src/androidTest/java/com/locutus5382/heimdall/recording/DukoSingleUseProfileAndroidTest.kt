@@ -2,7 +2,6 @@ package com.locutus5382.heimdall.recording
 
 import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,14 +12,14 @@ import org.junit.runner.RunWith
 /** Isolated preferences policy tests; no real recording or sysfs mutations. */
 @RunWith(AndroidJUnit4::class)
 class DukoSingleUseProfileAndroidTest {
-    private val app get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private val app = IsolatedProfileContext()
     private val prefs get() = app.getSharedPreferences(
         "duko_next_session_v1", Context.MODE_PRIVATE
     )
     private val store get() = DukoSessionContextStore(app)
 
     @After fun reset() {
-        prefs.edit().clear().commit()
+        app.cleanUp()
     }
 
     @Test fun oneRunTagIsClearedOnlyAfterMatchingCommittedRevision() {

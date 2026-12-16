@@ -1,4 +1,8 @@
-# Heimdall 1.0.0-rc4 / Build 63
+# Heimdall 1.0.0-rc5 / Build 64
+
+[Game profiles, Mac build and Odin checks](docs/B64-ODIN-RC.md)
+
+Open **Live → Game profiles** to reuse a setup or **Runs → ••• → Copy to game profile** to start with a previous recording. Gameplay review now streams FPS intervals. **Tools → Diagnostics → Memory & CPU** compares HUD modes within a run.
 
 [Gameplay review, A/B efficiency, CSV and Odin checks](docs/B63-GAMEPLAY-REVIEW.md)
 

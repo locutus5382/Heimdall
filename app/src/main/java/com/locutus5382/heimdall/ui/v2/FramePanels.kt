@@ -21,6 +21,7 @@ import com.locutus5382.heimdall.recording.*
 import kotlinx.coroutines.CancellationException
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
 // A preference listener needs no coroutine while monitoring is disabled.
@@ -182,14 +183,20 @@ internal fun LiveFps(session: Long) {
 @Composable
 internal fun rememberFpsTrace(id: Long?): FpsTrace? {
     val app = LocalContext.current.applicationContext
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    if (id == null) return null
     return key(id) {
-        produceState<FpsTrace?>(null,id) {
-            if (id != null) try {
-                value = FrameMonitor.history(app,id)
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (_: Exception) {
-                value = FpsTrace("FPS history unavailable",emptyList())
+        produceState<FpsTrace?>(null,id,lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                try {
+                    value = FrameMonitor.history(app,id)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    value = FpsTrace("FPS history unavailable",emptyList())
+                }
+                // Drop the chart on STOP even if Compose is no longer drawing.
+                try { kotlinx.coroutines.awaitCancellation() } finally { value = null }
             }
         }.value
     }
@@ -198,9 +205,11 @@ internal fun rememberFpsTrace(id: Long?): FpsTrace? {
 @Composable
 internal fun FrameChart(first: FpsTrace?, second: FpsTrace? = null, comparing: Boolean = false) {
     if (first == null && second == null) return
-    val traces = listOfNotNull(first,second).flatMap { it.segments.ifEmpty { listOf(it) } }
-    val duration = traces.maxOf { maxOf(it.sessionMs, it.values.lastOrNull()?.first ?: 0L) }.coerceAtLeast(1L)
-    val peak = traces.maxOf { it.values.maxOfOrNull { p -> p.second } ?: 0.0 }.coerceAtLeast(1.0)
+    val (duration,peak) = remember(first,second) {
+        val traces = listOfNotNull(first,second).flatMap { it.segments.ifEmpty { listOf(it) } }
+        traces.maxOf { maxOf(it.sessionMs, it.values.lastOrNull()?.first ?: 0L) }.coerceAtLeast(1L) to
+            traces.maxOf { it.values.maxOfOrNull { p -> p.second } ?: 0.0 }.coerceAtLeast(1.0)
+    }
     @Composable fun plot(group: FpsTrace?, prefix: String, tint: Color) {
         if (group == null) return
         var index by remember(group) { mutableStateOf(0) }

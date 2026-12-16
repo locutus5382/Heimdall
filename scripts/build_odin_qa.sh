@@ -71,7 +71,7 @@ printf 'Building source %s using persistent local debug signing...\n' "$SHA"
 "$GRADLE" --no-daemon --stacktrace :engine:test :app:testDebugUnitTest :app:assembleDebug :app:assembleLeanDebug :app:assembleDebugAndroidTest
 # Compile the actual optimized test variant too, without requiring a device.
 "$GRADLE" --no-daemon --stacktrace -PheimdallAndroidTestBuildType=leanDebug :app:assembleLeanDebugAndroidTest
-python3 -m unittest scripts.test_verify_rc1_apk scripts.test_odin_version -v
+python3 -m unittest discover -s scripts -p 'test_*.py' -v
 python3 scripts/check_apk_permissions.py "$AAPT" \
   app/build/outputs/apk/debug/app-debug.apk \
   app/build/outputs/apk/leanDebug/app-leanDebug.apk

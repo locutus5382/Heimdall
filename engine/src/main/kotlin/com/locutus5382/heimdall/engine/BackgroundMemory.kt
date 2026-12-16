@@ -27,3 +27,10 @@ fun reportRasterScale(pages: Int): Float {
     require(pages in 1..12)
     return minOf(2f, kotlin.math.sqrt(12.0 * 1024 * 1024 / (596 * 842 * 2 * pages)).toFloat())
 }
+
+/** Within-session process PSS difference. This includes all activity in the process. */
+fun BackgroundMemory.deltaFromHidden(hidden: BackgroundMemory?): String {
+    if (count < 2 || hidden == null || hidden.count < 2) return ""
+    val diff = totalKiB.toDouble()/count - hidden.totalKiB.toDouble()/hidden.count
+    return java.lang.String.format(java.util.Locale.US," · %+.1f MiB vs hidden",diff/1024.0)
+}
