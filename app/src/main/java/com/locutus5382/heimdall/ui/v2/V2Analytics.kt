@@ -158,6 +158,7 @@ internal fun V2AnalyticsScreen(
             }
         }
         if (report != null && selectedId != null && report.sessionId == selectedId) {
+            if (section == V2AnalysisSection.RESULTS.name) GameplayEntry(ReviewRun(selectedId,report.window))
             // One cursor across the Results and Explore panels. Changing
             // source window or run resets inspection, never saved evidence.
             var timeFraction by rememberSaveable(

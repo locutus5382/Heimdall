@@ -1,4 +1,8 @@
-# Heimdall 1.0.0-rc3 / Build 62
+# Heimdall 1.0.0-rc4 / Build 63
+
+[Gameplay review, A/B efficiency, CSV and Odin checks](docs/B63-GAMEPLAY-REVIEW.md)
+
+Open **Analyze → Results → Gameplay review** or **Compare → Gameplay A/B**. Choose measured gameplay intervals or all device samples, trim warm-up time and inspect synchronized traces. The review works on saved evidence and adds no live polling.
 
 [Game tracking, timed recording and Odin checks](docs/B62-GAME-TRACKING.md)
 
@@ -13,7 +17,7 @@ Choose **HUD Studio → Appearance → Gameplay renderer → Native Canvas** to 
 
 See [B59 analysis and Runs QA](docs/B59-ANALYSIS.md) for recording selection, shared FPS windows and export behavior.
 
-Build 62 retains **Tools → Frame monitoring → Enable FPS monitoring**. It defaults to off. Switch it off during a run to clear the live reading and cancel polling without stopping device telemetry. Already saved data stays with the run.
+Build 63 retains **Tools → Frame monitoring → Enable FPS monitoring**. It defaults to off. Switch it off during a run to clear the live reading and cancel polling without stopping device telemetry. Already saved data stays with the run.
 
 - While enabled, the visible settings page previews the provider. Only a recording can save readings or show them on the recording HUD. The module sleeps outside both lifetimes. Saving and HUD visibility are independent.
 - See [B58 monitoring and Odin acceptance](docs/B58-MONITORING.md). The standard checkout has no transport. Only a discovered optional transport exposes the consent setting. Automatic checks Auto Tune before starting the presented FPS source.

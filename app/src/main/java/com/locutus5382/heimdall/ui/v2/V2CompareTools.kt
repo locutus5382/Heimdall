@@ -225,6 +225,13 @@ internal fun V2CompareScreen(
                 val polledA = rememberFpsTrace(result.sessionA)
                 val polledB = rememberFpsTrace(result.sessionB)
                 val matrixPanel: @Composable () -> Unit = {
+                    state.selectedWindows?.let { (a,b) ->
+                        GameplayEntry(ReviewRun(result.sessionA,a),ReviewRun(result.sessionB,b),
+                            result.quality != DukoComparisonQuality.NOT_COMPARABLE && !cadenceDiffers &&
+                            result.contextWarnings.none { it in setOf("CROSS_RUNTIME_COMPARE_DEVICE_SIGNALS_NOT_GAME_PERFORMANCE",
+                                "WORKLOAD_NOT_DECLARED","GAMING_RUNTIME_NOT_DECLARED","EMULATOR_TAG_DIFFERS",
+                                "TEST_CONDITIONS_NOT_CONFIRMED") })
+                    }
                     V2Surface {
                     if (polledA != null || polledB != null) {
                         var details by rememberSaveable(result.sessionA,result.sessionB) { mutableStateOf(false) }
