@@ -45,8 +45,10 @@ internal class NativeHudHost(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val fpsPrefs = FrameMonitor.prefs(context)
     private val fpsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "enabled" || key == "hud") {
+        if (key == "enabled" || key == "hud" || key == "dock_fps") {
+            config?.let { configure(it); if (!dock && drawer == null) surface.submit(state) }
             syncFps()
+            updateDockTimer()
             refreshDrawer()
         }
     }
@@ -104,7 +106,10 @@ internal class NativeHudHost(
         record.layoutParams.width = dp(54)
         header.gravity = Gravity.CENTER_VERTICAL
         addView(header, LayoutParams(LayoutParams.MATCH_PARENT, dp(40)))
-        addView(fps)
+        header.addView(fps, 1, LayoutParams(dp(132), LayoutParams.MATCH_PARENT))
+        fps.setAutoSizeTextTypeUniformWithConfiguration(7,11,1,android.util.TypedValue.COMPLEX_UNIT_SP)
+        enableDrag(fps)
+        fps.setOnClickListener { if (dock) restore() }
         addView(surface)
         addView(alert)
         record.setOnTouchListener { _, event ->
@@ -177,18 +182,25 @@ internal class NativeHudHost(
         config?.let { configure(it) }
     }
 
+    private fun dockMode(): String = if (fpsPrefs.getBoolean("enabled",false) &&
+        fpsPrefs.getBoolean("hud",true) && state.phase == Hud2Phase.RECORDING)
+        fpsPrefs.getString("dock_fps","timer") ?: "timer" else "timer"
+
     private fun configure(p: HudProfile) {
         val screen = resources.configuration
         val metrics = p.selectedMetrics()
         val fit = HudPrecisionFit.plan(p, metrics, screen.screenWidthDp, screen.screenHeightDp, screen.fontScale)
         desiredWidth = dp(when {
-            dock -> 132
+            dock -> when (dockMode()) { "both" -> 220; "fps" -> 160; else -> 132 }
             drawer != null -> 326
-            p.locked -> fit.widthDp
-            else -> max(294, fit.widthDp)
+            p.locked -> if (fpsPrefs.getBoolean("enabled",false) && fpsPrefs.getBoolean("hud",true)) max(222, fit.widthDp) else fit.widthDp
+            else -> max(if (fpsPrefs.getBoolean("enabled",false) && fpsPrefs.getBoolean("hud",true)) 374 else 294, fit.widthDp)
         }.coerceAtMost((screen.screenWidthDp - 12).coerceAtLeast(1)))
         panel.setColor(Color.argb((255 * hudPanelPaintAlpha(p.opacity, alphaWindow)).roundToInt(), 8, 14, 27))
         val interactive = !dock && !p.locked
+        status.visibility = if (dock && dockMode() == "fps") GONE else VISIBLE
+        fps.layoutParams.width = dp(if (dock) 128 else if (p.locked) 124 else
+            ((desiredWidth / density).toInt() - 260).coerceIn(56,128))
         header.layoutParams.height = dp(if (interactive) 40 else if (dock) 28 else 19)
         choose.visibility = if (interactive) VISIBLE else GONE
         lock.visibility = choose.visibility
@@ -209,7 +221,7 @@ internal class NativeHudHost(
         pinned = fixed
         config = p
         alphaWindow = alpha
-        if (changed) {
+        if (changed || next.phase != old.phase) {
             if (dock || p.locked) closeDrawer()
             configure(p)
             refreshDrawer()
@@ -223,7 +235,7 @@ internal class NativeHudHost(
             record.setTextColor(if (recording) CORAL else CYAN)
         }
         removeCallbacks(tick)
-        if (dock && recording) tick.run() else {
+        if (dock && recording && dockMode() != "fps") tick.run() else {
             status.text = when (next.phase) {
                 Hud2Phase.READY, Hud2Phase.FINISHED -> "LIVE"
                 Hud2Phase.RECORDING -> "● " + time(next.elapsedMs)
@@ -239,20 +251,29 @@ internal class NativeHudHost(
     }
 
     private fun syncFps(reset: Boolean = false) {
-        val show = state.phase == Hud2Phase.RECORDING && !dock && fpsPrefs.getBoolean("enabled", false) && fpsPrefs.getBoolean("hud", true)
+        val show = state.phase == Hud2Phase.RECORDING && (!dock || dockMode() != "timer") && fpsPrefs.getBoolean("enabled", false) && fpsPrefs.getBoolean("hud", true)
         if (!show || reset) {
             frameJob?.cancel()
             frameJob = null
             fps.visibility = GONE
         }
         if (show && frameJob == null) frameJob = scope.launch {
-            FrameMonitor.live.collect { live ->
-                val label = live?.let { state.frameLabel(it.session, it.show, it.value) }
-                val display = label ?: "FPS —"
+            FrameMonitor.indicator.collect { current ->
+                val display = state.indicatorLabel(current)
+                fps.setTextColor(when (display) {
+                    "FPS ↻" -> 0xffb5acff.toInt()
+                    "FPS !", "FPS …", "FPS —" -> 0xffffd65a.toInt()
+                    else -> CYAN
+                })
                 fps.visibility = VISIBLE
                 if (display != fps.text) fps.text = display
             }
         }
+    }
+
+    private fun updateDockTimer() {
+        removeCallbacks(tick)
+        if (dock && state.phase == Hud2Phase.RECORDING && dockMode() != "fps") tick.run()
     }
 
     private val tick = object : Runnable {
@@ -274,6 +295,7 @@ internal class NativeHudHost(
         action("") { store.savePositionLock(!store.positionLocked()) }
         action("Hide HUD") { store.setEnabled(false) }
         action("") { FrameMonitor.setHudVisible(context, !fpsPrefs.getBoolean("hud",true)) }
+        action("Mark") { RunControls.bookmark(context,state.sessionId) }
         body.addView(actions)
         val list = ListView(context)
         list.adapter = object : BaseAdapter() {
@@ -310,7 +332,8 @@ internal class NativeHudHost(
         val body = drawer ?: return
         selected = config!!.selectedMetrics()
         val actions = body.getChildAt(0) as LinearLayout
-        (actions.getChildAt(0) as TextView).text = if (pinned) "Unpin" else "Pin position"
+        (actions.getChildAt(0) as TextView).text = if (pinned) "Unpin" else "Pin"
+        actions.getChildAt(3).visibility = if (state.phase == Hud2Phase.RECORDING) VISIBLE else GONE
         (actions.getChildAt(2) as TextView).apply {
             visibility = if (fpsPrefs.getBoolean("enabled",false)) VISIBLE else GONE
             text = if (fpsPrefs.getBoolean("hud",true)) "FPS ON" else "FPS OFF"

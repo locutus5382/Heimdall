@@ -117,6 +117,7 @@ internal fun V2AnalyticsScreen(
             androidx.compose.runtime.key(selected?.nameKey) { V2ExternalReportPanel(selected) }
         } else {
         LinkedReport(selected)
+        if (selectedId != null && section == V2AnalysisSection.RESULTS.name) MarkerTimeline(selectedId)
         val trace = if (section == V2AnalysisSection.RESULTS.name || section == V2AnalysisSection.EXPLORE.name)
             rememberFpsTrace(selectedId) else null
         if (report == null && state.analysisWindow == null) FrameChart(trace)

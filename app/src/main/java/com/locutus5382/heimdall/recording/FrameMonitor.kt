@@ -30,7 +30,16 @@ data class FpsTrace(val title: String, val values: List<Pair<Long,Double>>,
 }
 
 internal object FrameMonitor {
-    data class Live(val session: Long, val value: FrameEvidence, val mean: Double, val show: Boolean)
+    data class Live(val session: Long, val value: FrameEvidence, val mean: Double)
+    data class Indicator(val session: Long?, val text: String, val evidence: FrameEvidence? = null)
+    val indicator = MutableStateFlow(Indicator(null,"FPS …"))
+    val targetName = MutableStateFlow<String?>(null)
+    private var tracking: GameTracking? = null
+    fun resetTracking(context: Context) {
+        tracking = null
+        targetName.value = null
+        refresh(context)
+    }
     val live = MutableStateFlow<Live?>(null)
     val statusText = MutableStateFlow("Native FPS unavailable")
     fun prefs(context: Context) = context.getSharedPreferences("frame_settings",Context.MODE_PRIVATE)
@@ -49,7 +58,7 @@ internal object FrameMonitor {
     fun recording(context: Context, id: Long?) {
         if (session == id) return
         session = id
-        refresh(context)
+        resetTracking(context)
     }
 
     fun preview(context: Context, visible: Boolean) {
@@ -59,7 +68,6 @@ internal object FrameMonitor {
 
     fun setHudVisible(context: Context, visible: Boolean) {
         prefs(context).edit().putBoolean("hud",visible).apply()
-        live.value = live.value?.copy(show = visible)
     }
 
     val hasPlugin get() = transport != null
@@ -78,11 +86,15 @@ internal object FrameMonitor {
         live.value = null
         health.value = Health()
         val id = session
+        indicator.value = Indicator(id,"FPS …")
         val settings = prefs(context)
         if (!settings.getBoolean("enabled",false) || (id == null && !preview)) {
             statusText.value = "Idle"
             return
         }
+        val tracker = if (id == null) null else tracking ?: GameTracking(
+            settings.getBoolean("follow_all",false), settings.getString("target",null), context.packageName
+        ).also { tracking = it; targetName.value = it.target }
         val selection = mode(context)
         val factory = transport?.takeIf { settings.getBoolean("plugin_allowed",false) }
         val module = controller ?: FpsModuleController(object : CoroutineScope {
@@ -90,15 +102,32 @@ internal object FrameMonitor {
         }).also { controller = it }
         statusText.value = "Checking FPS sources"
         var denied: TuneObservation? = null
+        var foreground: String? = null
         module.monitor(select = {
+            foreground = null
             val tune = denied ?: ClusterTuneReadOnlyProbe.observe(context).also {
                 if (it.active == null && it.reason.contains("approve", ignoreCase = true)) denied = it
             }
             frameRoute(selection, factory != null, tune)
         }, create = {
-            SurfaceFlingerTimestatsProvider(checkNotNull(factory).invoke(), SystemClock::elapsedRealtime)
+            val provider = SurfaceFlingerTimestatsProvider(checkNotNull(factory).invoke(), SystemClock::elapsedRealtime)
+            object : FrameProvider by provider, ForegroundSample {
+                override val sampleReason get() = provider.waitReason
+                override suspend fun read(): FrameEvidence? = provider.read().also {
+                    foreground = provider.verifiedForeground
+                }
+            }
         }) { raw, mean, reason ->
-            val value = raw?.takeUnless { it.app == context.packageName }
+            val decision = tracker?.accept(raw,foreground)
+            if (tracker != null) targetName.value = tracker.target
+            val value = if (decision != null) decision.reading else raw?.takeUnless { it.app == context.packageName }
+            val save = settings.getBoolean("save",true)
+            if (id != null && save && decision?.marker != null) {
+                try {
+                    DukoSessionMarkerStore(context).add(id,SystemClock.elapsedRealtime(),requireNotNull(decision.marker),true)
+                } catch (cancel: CancellationException) { throw cancel }
+                catch (_: Exception) { /* Annotation failures must not stop sampling. */ }
+            }
             val old = health.value
             val key = value?.let { "${it.origin} · ${it.app} · ${it.backend}" }
             health.value = Health(old.attempts + 1,old.valid + (if (value == null) 0 else 1),
@@ -106,11 +135,26 @@ internal object FrameMonitor {
                     key != old.source) 1 else 0),key ?: old.source)
             if (value == null) {
                 live.value = null
-                statusText.value = if (raw != null) "Waiting for another app" else reason
+                val pending = decision?.waiting == true
+                val failed = reason.contains("unavailable",true) || reason.contains("paused",true) ||
+                    reason.contains("timed out") || reason == "No permitted live source"
+                indicator.value = Indicator(id,when {
+                    failed -> "FPS !"
+                    pending -> "FPS ↻"
+                    old.attempts == 0L || reason.startsWith("First sample") -> "FPS …"
+                    else -> "FPS —"
+                })
+                statusText.value = when {
+                    failed -> reason
+                    pending -> tracker?.target?.let { "Waiting for $it to return" } ?: "Waiting for a game"
+                    raw != null -> "Waiting for another app"
+                    else -> reason
+                }
             } else {
-                live.value = Live(id ?: -1L,value,mean,settings.getBoolean("hud",true))
+                live.value = Live(id ?: -1L,value,mean)
+                indicator.value = Indicator(id,"FPS —",value)
                 statusText.value = key.orEmpty()
-                if (id != null && settings.getBoolean("save",true)) withContext(Dispatchers.IO) {
+                if (id != null && save) withContext(Dispatchers.IO) {
                     ensureActive()
                     HeimdallDatabase.helper(context).writableDatabase.execSQL("""
                         INSERT INTO frame_buckets

@@ -84,9 +84,16 @@ fun HeimdallHud2(
     onHide: (() -> Unit)? = null,
 ) {
     val p = remember(profile) { profile.sanitized() }
+    val showFps = !demo && state.phase == Hud2Phase.RECORDING &&
+        com.locutus5382.heimdall.ui.v2.hudFpsEnabled()
+    val dockMode = if (minimized && showFps) com.locutus5382.heimdall.ui.v2.dockFpsMode() else "timer"
+    val frameText = if (showFps && (!minimized || dockMode != "timer")) {
+        val current by com.locutus5382.heimdall.recording.FrameMonitor.indicator.collectAsState()
+        state.indicatorLabel(current)
+    } else null
     if (minimized) {
         MinimizedHudDock(state, p, onDrag, onSettle, onRestore,
-            positionLocked = positionLocked)
+            positionLocked = positionLocked, frameText = frameText, timer = dockMode != "fps")
         return
     }
     val panelAlpha = com.locutus5382.heimdall.engine.hudPanelPaintAlpha(p.opacity, windowOpacity)
@@ -100,11 +107,6 @@ fun HeimdallHud2(
     var drawer by remember(p.locked) { mutableStateOf(false) }
     // A compact locked ribbon shares the status row. Fall back to the full renderer
     // when the user's type size, graph or field count needs more space.
-    val frameText = if (!demo && state.phase == Hud2Phase.RECORDING &&
-        com.locutus5382.heimdall.ui.v2.hudFpsEnabled()) {
-        val frame = com.locutus5382.heimdall.recording.FrameMonitor.live.collectAsState().value
-        frame?.let { state.frameLabel(it.session, it.show, it.value) } ?: "FPS —"
-    } else null
     val ribbonStatus = ((if (frameText == null) 92 else 236) * systemFontScale * p.textScale).roundToInt().coerceAtLeast(64)
     if (fit.inline && fit.rows == 1 && !p.showGraph && !p.canvasReadouts &&
         state.phase in listOf(Hud2Phase.READY, Hud2Phase.FINISHED, Hud2Phase.RECORDING) &&
@@ -122,7 +124,7 @@ fun HeimdallHud2(
                 else -> "LIVE"
             }, color = if (rec) Ink.coral else Ink.cyan, fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace, fontSize = (10 * fit.fontScale).sp, maxLines = 1)
-            if (frameText != null) Text(frameText,color=Ink.cyan,fontSize=(10 * fit.fontScale).sp,maxLines=1)
+            if (frameText != null) FpsSlot(frameText)
             values.forEach { metric ->
                 val (label, value) = reading(metric, state)
                 Box(Modifier.weight(1f)) {
@@ -134,8 +136,13 @@ fun HeimdallHud2(
         }
         return
     }
-    val width = if (p.locked) fit.widthDp else fit.widthDp.coerceAtLeast(
-        minOf(if (drawer) 300 else 248, (configuration.screenWidthDp - 16).coerceAtLeast(1)))
+    val minimum = when {
+        p.locked -> if (showFps) 222 else 1
+        showFps -> 384
+        drawer -> 300
+        else -> 248
+    }
+    val width = fit.widthDp.coerceAtLeast(minOf(minimum,(configuration.screenWidthDp - 16).coerceAtLeast(1)))
     val compact = p.locked && p.compactLocked
     val textStyle = remember(p.textShadow) {
         TextStyle(shadow = if (p.textShadow) Shadow(Color.Black, Offset(1.5f, 1.5f), 4f) else null)
@@ -178,6 +185,7 @@ fun HeimdallHud2(
                     fontSize = (10f * fit.fontScale).sp, fontWeight = FontWeight.SemiBold,
                     style = textStyle, fontFamily = FontFamily.Monospace)
             }
+            if (frameText != null) FpsSlot(frameText)
             if (!p.locked) {
                 when (state.phase) {
                     Hud2Phase.READY, Hud2Phase.FINISHED ->
@@ -193,8 +201,14 @@ fun HeimdallHud2(
                 Action("›", Ink.white, "Minimize Heimdall HUD to edge dock", onMinimize)
             }
         }
-        if (frameText != null) Text(frameText, color = Ink.cyan, fontSize = (10 * fit.fontScale).sp)
         if (drawer) {
+            if (!demo && state.phase == Hud2Phase.RECORDING) {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                Text("+ Bookmark",color=Ink.cyan,fontSize=12.sp,
+                    modifier=Modifier.clickable {
+                        com.locutus5382.heimdall.recording.RunControls.bookmark(context,state.sessionId)
+                    }.padding(8.dp))
+            }
             MetricDrawer(p, positionLocked, onPositionLock, onProfileChange, onHide)
         } else {
             // The experimental Canvas paints readouts only. Window ownership, status,
@@ -263,6 +277,17 @@ fun HeimdallHud2(
  * not another always-on-top window or telemetry observer.
  */
 @Composable
+private fun FpsSlot(text: String) {
+    val tint = when (text) {
+        "FPS ↻" -> Ink.violet
+        "FPS …", "FPS !", "FPS —" -> Ink.amber
+        else -> Ink.cyan
+    }
+    Text(text,Modifier.width(126.dp),color=tint,maxLines=1,fontFamily=FontFamily.Monospace,
+        textAlign=TextAlign.Center,fontSize=(10f / LocalDensity.current.fontScale.coerceAtLeast(1f)).sp)
+}
+
+@Composable
 private fun MinimizedHudDock(
     state: Hud2Snapshot,
     profile: HudProfile,
@@ -270,15 +295,17 @@ private fun MinimizedHudDock(
     onSettle: () -> Unit,
     onRestore: () -> Unit,
     positionLocked: Boolean,
+    frameText: String?,
+    timer: Boolean,
 ) {
     val recording = state.phase == Hud2Phase.RECORDING
     var bright by remember { mutableStateOf(true) }
     var now by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(recording, state.sessionId) {
+    LaunchedEffect(recording, state.sessionId, timer) {
         bright = true
-        while (recording) {
+        while (recording && timer) {
             now = SystemClock.elapsedRealtime()
-            delay(600L)
+            delay(1000L)
             bright = !bright
         }
     }
@@ -307,7 +334,8 @@ private fun MinimizedHudDock(
         horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         if (recording) Box(Modifier.size(8.dp).background(
             tint.copy(alpha = if (bright) 1f else .3f), RoundedCornerShape(4.dp)))
-        Text(statusText, color = Ink.white, fontWeight = FontWeight.SemiBold,
+        if (frameText != null) FpsSlot(frameText)
+        if (timer) Text(statusText, color = Ink.white, fontWeight = FontWeight.SemiBold,
             fontFamily = FontFamily.Monospace, fontSize = (12f * profile.textScale).sp, maxLines = 1)
     }
 }

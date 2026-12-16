@@ -214,6 +214,7 @@ internal fun V2ComposeHudStudio() {
                 store.save(config.copy(textShadow = !config.textShadow))
             }, label = { Text("Text shadow") })
         }
+        DockOptions()
         Text("GAMEPLAY RENDERER", color = V2Palette.cyan, fontSize = 11.sp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             com.locutus5382.heimdall.recording.HudRenderer.entries.forEach { option ->

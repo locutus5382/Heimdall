@@ -165,9 +165,11 @@ internal fun V2LiveScreen(
                 V2LiveHudEntry(compact = true) { hudSettingsOpen = true }
             }
             if (recording != null) {
+                RunOptions(recording.sessionId)
                 LiveFps(recording.sessionId)
                 V2LiveMetrics(recording)
             } else if (state.status is RecorderStatus.Idle || state.status is RecorderStatus.Finished) {
+                RunOptions(null)
                 RecentRuns(sessions, (state.status as? RecorderStatus.Finished)?.sessionId ?: 0L,
                     onAnalyze, onCompare, onRuns)
             }

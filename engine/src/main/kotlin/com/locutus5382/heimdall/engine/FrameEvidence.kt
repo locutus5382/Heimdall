@@ -80,6 +80,8 @@ object TimestatsParser {
     }
 }
 
+interface ForegroundSample { val sampleReason: String }
+
 interface FrameProvider {
     suspend fun start(): Boolean
     suspend fun read(): FrameEvidence?
@@ -121,6 +123,8 @@ class SurfaceFlingerTimestatsProvider(
         }
     }
 
+    var verifiedForeground: String? = null
+        private set
     var waitReason = "Waiting for first sample"
         private set
 
@@ -130,6 +134,7 @@ class SurfaceFlingerTimestatsProvider(
     }
 
     override suspend fun read(): FrameEvidence? {
+        verifiedForeground = null
         val previous = last
         last = null
         if (!active) return missing("Source inactive")
@@ -138,6 +143,7 @@ class SurfaceFlingerTimestatsProvider(
         val text = source.runTimestatsCommand("-dump").getOrNull() ?: return missing("Display statistics unavailable")
         val snapshot = TimestatsSnapshot(pkg, nowMs(), text)
         if (source.getForegroundPackage() != pkg) return missing("Foreground changed during sampling")
+        verifiedForeground = pkg
         if (snapshot.elapsedMs < 0) return missing("Invalid sample time")
         val layer = TimestatsParser.match(snapshot) ?: return missing("No unique layer for the foreground app")
         last = Baseline(snapshot.elapsedMs,snapshot.packageName,layer)

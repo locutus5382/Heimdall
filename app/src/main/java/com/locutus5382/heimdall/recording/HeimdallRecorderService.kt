@@ -38,6 +38,29 @@ class HeimdallRecorderService : Service() {
         private const val CHANNEL_ID = "heimdall_recorder"
     }
 
+    private var timedSession: Long? = null
+    private var timer: kotlinx.coroutines.Job? = null
+
+    private fun scheduleLimit(recording: RecorderStatus.Recording?) {
+        val id = recording?.sessionId
+        if (timedSession == id) return
+        timer?.cancel()
+        timedSession = id
+        if (recording == null || id == null) return
+        val minutes = FrameMonitor.prefs(this).getInt("minutes",0)
+        val remaining = com.locutus5382.heimdall.engine.RecordingLimit.remaining(
+            minutes,recording.startedElapsedMs,android.os.SystemClock.elapsedRealtime()) ?: return
+        timer = scope.launch {
+            kotlinx.coroutines.delay(remaining)
+            if ((engine.status.value as? RecorderStatus.Recording)?.sessionId == id) {
+                try {
+                    startService(Intent(this@HeimdallRecorderService, HeimdallRecorderService::class.java)
+                        .setAction(STOP).putExtra(HUD_STOP_SESSION,id))
+                } catch (_: RuntimeException) { RecorderForensics.note("TIMER_STOP_DISPATCH_FAILED") }
+            }
+        }
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var foregroundLive = false
@@ -161,6 +184,7 @@ class HeimdallRecorderService : Service() {
             var previousPhase: String? = null
             engine.status.collect { state ->
                 RecorderStatusHub.publish(state)
+                scheduleLimit(state as? RecorderStatus.Recording)
                 FrameMonitor.recording(applicationContext, (state as? RecorderStatus.Recording)?.sessionId)
                 // HUD 2.0 receives only the recorder's committed state.
                 // Any overlay failure is isolated from SQLite and engine state.

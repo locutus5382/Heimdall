@@ -52,6 +52,19 @@ class FrameRoutingTest {
         owner.disable()
         assertEquals(listOf("60.0","stop","30.0"),events)
     }
+    @Test fun recoversFromFailedSelectionWithoutRestartingRecording() = runBlocking {
+        var count = 0
+        val resumed = CompletableDeferred<Unit>()
+        val owner = FpsModuleController(this,Dispatchers.Unconfined,1000,1)
+        owner.monitor({
+            if (++count == 1) error("test failure")
+            FrameRoute.Reported(ct)
+        },{ error("wrong route") }) { sample,_,status ->
+            if (sample == null) assertTrue(status.contains("retrying")) else resumed.complete(Unit)
+        }
+        try { withTimeout(1000) { resumed.await() } } finally { owner.disable() }
+        assertEquals(2,count)
+    }
     @Test fun cancelWhileReadingReleasesOnce() = runBlocking {
         val owner = FpsModuleController(this,Dispatchers.Unconfined,1)
         val entered = CompletableDeferred<Unit>()

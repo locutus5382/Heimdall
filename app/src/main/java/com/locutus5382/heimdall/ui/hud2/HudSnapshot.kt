@@ -2,7 +2,7 @@ package com.locutus5382.heimdall.ui.hud2
 
 import com.locutus5382.heimdall.engine.*
 import java.util.Locale
-import kotlin.math.roundToInt
+import com.locutus5382.heimdall.recording.FrameMonitor
 
 enum class Hud2Phase { READY, PREPARING, RECORDING, SAVING, FINISHED, NEEDS_ATTENTION }
 
@@ -85,5 +85,10 @@ internal fun Hud2Snapshot.frameLabel(session: Long, visible: Boolean, evidence: 
     if (!visible || phase != Hud2Phase.RECORDING || session != sessionId ||
         !FrameEvidenceValidator.validRate(evidence.fps)) return null
     val source = if (evidence.origin == FrameSourceType.CLUSTERTUNE) "CT" else "Display"
-    return evidence.fps.roundToInt().toString() + " FPS · " + source
+    return String.format(Locale.US,"%.1f FPS · %s",evidence.fps,source)
+}
+
+internal fun Hud2Snapshot.indicatorLabel(current: FrameMonitor.Indicator): String {
+    if (phase != Hud2Phase.RECORDING || current.session != sessionId) return "FPS …"
+    return current.evidence?.let { frameLabel(sessionId,true,it) } ?: current.text
 }

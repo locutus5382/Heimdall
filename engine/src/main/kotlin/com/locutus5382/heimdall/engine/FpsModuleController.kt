@@ -9,7 +9,8 @@ import kotlinx.coroutines.sync.withLock
 class FpsModuleController(
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher = Dispatchers.IO,
-    private val intervalMs: Long = 2000L
+    private val intervalMs: Long = 2000L,
+    private val retryMs: Long = 10_000L
 ) {
     private val gate = Mutex()
     private var worker: Job? = null
@@ -48,11 +49,15 @@ class FpsModuleController(
     fun monitor(select: suspend () -> FrameRoute, create: () -> FrameProvider,
                 publish: suspend (FrameEvidence?, Double, String) -> Unit) {
         launchSession {
-            try {
-                runSession(select, create, true, publish)
-            } catch (failure: Exception) {
-                currentCoroutineContext().ensureActive()
-                publish(null, 0.0, "FPS paused · " + failure.javaClass.simpleName + " · Tap Retry in Frame monitoring")
+            while (currentCoroutineContext().isActive) {
+                try {
+                    runSession(select, create, true, publish)
+                    break
+                } catch (failure: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    publish(null, 0.0, "FPS paused · " + failure.javaClass.simpleName + " · retrying in 10 s")
+                    delay(retryMs)
+                }
             }
         }
     }
@@ -81,6 +86,7 @@ class FpsModuleController(
                 val result = withTimeoutOrNull(1500) { Result.success(active.read()) }
                 waiting = when {
                     result == null -> "FPS sample timed out"
+                    active is ForegroundSample -> active.sampleReason
                     active is SurfaceFlingerTimestatsProvider -> active.waitReason
                     else -> "Waiting for a frame sample"
                 }
@@ -110,7 +116,7 @@ class FpsModuleController(
                         currentCoroutineContext().ensureActive()
                         if (!retry) throw failure
                         session.release()
-                        pause = 10000L
+                        pause = retryMs
                         message = "FPS unavailable · ${failure.javaClass.simpleName} · retrying"
                         null
                     }

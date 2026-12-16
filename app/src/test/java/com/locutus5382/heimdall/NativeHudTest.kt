@@ -25,9 +25,16 @@ class NativeHudTest {
             assertNull(run.copy(phase = phase).frameLabel(20, true, frame))
     }
 
+    @Test fun fixedSlotNeverReusesAnEarlierSession() {
+        val old = com.locutus5382.heimdall.recording.FrameMonitor.Indicator(19,"FPS —",frame)
+        assertEquals("FPS …",run.indicatorLabel(old))
+        assertEquals("59.9 FPS · CT",run.indicatorLabel(old.copy(session=20)))
+        assertEquals("FPS ↻",run.indicatorLabel(old.copy(session=20,text="FPS ↻",evidence=null)))
+    }
+
     @Test fun sourceIsExplicit() {
-        assertEquals("60 FPS · CT", run.frameLabel(20, true, frame))
-        assertEquals("60 FPS · Display", run.frameLabel(20, true,
+        assertEquals("59.9 FPS · CT", run.frameLabel(20, true, frame))
+        assertEquals("59.9 FPS · Display", run.frameLabel(20, true,
             frame.copy(origin = FrameSourceType.SURFACE_LAYER)))
     }
 

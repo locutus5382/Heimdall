@@ -88,6 +88,7 @@ internal fun FrameSettings() {
             color = V2Palette.muted,fontSize = 12.sp)
         if (enabled) {
             HudFpsSwitch()
+            GameTrackingPanel()
             Text("The expanded HUD shows FPS during recording. A dash means no valid reading yet.",
                 color=V2Palette.muted,fontSize=12.sp)
             val live by FrameMonitor.live.collectAsStateWithLifecycle()
