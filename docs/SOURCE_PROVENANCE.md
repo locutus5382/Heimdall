@@ -106,3 +106,14 @@ Upstream license: https://github.com/keiretrogaming/pulse/blob/main/LICENSE
 - User-selected files only; supports one v1 report JSON and 1–251
   frame-time bins, retains source caveats and prevents uncontrolled ZIP
   extraction, uploads, private data acquisition or automatic FPS claims.
+
+## Peanuts Native session reports
+
+Heimdall independently reads user-selected reports using the [v1 format](https://github.com/igawa6/peanuts-native/blob/a5ff1590ba4fad0fc6ee1cd441515acfa7c36e8c/peanuts-docs/development/SESSION-REPORT.md).
+The review also covered Session.java, GameStats.java, Overlay.java, Hud.java and SocZones.java at the same revision. The upstream README, root license and Android notices describe different terms. No upstream code was copied.
+
+The producer matches overlapping observations, caps its low-frame-rate histogram at 100 ms and exports at most 120 history points. Treat these as summary data. They cannot establish exact sample timestamps or a P99 frame time.
+
+## VTools monitoring concepts
+
+[ramabondanp/vtools_en](https://github.com/ramabondanp/vtools_en) (GPL-3.0) informed the review of CPU sampling, overlay controls and graphs. Heimdall uses its own implementation and includes no VTools code or graphics. Peak core utilization describes the busiest sampled CPU core across the device. It cannot identify a particular game thread.
