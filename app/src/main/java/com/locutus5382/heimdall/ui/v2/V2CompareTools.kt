@@ -614,7 +614,7 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel, immersive: Boolean = fal
         val wide = maxWidth >= 660.dp
         val nav: @Composable () -> Unit = {
             V2PageTitle("Tools")
-            (listOf("Diagnostics", "Frame monitoring", "ClusterTune", "HUD Studio", "Exports", "Measurement guide") +
+            (listOf("Diagnostics", "Frame monitoring", "ClusterTune", "HUD Studio", "PC logs", "Exports", "Measurement guide") +
                 if (onImmersiveChange != null) listOf("Display") else emptyList()).forEach { label ->
                 HorizonChoice(selected = section == label, onClick = { section = label }, label = { Text(label) })
             }
@@ -690,6 +690,8 @@ internal fun V2ToolsScreen(model: DiagnosticsViewModel, immersive: Boolean = fal
                 }
             }
         }
+        } else if (section == "PC logs") {
+            PcLogsPanel()
         } else if (section == "Measurement guide") {
             MeasurementGuide()
         } else if (section == "Exports") {

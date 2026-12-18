@@ -103,6 +103,8 @@ internal fun controllerDestination(current: BifrostV2Destination, action: Bifros
 @Composable
 internal fun BifrostV2Shell(
     navigationKeys: SharedFlow<BifrostAction>? = null,
+    tileRequest: android.content.Intent? = null,
+    consumeTile: () -> Unit = {},
     content: @Composable (BifrostV2Destination, (BifrostV2Destination) -> Unit) -> Unit,
 ) {
     var selectedName by rememberSaveable { mutableStateOf(BifrostV2Destination.LIVE.name) }
@@ -112,6 +114,16 @@ internal fun BifrostV2Shell(
     val navigate: (BifrostV2Destination) -> Unit = {
         studio = false
         selectedName = it.name
+    }
+    LaunchedEffect(tileRequest) {
+        val request = tileRequest ?: return@LaunchedEffect
+        @Suppress("DEPRECATION")
+        val component = runCatching {
+            request.getParcelableExtra<android.content.ComponentName>(android.content.Intent.EXTRA_COMPONENT_NAME)
+        }.getOrNull()
+        navigate(BifrostV2Destination.LIVE)
+        studio = component?.className == com.locutus5382.heimdall.ui.HeimdallHudTileService::class.java.name
+        consumeTile()
     }
     LaunchedEffect(navigationKeys) {
         navigationKeys?.collect { action ->
@@ -221,12 +233,13 @@ private fun V2DestinationChip(
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(
         Modifier.fillMaxWidth().heightIn(min = 44.dp)
-            .then(polarNavigation(selected))
+            .then(pressFeedback(touch)).then(polarNavigation(selected))
             .then(if (focused) Modifier.border(2.dp, V2Palette.text, RoundedCornerShape(15.dp)) else Modifier)
             .onFocusChanged { focused = it.isFocused }
-            .clickable(role = Role.Tab, onClick = onClick)
+            .clickable(interactionSource = touch, indication = null, role = Role.Tab, onClick = onClick)
             .semantics {
                 this.selected = selected
                 contentDescription = "Navigate to " + tab.label

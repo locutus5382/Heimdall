@@ -26,19 +26,32 @@ import org.junit.runner.RunWith
 class BifrostV2NavigationAndroidTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
+    @org.junit.Before fun dismissOptionalSetup() {
+        if (compose.onAllNodesWithText("Go to Live").fetchSemanticsNodes().isNotEmpty())
+            compose.onNodeWithText("Go to Live").performClick()
+    }
+
+    @Test fun frameOptionsAreReachableWithoutStartingRecorder() {
+        compose.onNodeWithContentDescription("Frame monitoring settings")
+            .performScrollTo().performClick()
+        compose.onNodeWithText("Enable FPS monitoring").assertExists()
+        compose.onNodeWithText("Back to Live").performClick()
+        compose.onNodeWithText("Start recording").assertExists()
+    }
+
     @Test fun recorderControlsAndAnalyticsHaveDirectPaths() {
-        compose.onNodeWithText("Live observatory").assertExists()
-        compose.onNodeWithText("START").assertExists()
+        compose.onNodeWithText("Live monitor").assertExists()
+        compose.onNodeWithText("Start recording").assertExists()
         compose.onNodeWithText("Recent runs").assertExists()
         compose.onNodeWithText("All runs  ›").performClick()
         compose.onNodeWithText("Reorder").assertExists()
         compose.onNodeWithContentDescription("Navigate to Live").performClick()
-        compose.onNodeWithText("STOP & SAVE").assertDoesNotExist()
+        compose.onNodeWithText("Stop & save").assertDoesNotExist()
         compose.onNodeWithContentDescription("Navigate to Analyze").performClick()
         compose.onNodeWithText("External").assertExists()
         compose.onNodeWithText("DUKO / RECORDED EVIDENCE").assertDoesNotExist()
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        compose.onNodeWithText("Live observatory").assertExists()
+        compose.onNodeWithText("Live monitor").assertExists()
     }
 
     @Test fun destinationRetainsSaveableUiStateAcrossNavigation() {

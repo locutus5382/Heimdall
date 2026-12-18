@@ -23,6 +23,11 @@ class DeviceDiagnosticsTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
 
+    @org.junit.Before fun dismissOptionalSetup() {
+        if (compose.onAllNodesWithText("Go to Live").fetchSemanticsNodes().isNotEmpty())
+            compose.onNodeWithText("Go to Live").performClick()
+    }
+
     @Test fun capabilitySnapshotIsReadableAndUserCanInspectFromDashboard() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext
         val snapshot = runBlocking { RuntimeDiagnostics(app).capture() }

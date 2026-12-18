@@ -172,7 +172,7 @@ private fun ProfileEditor(store: GameProfileStore,original: GameProfile?,tags: D
             Field("Emulator or runtime",runtime,120,Modifier.weight(1f)) { runtime=it }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            for (label in listOf("Eden","Peanuts Native","Xendroid+","Dolphin","Native Android"))
+            for (label in listOf("Eden","Peanuts Native","Xendroid+","Dolphin","PC emulation","Native Android"))
                 HorizonChoice(runtime == label,{ runtime=label },{ Text(label) })
         }
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {

@@ -6,6 +6,7 @@ import android.os.SystemClock
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -32,6 +33,11 @@ class RecordingRoundTripTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
 
+    @org.junit.Before fun dismissOptionalSetup() {
+        if (compose.onAllNodesWithText("Go to Live").fetchSemanticsNodes().isNotEmpty())
+            compose.onNodeWithText("Go to Live").performClick()
+    }
+
     private fun <T> await(stage: String, timeoutMs: Long, body: () -> T?): T {
         val until = SystemClock.elapsedRealtime() + timeoutMs
         while (SystemClock.elapsedRealtime() < until) {
@@ -54,7 +60,7 @@ class RecordingRoundTripTest {
 
         // The previous test called the Service directly and missed broken UI wiring.
         compose.onNodeWithText("Precision · 1s").performClick()
-        compose.onNodeWithText("START").performClick()
+        compose.onNodeWithText("Start recording").performScrollTo().performClick()
         val recording = await("initial persisted recording", 30_000L) {
             (RecorderStatusHub.state.value as? RecorderStatus.Recording)
                 ?.takeIf { it.persistedSamples > 0L }
@@ -104,12 +110,12 @@ class RecordingRoundTripTest {
             Intent(app, HeimdallRecorderService::class.java)
                 .setAction(HeimdallRecorderService.START))
         compose.waitForIdle()
-        compose.onNodeWithText("START").assertDoesNotExist()
+        compose.onNodeWithText("Start recording").assertDoesNotExist()
         compose.onNodeWithText("Lightweight · 5s").assertDoesNotExist()
         compose.onNodeWithText("Balanced · 3s").assertDoesNotExist()
 
         // STOP must also originate from the dashboard, not a direct Service call.
-        compose.onNodeWithText("STOP & SAVE").performClick()
+        compose.onNodeWithText("Stop & save").performClick()
         val finished = await("original session completion", 30_000L) {
             (RecorderStatusHub.state.value as? RecorderStatus.Finished)
                 ?.takeIf { it.sessionId == originalId }
@@ -176,13 +182,13 @@ class RecordingRoundTripTest {
         // A prior completed row must be immutable when another session starts.
         // Select the lighter cadence via the actual UI for the second session.
         compose.onNodeWithText("Lightweight · 5s").performClick()
-        compose.onNodeWithText("START").performClick()
+        compose.onNodeWithText("Start recording").performScrollTo().performClick()
         val next = await("second persisted recording", 30_000L) {
             (RecorderStatusHub.state.value as? RecorderStatus.Recording)
                 ?.takeIf { it.sessionId != originalId && it.persistedSamples > 0L }
         }
         assertTrue(next.sessionId > originalId)
-        compose.onNodeWithText("STOP & SAVE").performClick()
+        compose.onNodeWithText("Stop & save").performClick()
         val second = await("second session completion", 30_000L) {
             (RecorderStatusHub.state.value as? RecorderStatus.Finished)
                 ?.takeIf { it.sessionId == next.sessionId }
@@ -225,7 +231,7 @@ class RecordingRoundTripTest {
                     it.reason == "INTERRUPTED" }
         }
         assertEquals(0L, interrupted.samples)
-        compose.onNodeWithText("START").assertExists()
+        compose.onNodeWithText("Start recording").assertExists()
 
         // Emulate death after durable STOP but before finalization:
         // inspection must finish the SAME row automatically.

@@ -102,7 +102,7 @@ internal fun FrameSettings() {
             var allowed by remember { mutableStateOf(settings.getBoolean("plugin_allowed",false)) }
             if (plugin) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Allow optional system transport", Modifier.weight(1f), color = V2Palette.text)
+                    Text("Read existing display statistics", Modifier.weight(1f), color = V2Palette.text)
                     Switch(checked = allowed, onCheckedChange = {
                         allowed = it
                         settings.edit().putBoolean("plugin_allowed",it).apply()
@@ -124,7 +124,7 @@ internal fun FrameSettings() {
             }
             if (source == FpsMode.SURFACE && (!allowed || !plugin))
                 Text("Presented FPS unavailable. Select Automatic or ClusterTune.",color = V2Palette.muted)
-            Text("Automatic checks ClusterTune first. Auto Tune reports its tuned app. Its reading age and foreground status are unverified.",
+            Text("Automatic prefers active ClusterTune. Its reading age is unknown. Presented FPS only reads existing counters. If no one has enabled them, FPS may stay blank. Heimdall never resets them.",
                 color=V2Palette.muted,fontSize=11.sp)
             for ((key,label) in listOf("save" to "Save FPS with runs",
                 "dashboard" to "Show FPS on Live")) {

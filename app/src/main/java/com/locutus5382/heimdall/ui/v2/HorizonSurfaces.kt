@@ -1,5 +1,17 @@
 package com.locutus5382.heimdall.ui.v2
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.interaction.PressInteraction
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterIsInstance
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -35,11 +47,40 @@ internal fun Modifier.horizonCard(tint: Color? = null, raised: Boolean = false):
 }
 
 @Composable
+internal fun pressFeedback(source: MutableInteractionSource): Modifier {
+    val factor = remember(source) { Animatable(1f) }
+    LaunchedEffect(source) {
+        source.interactions.filterIsInstance<PressInteraction>().collectLatest { event ->
+            when (event) {
+                is PressInteraction.Press -> factor.animateTo(.96f, tween(70))
+                is PressInteraction.Release -> {
+                    // A very short tap may start and finish in the same display frame.
+                    if (factor.value > .978f) factor.animateTo(.978f, tween(45))
+                    factor.animateTo(1f, tween(165))
+                }
+                is PressInteraction.Cancel -> factor.animateTo(1f, tween(90))
+                else -> Unit
+            }
+        }
+    }
+    return Modifier.graphicsLayer {
+        scaleX = factor.value
+        scaleY = factor.value
+    }
+}
+
+@Composable
 private fun HorizonPill(modifier: Modifier, selected: Boolean, enabled: Boolean,
-    interaction: Modifier, content: @Composable RowScope.() -> Unit) {
-    val ink = if (selected) V2Palette.cyan else V2Palette.text
-    Row(modifier.heightIn(min = 36.dp).alpha(if (enabled) 1f else .48f)
-        .clip(pillShape).background(if (selected) V2Palette.selection else Color.White.copy(alpha = .065f))
+    source: MutableInteractionSource, interaction: Modifier, content: @Composable RowScope.() -> Unit) {
+    val held by source.collectIsPressedAsState()
+    val ink by animateColorAsState(if (selected) V2Palette.cyan else V2Palette.text, tween(150), label = "Ink")
+    val fill by animateColorAsState(when {
+        held -> V2Palette.electric.copy(alpha = .44f)
+        selected -> V2Palette.selection
+        else -> Color.White.copy(alpha = .065f)
+    }, tween(if (held) 65 else 175), label = "Pill")
+    Row(modifier.then(pressFeedback(source)).heightIn(min = 40.dp).alpha(if (enabled) 1f else .48f)
+        .clip(pillShape).background(fill)
         .v2FocusOutline().then(interaction).padding(horizontal = 11.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         CompositionLocalProvider(LocalContentColor provides ink) {
@@ -52,13 +93,15 @@ private fun HorizonPill(modifier: Modifier, selected: Boolean, enabled: Boolean,
 @Composable
 internal fun HorizonAction(onClick: () -> Unit, modifier: Modifier = Modifier,
     enabled: Boolean = true, content: @Composable RowScope.() -> Unit) {
-    HorizonPill(modifier, false, enabled, Modifier.clickable(enabled = enabled,
+    val source = remember { MutableInteractionSource() }
+    HorizonPill(modifier, false, enabled, source, Modifier.clickable(interactionSource = source, indication = null, enabled = enabled,
         role = Role.Button, onClick = onClick), content)
 }
 
 @Composable
 internal fun HorizonChoice(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit,
     modifier: Modifier = Modifier, enabled: Boolean = true) {
-    HorizonPill(modifier, selected, enabled, Modifier.selectable(selected = selected,
+    val source = remember { MutableInteractionSource() }
+    HorizonPill(modifier, selected, enabled, source, Modifier.selectable(interactionSource = source, indication = null, selected = selected,
         enabled = enabled, role = Role.Tab, onClick = onClick)) { label() }
 }

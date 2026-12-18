@@ -90,8 +90,21 @@ class MainActivity : ComponentActivity() {
         applyDisplayMode()
     }
 
+    private var tileRequest by mutableStateOf<android.content.Intent?>(null)
+
+    private fun readTileIntent(request: android.content.Intent?) {
+        if (request?.action == android.service.quicksettings.TileService.ACTION_QS_TILE_PREFERENCES)
+            tileRequest = request
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        readTileIntent(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) readTileIntent(intent)
         fullscreenEnabled = displayPrefs.getBoolean("immersive", false)
         applyDisplayMode()
         val graph = (application as HeimdallApplication).graph
@@ -134,7 +147,7 @@ class MainActivity : ComponentActivity() {
             val stopRecording: () -> Unit = { dashboard.stop() }
 
             BifrostV2Theme {
-                BifrostV2Shell(navigationKeys) { page, navigate ->
+                BifrostV2Shell(navigationKeys, tileRequest, { tileRequest = null }) { page, navigate ->
                     when (page) {
                         BifrostV2Destination.LIVE -> {
                             val current by dashboard.uiState.collectAsStateWithLifecycle()

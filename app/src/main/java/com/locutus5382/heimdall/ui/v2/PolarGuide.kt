@@ -37,13 +37,9 @@ internal fun polarNavigation(selected: Boolean): Modifier {
         val radius = CornerRadius(minOf(size.height/2,20.dp.toPx()))
         drawRoundRect(V2Palette.electric.copy(alpha=.21f*f),cornerRadius=radius)
         val inset = 1.dp.toPx()
-        val path = Path().apply {
-            addRoundRect(RoundRect(Rect(inset,inset,size.width-inset,size.height-inset),radius))
-        }
-        val meter = PathMeasure().apply { setPath(path,true) }
-        val edge = Path()
-        meter.getSegment(0f,meter.length*f,edge,true)
-        drawPath(edge,lerp(V2Palette.cyan,V2Palette.electric,f),style=Stroke(1.4.dp.toPx(),cap=StrokeCap.Round))
+        drawRoundRect(lerp(V2Palette.cyan,V2Palette.electric,f).copy(alpha = f),
+            topLeft = Offset(inset,inset), size = Size(size.width - 2*inset,size.height - 2*inset),
+            cornerRadius = radius, style = Stroke(1.4.dp.toPx()))
     }
 }
 

@@ -7,6 +7,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -19,47 +21,48 @@ import com.locutus5382.heimdall.engine.HudMetric
 import com.locutus5382.heimdall.recording.HudProfileStore
 
 @Composable
-internal fun QuickSetupEntry(studio: () -> Unit) {
+internal fun QuickSetupEntry(firstLaunch: Boolean, studio: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val store = remember(context) { HudProfileStore(context) }
     var visited by remember { mutableStateOf(store.prefs.getBoolean("setup_visited", false)) }
-    var open by rememberSaveable { mutableStateOf(false) }
-    HorizonAction({
+    var open by rememberSaveable { mutableStateOf(firstLaunch && !visited) }
+    fun dismiss() {
         visited = true
         store.prefs.edit().putBoolean("setup_visited", true).apply()
-        open = true
-    }) { Text(if (visited) "Setup" else "Get started", color = V2Palette.cyan) }
+        open = false
+    }
+    HorizonAction({ open = true }) { Text(if (visited) "Setup" else "Get started", color = V2Palette.cyan) }
     if (!open) return
 
-    Dialog(onDismissRequest = { open = false },
+    Dialog(onDismissRequest = { dismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(V2Palette.background).safeDrawingPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { V2PageTitle("Set up Heimdall") }
-                HorizonAction({ open = false }) { Text("Done") }
+                HorizonAction({ dismiss() }) { Text("Go to Live") }
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val wide = maxWidth >= 660.dp
                 val first: @Composable () -> Unit = {
                     V2Surface {
-                        Text("Your first recording", color = V2Palette.cyan)
+                        Text("1   Record a scene", color = V2Palette.cyan)
                         Text("Start in Live or use Record while a game is open. Tap Record again to save, then open Analyze.",
                             color = V2Palette.text, fontSize = 14.sp)
-                        Text("Use the notification to bookmark a slowdown. HUD shows or hides the overlay independently.",
+                        Text("Tap Bookmark during a slowdown. After saving, open Analyze to find the marker. The HUD tile only controls the overlay.",
                             color = V2Palette.muted, fontSize = 13.sp)
                         TileSetupButtons()
                     }
                     V2Surface {
-                        Text("Optional FPS", color = V2Palette.cyan)
-                        Text("In Tools → Frame monitoring, choose an available source and enable Show FPS in HUD. A dash means Heimdall is waiting for a valid reading.",
+                        Text("2   Choose FPS if available", color = V2Palette.cyan)
+                        Text("On Live, tap FPS to choose a source. You can record without FPS. A dash means there is no valid current reading.",
                             color = V2Palette.text, fontSize = 13.sp)
                     }
                 }
                 val second: @Composable () -> Unit = {
                     V2Surface {
                         var applied by rememberSaveable { mutableStateOf(false) }
-                        Text("Starter ribbon", color = V2Palette.cyan)
+                        Text("3   Customize the overlay", color = V2Palette.cyan)
                         Text("Replace the visible HUD metrics with CPU and GPU load, CPU and GPU temperature, battery draw and free RAM. Uses 76% opacity.",
                             color = V2Palette.text, fontSize = 13.sp)
                         HorizonAction({
@@ -76,7 +79,7 @@ internal fun QuickSetupEntry(studio: () -> Unit) {
                         ProfileEntry()
                     }
                     V2LiveHudEntry(compact = true) {
-                        open = false
+                        dismiss()
                         studio()
                     }
                 }
@@ -95,6 +98,30 @@ internal fun QuickSetupEntry(studio: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun FrameShortcut() {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val enabled = fpsEnabled()
+    val context = LocalContext.current
+    val monitor = com.locutus5382.heimdall.recording.FrameMonitor
+    val mode = remember(open) { monitor.mode(context) }
+    val source = if (!enabled) "Off" else mode.label
+    val hud = if (hudFpsEnabled()) "HUD on" else "HUD off"
+    HorizonAction({ open = true }, Modifier.fillMaxWidth().semantics { contentDescription = "Frame monitoring settings" }) {
+        Text(if (enabled) "FPS · $source · $hud" else "FPS off · Choose source", color = V2Palette.cyan)
+    }
+    if (open) Dialog(onDismissRequest = { open = false },
+        properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(V2Palette.background).safeDrawingPadding().padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { V2PageTitle("Frame monitoring") }
+                HorizonAction({ open = false }) { Text("Back to Live") }
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { FrameSettings() }
         }
     }
 }

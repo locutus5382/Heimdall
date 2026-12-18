@@ -96,7 +96,6 @@ class SurfaceFlingerTimestatsProvider(
     private data class Baseline(val time: Long, val app: String, val layer: LayerCounter)
     private var last: Baseline? = null
     private var opened = false
-    private var enabling = false
     private var active = false
 
     override suspend fun start(): Boolean {
@@ -104,8 +103,6 @@ class SurfaceFlingerTimestatsProvider(
         if (!source.isAvailable()) return false
         opened = true
         source.start().getOrThrow()
-        enabling = true
-        source.runTimestatsCommand("-clear -enable").getOrThrow()
         active = true
         return true
     }
@@ -115,12 +112,8 @@ class SurfaceFlingerTimestatsProvider(
         active = false
         if (!opened) return
         opened = false
-        try {
-            if (enabling) withTimeout(1000) { source.runTimestatsCommand("-disable").getOrThrow() }
-        } finally {
-            enabling = false
-            withTimeout(1000) { source.stop() }
-        }
+        // Counters belong to the system. Closing only releases our local transport.
+        withTimeout(1000) { source.stop() }
     }
 
     var verifiedForeground: String? = null
@@ -147,7 +140,7 @@ class SurfaceFlingerTimestatsProvider(
         val text = dump.getOrNull() ?: return missing("Display statistics unavailable")
         val snapshot = TimestatsSnapshot(pkg, observedAt, text)
         if (snapshot.elapsedMs < 0) return missing("Invalid sample time")
-        val layer = TimestatsParser.match(snapshot) ?: return missing("No unique layer for the foreground app")
+        val layer = TimestatsParser.match(snapshot) ?: return missing("No active counters or unique game layer")
         last = Baseline(snapshot.elapsedMs,snapshot.packageName,layer)
         if (previous == null) return missing("First sample received · waiting for the next")
         if (previous.app != snapshot.packageName) return missing("App changed · measuring again")

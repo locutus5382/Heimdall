@@ -24,14 +24,13 @@ toggle and an active recording or preview gate creation. ClusterTune takes prece
 
 | Provider stage | Shared budget | Operations in order |
 |---|---:|---|
-| Start | 3000 ms | isAvailable, start, -clear -enable |
+| Start | 3000 ms | isAvailable, start |
 | Read | 1500 ms | foreground, -dump, foreground, parsing |
-| Disable | 1000 ms | -disable |
 | Close | 1000 ms | stop, including partial starts |
 
 These are cooperative deadlines. Propagate cancellation, bound blocking work and
 keep stop idempotent. Return raw stdout on success and failures separately.
-The cumulative counters require consecutive snapshots. Clearing at every read
+The cumulative counters require consecutive snapshots. Only request `-dump`. Never enable, disable or reset shared counters, including during recovery. Clearing
 invalidates that calculation. No histogram format is assumed by this contract.
 
 ## Verification

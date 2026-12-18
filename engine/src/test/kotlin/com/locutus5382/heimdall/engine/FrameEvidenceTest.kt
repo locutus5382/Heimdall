@@ -95,16 +95,30 @@ class FrameEvidenceTest {
         fake.sample = sample(5000,90)
         assertNull(p.read())
     }
+    @Test fun externalMonitorRetainsCounterOwnership() = runBlocking {
+        val fake = FakeTimestatsTransport()
+        val p = fake.provider()
+        assertTrue(p.start())
+        fake.sample = sample(1000, 900)
+        assertNull(p.read())
+        fake.sample = sample(2000, 5)
+        assertNull(p.read())
+        fake.sample = sample(3000, 65)
+        assertEquals(60.0, p.read()!!.fps, 0.0)
+        p.stop()
+        p.stop()
+        assertEquals(listOf("start", "-dump", "-dump", "-dump", "stop"), fake.calls)
+    }
+
     @Test fun lifecycleAndFailures() = runBlocking {
-        for (fail in listOf("start","-clear -enable","-disable","")) {
+        for (fail in listOf("start","")) {
             val fake = FakeTimestatsTransport().also { it.fail = fail }
             val provider = fake.provider()
             assertNull(provider.read())
-            assertEquals(fail == "" || fail == "-disable", runCatching { provider.start() }.isSuccess)
+            assertEquals(fail == "", runCatching { provider.start() }.isSuccess)
             runCatching { provider.stop() }
             provider.stop()
-            assertEquals(if (fail == "start") listOf("start","stop")
-                else listOf("start","-clear -enable","-disable","stop"), fake.calls)
+            assertEquals(listOf("start","stop"), fake.calls)
         }
         val fake = FakeTimestatsTransport().apply { available = false }
         assertFalse(fake.provider().start())
@@ -135,7 +149,8 @@ class FrameEvidenceTest {
         assertEquals("fixture",value.backend)
         assertNull(read(13000,10000))
         p.stop()
-        assertEquals(listOf("-disable","stop"),fake.calls.takeLast(2))
+        assertEquals("stop", fake.calls.last())
+        assertTrue(fake.calls.all { it in setOf("start","-dump","stop") })
     }
 
     @Test fun foregroundChangedDuringDump() = runBlocking {

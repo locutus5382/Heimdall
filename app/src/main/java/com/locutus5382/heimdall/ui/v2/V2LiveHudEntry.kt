@@ -133,7 +133,8 @@ internal fun V2LiveHudEntry(compact: Boolean = false, onSettings: () -> Unit) {
         }
         Row(Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(enabled = armed || permission, onClick = {
+            val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            Button(interactionSource = press, enabled = armed || permission, onClick = {
                 permission = Settings.canDrawOverlays(context)
                 // Disarm must remain reachable even after Android revokes
                 // overlay permission; only new ARM requires permission.
@@ -146,9 +147,9 @@ internal fun V2LiveHudEntry(compact: Boolean = false, onSettings: () -> Unit) {
                 } else {
                     issue = "Overlay permission is required for HUD display."
                 }
-            }, modifier = Modifier.weight(1f)) {
-                Text(if (missingHud) "RESTORE HUD"
-                    else if (armed) "HIDE HUD" else "LAUNCH HUD",
+            }, modifier = Modifier.weight(1f).then(pressFeedback(press))) {
+                Text(if (missingHud) "Restore HUD"
+                    else if (armed) "Hide HUD" else "Show HUD",
                     fontSize = 12.sp)
             }
             HorizonAction(onClick = onSettings, modifier = Modifier.weight(1f)) {
@@ -181,11 +182,11 @@ internal fun V2LiveHudEntry(compact: Boolean = false, onSettings: () -> Unit) {
 internal fun TileSetupButtons() {
     val context = LocalContext.current
     var feedback by remember { mutableStateOf("") }
-    fun request(hud: Boolean) {
-        val label = if (hud) "Heimdall HUD" else "Heimdall Record"
-        val service = if (hud) HeimdallHudTileService::class.java
+    fun request(hud: Boolean, mark: Boolean = false) {
+        val label = if (mark) "Heimdall Bookmark" else if (hud) "Heimdall HUD" else "Heimdall Record"
+        val service = if (mark) com.locutus5382.heimdall.ui.BookmarkTileService::class.java else if (hud) HeimdallHudTileService::class.java
             else com.locutus5382.heimdall.ui.HeimdallTileService::class.java
-        val icon = if (hud) R.drawable.ic_tile_hud else R.drawable.ic_tile_record
+        val icon = if (mark) R.drawable.ic_tile_bookmark else if (hud) R.drawable.ic_tile_hud else R.drawable.ic_tile_record
         val manual = "Open Quick Settings → Edit and add $label."
         if (Build.VERSION.SDK_INT < 33) {
             feedback = manual
@@ -205,5 +206,6 @@ internal fun TileSetupButtons() {
         HorizonAction({ request(false) },Modifier.weight(1f)) { Text("Add Record") }
         HorizonAction({ request(true) },Modifier.weight(1f)) { Text("Add HUD") }
     }
+    HorizonAction({ request(false, mark = true) }, Modifier.fillMaxWidth()) { Text("Add Bookmark tile") }
     if (feedback.isNotBlank()) Text(feedback,color=V2Palette.muted,fontSize=12.sp)
 }

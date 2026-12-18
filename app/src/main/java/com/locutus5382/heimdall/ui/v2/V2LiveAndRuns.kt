@@ -157,16 +157,19 @@ internal fun V2LiveScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    V2PageTitle("Live observatory")
+                    V2PageTitle("Live monitor")
                 }
                 if (state.status is RecorderStatus.Idle || state.status is RecorderStatus.Finished) {
-                    QuickSetupEntry { hudSettingsOpen = true }
+                    QuickSetupEntry(state.status is RecorderStatus.Idle) { hudSettingsOpen = true }
                 }
                 val start = recording?.startedElapsedMs
                 if (start != null) RecordingClock(start)
                 else Text(state.testProfile.title, color = V2Palette.muted, fontSize = 12.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                         textAlign = androidx.compose.ui.text.style.TextAlign.End)
+            }
+            (state.status as? RecorderStatus.Finished)?.let { saved ->
+                androidx.compose.runtime.key(saved.sessionId) { SavedRunSummary(saved,onAnalyze,onCompare) }
             }
             if (wideLayout) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -195,9 +198,6 @@ internal fun V2LiveScreen(
                 } else {
                     setup()
                     RunOptions(null)
-                }
-                (state.status as? RecorderStatus.Finished)?.let { saved ->
-                    androidx.compose.runtime.key(saved.sessionId) { SavedRunSummary(saved,onAnalyze,onCompare) }
                 }
                 RecentRuns(sessions, (state.status as? RecorderStatus.Finished)?.sessionId ?: 0L,
                     onAnalyze, onCompare, onRuns)
@@ -252,19 +252,22 @@ private fun V2RecorderCard(
             (state.status is RecorderStatus.NeedsAttention && state.status.sessionId != null)
         if (canStart) {
             V2SamplingMode(state)
-            Button(onClick = onStart, enabled = !state.commandPending,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+            val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            Button(onClick = onStart, interactionSource = press, enabled = !state.commandPending,
+                modifier = Modifier.fillMaxWidth().then(pressFeedback(press)).heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = V2Palette.electric,
-                    contentColor = Color.White)) { Text("START", fontWeight = FontWeight.Bold) }
+                    contentColor = Color.White)) { Text("Start recording", fontWeight = FontWeight.Bold) }
+            FrameShortcut()
         } else if (canStop) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(recording?.let { "${cadenceLabel(it.intervalMs)} cadence · locked" } ?: "Review active session",
                     modifier = Modifier.weight(1f), color = V2Palette.muted, fontSize = 11.sp)
-                Button(onClick = onStop, enabled = !state.commandPending,
+                val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                Button(onClick = onStop, interactionSource = press, modifier = pressFeedback(press), enabled = !state.commandPending,
                     colors = ButtonDefaults.buttonColors(containerColor = V2Palette.coral,
                         contentColor = V2Palette.background)) {
-                    Text("STOP & SAVE", fontWeight = FontWeight.Bold)
+                    Text("Stop & save", fontWeight = FontWeight.Bold)
                 }
             }
         }

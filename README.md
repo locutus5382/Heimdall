@@ -1,5 +1,7 @@
 # Heimdall
 
+[Beta 2 user guide](docs/USER_GUIDE.md) · [Changes and testing](docs/BETA_2.md)
+
 **Record a game, find a slowdown and compare two setups on your Android handheld.**
 
 Heimdall shows live performance readings over a game and saves them for review. You can use it to answer questions like *Does a lower power profile still hold the same frame rate?* or *What changed when the game started stuttering after ten minutes?*
@@ -24,7 +26,7 @@ Look at the curves as well as the averages. A short dip can disappear in a whole
 
 Open **Tools → Frame monitoring** to enable collection and check the active source. **Show FPS in HUD** controls visibility separately. Turning off collection preserves earlier recordings and imports.
 
-- **Presented FPS** describes frames presented on Android. Live readings require a compatible source such as ClusterTune. The standard checkout excludes the optional firmware plugin.
+- **Presented FPS** describes frames presented on Android. The optional transport can read existing display counters. ClusterTune is a separate live source. The standard checkout excludes the optional firmware plugin.
 - **Guest FPS** comes from an emulator report. A game and the Android display can run at different rates, so Heimdall keeps the two measurements separate.
 - **FPS —** means there is no reliable current reading. With **Follow recorded game** enabled, switching apps can leave a gap. Return to the game and let the foreground layer stabilize. Check Frame monitoring if the gap persists.
 
