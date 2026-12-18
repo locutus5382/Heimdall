@@ -53,7 +53,10 @@ def main() -> int:
         found = frozenset(PERMISSION.findall(result.stdout))
         # No permissions at all indicates a broken or unexpectedly changed parser.
         missing = REQUIRED - found
-        unexpected = found - ALLOWED
+        allowed = ALLOWED
+        if "package: com.locutus5382.heimdall.beta3" in result.stdout.splitlines():
+            allowed = REQUIRED | {"com.locutus5382.heimdall.beta3.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"}
+        unexpected = found - allowed
         print(f"{apk}: {len(found)} merged permissions")
         for permission in sorted(found):
             print(f"  {permission}")
