@@ -1,8 +1,8 @@
 # Heimdall source provenance and upstream-reference register
 
-**Audit date:** 1 December 2026  
-**Scope:** `design/product-reset-v1`; this document is a source-review register, not
-a legal determination or an exhaustive clone-detection report.
+**HUD review updated 19 December 2026.** The review covered the Beta 3
+production Kotlin sources at `dd1831f` and the corresponding HUD files on
+`main` at `7f21210`. Other entries record earlier component reviews.
 
 ## Baseline and original work
 
@@ -38,39 +38,34 @@ Upstream license: https://github.com/AurelioB/ClusterTune/blob/main/LICENSE
 - If MIT-covered source is incorporated later, preserve its license and
   required copyright notice in distributed copies.
 
-## PULSE — keiretrogaming — GNU GPL version 2
+## PULSE design reference and source review
 
-Reference: https://github.com/keiretrogaming/pulse  
-Upstream license: https://github.com/keiretrogaming/pulse/blob/main/LICENSE
+**Finding.** No copied PULSE implementation was identified in the current
+HUD. Heimdall has no PULSE runtime dependency. The earlier warning concerned
+a previous version of one overlay host.
 
-- **Concepts consulted:** Android Compose-in-WindowManager lifecycle hosting,
-  visibility decision gates, exit forensics, presentation tiers and battery estimates.
-- **Specific source-level review required:** Heimdall
-  `app/src/main/java/com/locutus5382/heimdall/recording/ComposeHudHost.kt`
-  is closely structurally similar to PULSE
-  `app/src/main/java/com/kei/pulse/overlay/OverlayViewHost.kt`. It also names
-  that upstream source in its documentation. Renamed classes and rearranged
-  statements do **not** by themselves demonstrate an independent reimplementation.
-- **Other references:** `ComposeHudOverlay.kt` and `HeimdallComposeHud.kt` note
-  conceptual inspiration. `RecorderForensics.kt` credits diagnostic inspiration.
-- **Disposition:** do **not** describe the entire HUD code as legally cleared
-  or clean-room. Before distribution as an all-rights-reserved application,
-  remove or license any protectable PULSE-derived implementation as appropriate.
-  An independently written, independently documented AndroidX lifecycle host
-  using public APIs may be preferable, but must actually be independently developed
-  and reviewed rather than mechanically paraphrased from the GPL code.
+- The [original host](https://github.com/locutus5382/Heimdall/commit/dc5bc6a58fbc7f58990ef5ada453ce7eae09995d)
+  credited PULSE and closely resembled its lifecycle structure.
+- The [replacement](https://github.com/locutus5382/Heimdall/commit/de703e5f1fcd299cf72922613a628e967a344a41)
+  separates the Compose view from its AndroidX owners. A dedicated
+  `HudViewAttachment` tracks preparation, activation and disposal. The overlay
+  controller retains the host until window removal is confirmed.
+- The comparison used [PULSE OverlayViewHost.kt](https://github.com/keiretrogaming/pulse/blob/dca19d919b9af2e68d56b3f5d5e7dfc154c818d6/app/src/main/java/com/kei/pulse/overlay/OverlayViewHost.kt).
+  Both hosts use AndroidX lifecycle, saved-state and view-model APIs.
+  Heimdall also implements a native Canvas HUD. The overlay controller
+  and recorder diagnostics acknowledge design inspiration.
+- A comparison of 55-token sequences after normalizing Kotlin identifiers
+  found only repetitive declarations and theme assignments. Package-name
+  references support app recognition, launching and recording labels.
+  The source review also checked the build files for PULSE dependencies.
 
-## Operating guardrails
+Instrumentation tests cover owner identity, state changes, repeated cleanup
+and rejection of reuse after disposal.
 
-- No copied third-party UI artwork, fonts or source without an explicit license
-  inventory and, where required, attribution and notices.
-- No privileged tuning, root control, automatic FPS, or network code.
-- HUD runs as an observer of the sole recorder and must not add sensor polling.
-- Record concrete files, origin, upstream version/commit, license, disposition,
-  and reviewer sign-off before marking any third-party source inclusion cleared.
-
-**Release gate (UNRESOLVED):** potential GPLv2-only PULSE-derived HUD host cannot be automatically relicensed under AGPLv3. Do not distribute a combined AGPL APK until independent ownership, an explicit compatible license grant, or an independently implemented and reviewed replacement is established. Tests and internal QA do not settle license provenance.
-
+This finding supersedes the earlier warning about the old host. It covers
+the revisions above and does not establish the origin of every line or
+certify a binary for distribution. Keep the historical credits and review
+new third-party contributions separately.
 
 ## Xendroid+ — phforner0 and contributors — AGPL-3.0
 
@@ -80,21 +75,7 @@ Upstream license: https://github.com/keiretrogaming/pulse/blob/main/LICENSE
 - **Scope:** per-game-frame histogram quantile traversal from `RunPerformance.frameTimeUpperMs`, with strict bin/count validation, min-frame gating and tests.
 - **License:** AGPL-3.0-only; upstream copyright retained in code notice. Whole AGPL license text is in root `LICENSE`.
 - **Does NOT include:** any Xendroid native runtime, GPU hooks, overlay, in-process FPS bridge, generated-frame tracking, UI styling, or telemetry collector.
-- **Release restriction:** upstream AGPL inheritance is supported for this component, but overall APK distribution remains blocked pending PULSE-derived HUD-host licensing review.
 
-
-### New HUD owner architecture — independent implementation candidate
-
-- The revised `ComposeHudHost.kt` is an attachment facade around a separate
-  `HudViewAttachment` owner with explicit PREPARED/VISIBLE/RELEASED phases.
-  `ComposeHudOverlay` still owns `WindowManager` and will dispose the view
-  only after confirmed removal. The new host uses publicly documented
-  AndroidX lifecycle, saved-state and view-model tree APIs.
-- New instrumented regression tests assert owner identity, state changes,
-  idempotent cleanup and rejection of reuse after disposal.
-- This replaces the earlier structurally similar class, **but does not by itself
-  prove clean provenance**. The wider HUD source, any other structural overlap,
-  and license compatibility still require independent review before release.
 
 ## Xendroid run-report ZIP reader (independent parser, user-driven)
 

@@ -26,8 +26,8 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
  *
  * This replacement uses standard AndroidX ViewTree ownership APIs with a
  * dedicated, explicit attachment lifetime rather than making the Compose
- * view itself act as a lifecycle owner. Licensing/provenance of the entire
- * existing HUD remains a separate release-review gate.
+ * view itself act as a lifecycle owner. See docs/SOURCE_PROVENANCE.md
+ * for the history of the earlier host.
  */
 internal class ComposeHudHost(context: Context) : GameplayHudHost {
     private val attachment = HudViewAttachment()

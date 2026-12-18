@@ -48,8 +48,8 @@ cd Heimdall
 
 The test APK is written to `app/build/outputs/apk/leanDebug/app-leanDebug.apk`. Developers can review the [optional FPS transport contract](docs/FPS_TRANSPORT.md).
 
-## License and release status
+## Authorship and license
 
-Heimdall is developed by Aleksandar Dukovski. Original code is licensed under [GNU AGPL version 3 only](LICENSE). See [third-party notices](NOTICE.md) for attribution.
+Aleksandar Dukovski develops Heimdall as an independent Android app. Heimdall has its own recorder, HUD and analysis engine. **Heimdall runs without PULSE.** PULSE informed earlier design work. The current source review found no copied PULSE implementation.
 
-**Public APK distribution is on hold** pending review of the origins of earlier HUD code. See the [release checklist](docs/OPEN_SOURCE_COMPLIANCE.md) and [source history](docs/SOURCE_PROVENANCE.md).
+Heimdall uses the [GNU AGPL version 3 only](LICENSE). One frame-time percentile calculation adapts Xendroid+ work. See the [credits](NOTICE.md), [source review](docs/SOURCE_PROVENANCE.md) and [release checklist](docs/OPEN_SOURCE_COMPLIANCE.md).

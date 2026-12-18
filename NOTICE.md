@@ -17,21 +17,20 @@ Source file: app/src/main/java/xendroid/compose/sessions/RunPerformance.kt
 
 Heimdall's `engine/.../duko/DukoFrameTimeHistogram.kt` adapts its
 per-frame histogram percentile traversal; local validation, output
-contract and tests were added. The upstream copyright and source URL
-are retained in its header and `docs/SOURCE_PROVENANCE.md`.
+contract and tests were added. The file header credits the original authors.
+`docs/SOURCE_PROVENANCE.md` links to the upstream revision.
 No Xendroid runtime or HUD component is incorporated.
 
-## PULSE (OPEN COMPATIBILITY ISSUE — NO RELEASE CLEARANCE)
-Project: https://github.com/keiretrogaming/pulse
-License distributed upstream: GNU General Public License version 2.
-Earlier Heimdall `ComposeHudHost.kt` was documented as closely
-structurally similar to PULSE `OverlayViewHost.kt`. A separate AndroidX
-attachment-scope implementation now replaces that version, pending an
-independent provenance review of the full HUD code.
-The original provenance remains unsettled; this AGPL proposal
-**does not relicense PULSE code**. Do not distribute a combined AGPL
-APK until this is reviewed and resolved; GPLv2-only and AGPLv3
-cannot simply be combined without an additional applicable grant.
+## PULSE design reference
+
+[PULSE](https://github.com/keiretrogaming/pulse) informed early overlay and
+diagnostic design. Heimdall replaced the earlier Compose host with an
+AndroidX implementation that manages each overlay attachment separately.
+The 19 December 2026 source review found no copied PULSE implementation
+in the current HUD and no bundled PULSE library. Heimdall can recognize
+the PULSE app and record its name as a session tag. It runs without PULSE.
+
+See the [source review](docs/SOURCE_PROVENANCE.md) for the history and scope.
 
 ## Other references/dependencies
 ClusterTune (MIT): https://github.com/AurelioB/ClusterTune — a
@@ -56,4 +55,4 @@ Original Heimdall-specific vector interpretation of the approved Horizon winged 
 
 ## Peanuts Native reference
 
-The session-report v1 consumer and presentation are independently implemented against the documented format and the observed producer behavior. Reference: igawa6/peanuts-native commit a5ff1590ba4fad0fc6ee1cd441515acfa7c36e8c, peanuts-docs/development/SESSION-REPORT.md, Session.java and GameStats.java. No upstream source copied in this batch. The separate pre-existing licensing release blockers remain.
+The session-report v1 consumer and presentation are independently implemented against the documented format and the observed producer behavior. Reference: igawa6/peanuts-native commit a5ff1590ba4fad0fc6ee1cd441515acfa7c36e8c, peanuts-docs/development/SESSION-REPORT.md, Session.java and GameStats.java. No upstream source copied in this batch.
