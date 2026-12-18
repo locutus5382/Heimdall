@@ -9,7 +9,7 @@ data class GameProfile(
     fun normalized(): GameProfile {
         val clean = tags.sanitized().copy(origin = MeasurementOrigin.USER_DECLARED)
         val title = name.trim().take(64).trim()
-        require(title.isNotEmpty() && clean.game.isNotEmpty() && clean.emulator.isNotEmpty())
+        require(title.isNotEmpty() && clean.emulator.isNotEmpty())
         return copy(name = title,tags = clean,appearance = appearance?.takeIf { it.isNotBlank() })
     }
 

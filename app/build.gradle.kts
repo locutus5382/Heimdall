@@ -19,8 +19,8 @@ android {
         applicationId = "com.locutus5382.heimdall"
         minSdk = 31
         targetSdk = 36
-        versionCode = 69
-        versionName = "1.0.0-beta.2"
+        versionCode = 70
+        versionName = "1.0.0-beta.3"
         resValue("string", "heimdall_build_revision", heimdallBuildRevision)
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Only the minified instrumentation APK references JDK annotation APIs.
@@ -41,6 +41,15 @@ android {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
+        }
+        create("preview") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".beta3"
+            isDebuggable = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            matchingFallbacks += listOf("debug")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         create("leanDebug") {
             // Installable, R8-optimized QA APK signed by the normal debug key.

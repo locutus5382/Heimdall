@@ -64,7 +64,7 @@ internal enum class BifrostV2Destination(val label: String, val short: String) {
 }
 
 internal object V2Palette {
-    val background = Color(0xFF090E15)
+    val background = Color(0xFF080F19)
     val rail = Color(0xFF0F1620)
     val panel = Color(0xFF101823)
     val raised = Color(0xFF1B2735)
@@ -74,16 +74,16 @@ internal object V2Palette {
     val text = Color(0xFFF2F7FC)
     val muted = Color(0xFF94A7BE)
     val subtle = muted
-    val electric = Color(0xFF3385FF)
-    val cyan = Color(0xFF7CE4FF)
+    val electric = Color(0xFF2569F5)
+    val cyan = Color(0xFF94DDFF)
     val violet = Color(0xFFBAACFF)
-    val yellow = Color(0xFFFFD044)
+    val yellow = Color(0xFFFFD475)
     val coral = Color(0xFFFF4D6D)
-    val teal = Color(0xFF1DD3A7)
+    val teal = Color(0xFF94DDFF)
     val selection = Color(0xFF173D5E)
     val temperature = Color(0xFFC2AEFF)
     val runA = cyan
-    val runB = Color(0xFFFFD044)
+    val runB = Color(0xFFFFD475)
     val amber = runB
     val horizon = Brush.linearGradient(listOf(background, Color(0xFF0E1721), Color(0xFF0D151F), background))
     val surfaceGlow: Brush = Brush.linearGradient(listOf(raised, panel))
@@ -138,7 +138,7 @@ internal fun BifrostV2Shell(
     BackHandler(enabled = studio || destination != BifrostV2Destination.LIVE) {
         if (studio) studio = false else navigate(BifrostV2Destination.LIVE)
     }
-    var collapsed by rememberSaveable { mutableStateOf(false) }
+
     val stateHolder = rememberSaveableStateHolder()
     val page: @Composable () -> Unit = {
         if (studio) {
@@ -156,41 +156,33 @@ internal fun BifrostV2Shell(
     ) {
         val landscape = maxWidth >= 720.dp || (maxWidth > maxHeight && maxWidth >= 560.dp)
         val short = maxHeight < 420.dp
+        val showBrand = maxWidth >= 680.dp
         if (landscape) {
-            Row(Modifier.fillMaxSize()) {
-                Column(
-                    Modifier.width(if (collapsed) 52.dp else 72.dp).fillMaxHeight()
-                        .background(V2Palette.rail)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 6.dp, vertical = if (short) 6.dp else 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (short) 3.dp else 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        Modifier.width(if (short) 34.dp else 44.dp).height(if (short) 34.dp else 44.dp)
-                            .horizonCard(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Image(
-                            painter = painterResource(R.drawable.ic_heimdall_brand),
-                            contentDescription = null,
-                            modifier = Modifier.width(if (short) 30.dp else 36.dp).height(if (short) 30.dp else 36.dp),
-                        )
-                    }
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().background(V2Palette.background)
+                    .height(if (short) 46.dp else 56.dp).padding(horizontal=14.dp),
+                    verticalAlignment=Alignment.CenterVertically) {
+                    Image(painterResource(R.drawable.ic_heimdall_brand),null,
+                        Modifier.width(40.dp).height(40.dp))
+                    if (showBrand) Text("HEIMDALL", color=V2Palette.text,
+                        letterSpacing=2.sp,fontWeight=FontWeight.Bold,fontSize=15.sp,
+                        modifier=Modifier.padding(end=24.dp))
                     BifrostV2Destination.entries.forEach { item ->
-                        V2DestinationChip(item, selected = !studio && destination == item,
-                            compact = true, short = short, iconsOnly = collapsed, onClick = { navigate(item) })
-                    }
-                    Box(Modifier.fillMaxWidth().height(48.dp).v2FocusOutline()
-                        .clickable { collapsed = !collapsed }
-                        .semantics { contentDescription = if (collapsed) "Expand navigation" else "Collapse navigation" },
-                        contentAlignment = Alignment.Center) {
-                        Text(if (collapsed) "›" else "‹", color = V2Palette.muted, fontSize = 23.sp)
+                        val active = !studio && destination==item
+                        val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                        val tint by androidx.compose.animation.animateColorAsState(
+                            if(active) V2Palette.cyan else V2Palette.muted,label="Section")
+                        Box(Modifier.weight(1f).fillMaxHeight().then(pressFeedback(touch))
+                            .v2FocusOutline().clickable(touch,null,role=Role.Tab) { navigate(item) }
+                            .semantics { selected=active; contentDescription="Navigate to "+item.label },
+                            contentAlignment=Alignment.Center) {
+                            Text(item.label,color=tint,fontSize=14.sp,maxLines=1)
+                            if(active) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth(.48f)
+                                .height(2.dp).background(V2Palette.cyan))
+                        }
                     }
                 }
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    page()
-                }
+                Box(Modifier.weight(1f).fillMaxWidth()) { page() }
             }
         } else {
             Column(Modifier.fillMaxSize()) {

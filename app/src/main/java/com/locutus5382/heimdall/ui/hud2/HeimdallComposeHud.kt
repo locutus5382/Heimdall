@@ -39,9 +39,9 @@ import androidx.compose.ui.unit.sp
 import com.locutus5382.heimdall.engine.*
 
 internal object Ink {
-    val cyan = Color(0xFF7CE4FF)
-    val amber = Color(0xFFFF7A2F)
-    val violet = Color(0xFFB5ACFF)
+    val cyan = Color(0xFF94DDFF)
+    val amber = Color(0xFFFFD475)
+    val violet = Color(0xFFC9DCFF)
     val coral = Color(0xFFFF4D6D)
     val white = Color(0xFFF2F7FC)
     val muted = Color(0xFF94A7BE)
@@ -52,9 +52,9 @@ internal object Ink {
 
 private fun metricTint(item: HudMetric, profile: HudProfile): Color = if (!profile.categoryColors) Ink.white else when (item) {
     HudMetric.GPU_LOAD, HudMetric.GPU_CLOCK -> Ink.violet
-    HudMetric.FREE_MEMORY, HudMetric.MEMORY_PSI, HudMetric.MEMORY_FULL_PSI -> Color(0xFFCAB2FF)
+    HudMetric.FREE_MEMORY, HudMetric.MEMORY_PSI, HudMetric.MEMORY_FULL_PSI -> Color(0xFFDCE8F7)
     HudMetric.BATTERY_POWER, HudMetric.BATTERY_CURRENT, HudMetric.BATTERY_VOLTAGE,
-    HudMetric.BATTERY, HudMetric.BATTERY_RUNTIME -> Color(0xFF1DD3A7)
+    HudMetric.BATTERY, HudMetric.BATTERY_RUNTIME -> Color(0xFF94DDFF)
     HudMetric.CPU_TEMP, HudMetric.GPU_TEMP, HudMetric.BATTERY_TEMP, HudMetric.THERMAL_HEADROOM, HudMetric.THERMAL_STATUS -> Ink.amber
     HudMetric.CPU_LOAD, HudMetric.CPU_CLOCK, HudMetric.BUSIEST_CORE -> Ink.cyan
     else -> if (item.coreIndex != null || item.policyId != null || item == HudMetric.CPU_PSI) Ink.cyan else Ink.white
@@ -136,6 +136,7 @@ fun HeimdallHud2(
         }
         return
     }
+    val compass = p.layout == HudLayout.CARD
     val minimum = when {
         p.locked -> if (showFps) 222 else 1
         showFps -> 384
@@ -149,7 +150,7 @@ fun HeimdallHud2(
     }
     Column(
         Modifier.width(width.dp)
-            .clip(RoundedCornerShape(7.dp))
+            .clip(RoundedCornerShape(if (compass) 15.dp else 9.dp))
             .background(Ink.inner.copy(alpha = panelAlpha))
             .testTag("hud2-" + p.layout.token)
             .padding(horizontal = if (compact) 5.dp else 8.dp, vertical = if (compact) 3.dp else 4.dp),
@@ -169,7 +170,7 @@ fun HeimdallHud2(
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 val recording = state.phase == Hud2Phase.RECORDING
-                val phaseTint = if (recording) Ink.coral else if (
+                val phaseTint = if (recording) Ink.amber else if (
                     state.phase == Hud2Phase.READY || state.phase == Hud2Phase.FINISHED
                 ) Ink.cyan else Ink.amber
                 Box(Modifier.size(6.dp).background(phaseTint, RoundedCornerShape(5.dp)))
@@ -221,7 +222,7 @@ fun HeimdallHud2(
                     PrecisionReadout(metric, name, value, metricTint(metric, p))
                 }
             }
-            if (p.canvasReadouts && p.locked) {
+            if (p.canvasReadouts && p.locked && !compass) {
                 PrecisionCanvasReadouts(readouts, fit, p.showLabels, p.textShadow, demo)
             } else {
                 Column(Modifier.fillMaxWidth().drawWithContent {
@@ -250,7 +251,15 @@ fun HeimdallHud2(
                         readouts.chunked(columns).forEach { group ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 group.forEach { item ->
-                                    Box(Modifier.weight(1f)) {
+                                    val accent = if (item == readouts.first()) Ink.cyan else item.tint
+                                    Box(Modifier.weight(1f).then(if (compass) Modifier
+                                        .background(accent.copy(alpha=if (item == readouts.first()) .16f else .064f), RoundedCornerShape(8.dp))
+                                        .drawWithContent {
+                                            drawContent()
+                                            val u = 2.dp.toPx()
+                                            drawRoundRect(accent, Offset(u, size.height*.26f),
+                                                Size(u,size.height*.48f),CornerRadius(u))
+                                        }.padding(start=8.dp,end=3.dp) else Modifier)) {
                                         PrecisionHudValue(item, fit, p.showLabels, textStyle)
                                     }
                                 }

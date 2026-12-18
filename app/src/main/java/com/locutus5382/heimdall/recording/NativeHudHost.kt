@@ -196,8 +196,10 @@ internal class NativeHudHost(
             p.locked -> if (fpsPrefs.getBoolean("enabled",false) && fpsPrefs.getBoolean("hud",true)) max(222, fit.widthDp) else fit.widthDp
             else -> max(if (fpsPrefs.getBoolean("enabled",false) && fpsPrefs.getBoolean("hud",true)) 374 else 294, fit.widthDp)
         }.coerceAtMost((screen.screenWidthDp - 12).coerceAtLeast(1)))
+        panel.cornerRadius = dp(if (p.layout == HudLayout.CARD && !dock) 15 else 9).toFloat()
         panel.setColor(Color.argb((255 * hudPanelPaintAlpha(p.opacity, alphaWindow)).roundToInt(), 9, 14, 21))
         val interactive = !dock && !p.locked
+        status.setTextColor(if(state.phase==Hud2Phase.RECORDING) 0xffffd475.toInt() else Color.WHITE)
         status.visibility = if (dock && dockMode() == "fps") GONE else VISIBLE
         fps.layoutParams.width = dp(if (dock) 128 else if (p.locked) 124 else
             ((desiredWidth / density).toInt() - 260).coerceIn(56,128))
@@ -261,8 +263,8 @@ internal class NativeHudHost(
             FrameMonitor.indicator.collect { current ->
                 val display = state.indicatorLabel(current)
                 fps.setTextColor(when (display) {
-                    "FPS ↻" -> 0xffb5acff.toInt()
-                    "FPS !", "FPS …", "FPS —" -> 0xffff7a2f.toInt()
+                    "FPS ↻" -> 0xffc9dcff.toInt()
+                    "FPS !", "FPS …", "FPS —" -> 0xffffd475.toInt()
                     else -> CYAN
                 })
                 fps.visibility = VISIBLE
@@ -352,11 +354,13 @@ internal class NativeHudHost(
     }
 }
 
-private val CYAN = 0xff7ce4ff.toInt()
+private val CYAN = 0xff94ddff.toInt()
 private val CORAL = 0xffff4d6d.toInt()
 
 private class MetricSurface(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE }
+    private var compass = false
+    private val tilePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val unit = resources.displayMetrics.density
     private var fields = emptyList<HudMetric>()
     private var values = emptyList<Pair<String, String>>()
@@ -373,6 +377,7 @@ private class MetricSurface(context: Context) : View(context) {
     fun configure(p: HudProfile, metrics: List<HudMetric>, plan: HudFitPlan) {
         fit = plan
         fields = metrics
+        compass = p.layout == HudLayout.CARD
         labels = p.showLabels
         graph = p.showGraph
         stacked = labels && !fit.table && !fit.inline
@@ -380,12 +385,12 @@ private class MetricSurface(context: Context) : View(context) {
         row = size * if (stacked) 30 else 18
         colors = IntArray(fields.size) { i ->
             if (!p.categoryColors) Color.WHITE else when (fields[i]) {
-                HudMetric.GPU_LOAD, HudMetric.GPU_CLOCK -> 0xffb5acff.toInt()
-                HudMetric.FREE_MEMORY, HudMetric.MEMORY_PSI, HudMetric.MEMORY_FULL_PSI -> 0xffcab2ff.toInt()
+                HudMetric.GPU_LOAD, HudMetric.GPU_CLOCK -> 0xffc9dcff.toInt()
+                HudMetric.FREE_MEMORY, HudMetric.MEMORY_PSI, HudMetric.MEMORY_FULL_PSI -> 0xffdce8f7.toInt()
                 HudMetric.CPU_TEMP, HudMetric.GPU_TEMP, HudMetric.BATTERY_TEMP,
-                HudMetric.THERMAL_HEADROOM, HudMetric.THERMAL_STATUS -> 0xffff7a2f.toInt()
+                HudMetric.THERMAL_HEADROOM, HudMetric.THERMAL_STATUS -> 0xffffd475.toInt()
                 HudMetric.BATTERY_POWER, HudMetric.BATTERY_CURRENT, HudMetric.BATTERY_VOLTAGE,
-                HudMetric.BATTERY, HudMetric.BATTERY_RUNTIME -> 0xff1dd3a7.toInt()
+                HudMetric.BATTERY, HudMetric.BATTERY_RUNTIME -> 0xff94ddff.toInt()
                 HudMetric.ELAPSED, HudMetric.SAMPLE_COUNT -> Color.WHITE
                 else -> CYAN
             }
@@ -435,11 +440,18 @@ private class MetricSurface(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         if (!::fit.isInitialized) return
         val cell = width.toFloat() / fit.columns
-        val space = (cell - 4 * unit).coerceAtLeast(1f)
+        val space = (cell - (if(compass) 13 else 4) * unit).coerceAtLeast(1f)
         val labelWidth = if (!labels || stacked) 0f else space * .48f
         for (i in values.indices) {
-            val x = cell * (i % fit.columns) + 2 * unit
+            val x = cell * (i % fit.columns) + (if(compass) 10 else 2) * unit
             val top = row * (i / fit.columns)
+            if (compass) {
+                val left = x - 8*unit
+                tilePaint.color = if(i==0) 0x304598ef else 0x167ca8d8
+                canvas.drawRoundRect(left,top+unit,left+cell-4*unit,top+row-unit,6*unit,6*unit,tilePaint)
+                tilePaint.color = if(i==0) CYAN else colors[i]
+                canvas.drawRoundRect(left+2*unit,top+row*.27f,left+4*unit,top+row*.73f,unit,unit,tilePaint)
+            }
             val (key, value) = values[i]
             if (labels) text(canvas, key, x, top + (if (stacked) 10 else 13) * size,
                 if (stacked) space else labelWidth - unit, 9 * size, Color.LTGRAY)

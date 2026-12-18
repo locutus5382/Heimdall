@@ -16,7 +16,7 @@ internal fun normalizedRunName(raw: String): String =
         .dropLastWhile { it.isHighSurrogate() }
 
 internal fun SavedSession.runName(names: Map<Long, String>): String =
-    names[id]?.takeIf { it.isNotBlank() } ?: listOf(game, emulator)
+    names[id]?.takeIf { it.isNotBlank() } ?: listOf(game, emulator, driver, tuning)
         .filter { it.isNotBlank() }.joinToString(" · ")
 
 internal fun SavedSession.runCaption(names: Map<Long, String>): String {

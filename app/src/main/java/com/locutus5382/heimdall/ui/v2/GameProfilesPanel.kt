@@ -74,7 +74,7 @@ internal fun ProfilesDialog(fromRun: Long? = null, history: ((String)->Unit)? = 
                 val existing = profiles.firstOrNull { it.first == editing }
                 val start = when (editing) {
                     "copy" -> seed
-                    "new" -> DukoSessionContext()
+                    "new" -> store.tags.readDraft()
                     else -> existing?.second?.tags
                 }
                 if (start == null) Text(if (readError) "Could not read run" else "Loading setup…",color=V2Palette.muted)
@@ -97,7 +97,7 @@ internal fun ProfilesDialog(fromRun: Long? = null, history: ((String)->Unit)? = 
                         val (id,p) = entry
                         V2Surface {
                             Text(p.name,color=V2Palette.text,fontWeight=FontWeight.Bold,fontSize=16.sp)
-                            Text(listOf(p.tags.game,p.tags.emulator,p.tags.graphicsDriver,p.tags.performanceMode,
+                            Text(listOf(p.tags.game,p.tags.emulator,p.tags.graphicsDriver,p.tags.tuningTool,p.tags.performanceMode,
                                 p.tags.fanProfile).filter { it.isNotBlank() }.joinToString(" · "),color=V2Palette.cyan)
                             if (p.appearance != null) Text("Applies HUD appearance until you change it.",color=V2Palette.muted,fontSize=11.sp)
                             Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -110,7 +110,7 @@ internal fun ProfilesDialog(fromRun: Long? = null, history: ((String)->Unit)? = 
                                     } catch (_: IllegalStateException) { status = "Recording is active" }
                                     catch (_: IllegalArgumentException) { status = "Edit the stored HUD appearance before applying" }
                                 },enabled=canUse) { Text(if (once) "Use once" else "Keep using") }
-                                if (history != null) HorizonAction({ history(p.tags.game); close() }) { Text("Game history") }
+                                if (history != null && p.tags.game.isNotBlank()) HorizonAction({ history(p.tags.game); close() }) { Text("Game history") }
                                 HorizonAction({ editing=id; status="" }) { Text("Edit") }
                                 HorizonAction({ remove=entry }) { Text("Delete",color=V2Palette.coral) }
                             }
@@ -155,7 +155,7 @@ private fun ProfileEditor(store: GameProfileStore,original: GameProfile?,tags: D
     var notes by rememberSaveable { mutableStateOf(tags.notes) }
     var appearance by rememberSaveable { mutableStateOf(original?.appearance) }
     val duplicate = names.any { it.equals(name.trim(),true) }
-    val valid = !duplicate && name.isNotBlank() && game.isNotBlank() && runtime.isNotBlank()
+    val valid = !duplicate && name.isNotBlank() && runtime.isNotBlank()
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
             Field("Profile name",name,64,Modifier.weight(1f)) { name=it }
@@ -165,10 +165,10 @@ private fun ProfileEditor(store: GameProfileStore,original: GameProfile?,tags: D
                     clusterTuneProfile=if (cluster == true) preset else "Unknown",notes=notes),appearance))
             },enabled=valid) { Text("Save profile") }
         }
-        if (!valid) Text(if (duplicate) "Choose a unique profile name." else "Name, game and runtime are required.",
+        if (!valid) Text(if (duplicate) "Choose a unique profile name." else "Choose a profile name and runtime.",
             color=V2Palette.yellow,fontSize=12.sp)
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Field("Game",game,120,Modifier.weight(1f)) { game=it }
+            Field("Game (optional)",game,120,Modifier.weight(1f)) { game=it }
             Field("Emulator or runtime",runtime,120,Modifier.weight(1f)) { runtime=it }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {

@@ -1,6 +1,21 @@
-# Heimdall • Beta 2 field guide
+# Heimdall • Beta 3 • Arctic Horizon
 
 Heimdall records how your handheld behaves while you play. Start with one question, such as “Does my quieter fan setting cause slowdowns after ten minutes?” A useful first recording needs no FPS setup.
+
+## Quick setup
+
+On **Live**, choose the emulator, driver and tuning tool you use. Each menu includes **Custom** for a name or version of your own. The choice becomes a label for future recordings. It cannot install a driver, enable ClusterTune or start PULSE. The FPS source is controlled separately.
+
+- **Add game** is optional. Leave it empty for a label such as **Eden · TurnipZ v0.5.0 · Stock**. Clear the title in its menu to leave it out again.
+- **Recent setups** reuses the visible tags from a completed recording. Use **Game profiles** for more details such as performance, fan and HUD settings.
+- Choosing another emulator recalls the last driver you picked for it in Quick setup. Check that the summary above the recording button matches your test. Clear a tag when unsure.
+- Search Runs by driver or tuning label even after renaming a run. Archived or older runs keep their original metadata.
+
+## Choose a HUD
+
+Open **Live → HUD Studio**. Use **Ribbon** across the top or **Vertical ribbon** at the side. **Compass card** puts values in pairs and highlights your first selected metric. **Grid** retains the adaptive layout. A narrow or large-text screen may reduce the column count.
+
+Choose your metrics and order, then adjust opacity and size. Minimize to the dock to preserve space. Lock the HUD to let game touches pass through and use the separate unlock control to restore editing. The optional CPU graph is independent of FPS. No FPS trace is required.
 
 ## First run on an Odin 2 Portal
 

@@ -174,14 +174,14 @@ internal fun V2ComposeHudStudio() {
         FlowRow(Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            maxItemsInEachRow = 3) {
-            listOf(HudLayout.PILL, HudLayout.SPINE, HudLayout.RIBBON).forEach { layout ->
-                val active = config.layout == layout ||
-                    (layout == HudLayout.SPINE && config.layout == HudLayout.CARD)
+            maxItemsInEachRow = 4) {
+            listOf(HudLayout.RIBBON, HudLayout.SPINE, HudLayout.CARD, HudLayout.PILL).forEach { layout ->
+                val active = config.layout == layout
                 HorizonChoice(active, onClick = { store.saveLayout(layout) }, label = {
                     Text(when (layout) {
                         HudLayout.PILL -> "Grid"
-                        HudLayout.CARD, HudLayout.SPINE -> "Table"
+                        HudLayout.SPINE -> "Vertical ribbon"
+                        HudLayout.CARD -> "Compass card"
                         HudLayout.RIBBON -> "Ribbon"
                     })
                 })
@@ -199,7 +199,7 @@ internal fun V2ComposeHudStudio() {
             Text(if (config.showLabels) "METRIC LABELS ON" else "METRIC LABELS OFF")
         }
         Text("POSITION", color = V2Palette.cyan, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), maxItemsInEachRow = 3) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), maxItemsInEachRow = 4) {
             HudAnchor.entries.forEach { option ->
                 HorizonChoice(selected = option == anchor, onClick = {
                     store.saveAnchor(option); anchor = option
@@ -268,7 +268,7 @@ internal fun V2ComposeHudStudio() {
         FlowRow(Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
-            maxItemsInEachRow = 3) {
+            maxItemsInEachRow = 4) {
             listOf(.55f, .85f, .95f).forEach { opacity ->
                 HorizonAction(onClick = {
                     store.save(config.copy(opacity = opacity))

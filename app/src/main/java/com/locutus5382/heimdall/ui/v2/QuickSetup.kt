@@ -47,7 +47,7 @@ internal fun QuickSetupEntry(firstLaunch: Boolean, studio: () -> Unit) {
                 val first: @Composable () -> Unit = {
                     V2Surface {
                         Text("1   Record a scene", color = V2Palette.cyan)
-                        Text("Start in Live or use Record while a game is open. Tap Record again to save, then open Analyze.",
+                        Text("Pick emulator, driver and tuning on Live, or skip them. Add a title only if you want it in this run. Tap Record in Quick Settings while playing, then tap it again to save.",
                             color = V2Palette.text, fontSize = 14.sp)
                         Text("Tap Bookmark during a slowdown. After saving, open Analyze to find the marker. The HUD tile only controls the overlay.",
                             color = V2Palette.muted, fontSize = 13.sp)

@@ -130,7 +130,7 @@ internal class DukoSessionContextStore(
     }
 
     suspend fun previousSetup(game: String, runtime: String): DukoSessionContext? = withContext(Dispatchers.IO) {
-        if (game.isBlank() || runtime.isBlank()) return@withContext null
+        if (runtime.isBlank()) return@withContext null
         val id = helper.readableDatabase.rawQuery("""
             SELECT t.session_id FROM duko_session_contexts t JOIN sessions s ON s.id=t.session_id
             WHERE t.game=? COLLATE NOCASE AND t.emulator=? COLLATE NOCASE AND s.status='COMPLETED'

@@ -15,7 +15,7 @@ class GameProfileTest {
     }
     @Test fun malformedOrUnknownProfilesAreSkipped() {
         val fields = GameProfile("Demo",tags).fields()
-        for ((i,v) in mapOf(0 to "2",1 to " ",2 to "",3 to " ",8 to "yes")) {
+        for ((i,v) in mapOf(0 to "2",1 to " ",3 to " ",8 to "yes")) {
             assertNull(GameProfile.fromFields(fields.toMutableList().apply { set(i,v) }))
         }
         assertNull(GameProfile.fromFields(fields.dropLast(1)))

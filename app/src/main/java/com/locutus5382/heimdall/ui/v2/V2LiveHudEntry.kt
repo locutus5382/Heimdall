@@ -85,7 +85,7 @@ internal fun mayToggleHud(armed: Boolean, hasOverlayPermission: Boolean): Boolea
 
 /** Primary HUD entry point, now on LIVE rather than under diagnostics. */
 @Composable
-internal fun V2LiveHudEntry(compact: Boolean = false, onSettings: () -> Unit) {
+internal fun V2LiveHudEntry(compact: Boolean = false, hero: Boolean = false, onSettings: () -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val store = remember(context) { HudProfileStore(context.applicationContext) }
@@ -119,6 +119,38 @@ internal fun V2LiveHudEntry(compact: Boolean = false, onSettings: () -> Unit) {
             owner.lifecycle.removeObserver(resumeObserver)
         }
     }
+    fun toggle() {
+                permission = Settings.canDrawOverlays(context)
+                // Disarm must remain reachable even after Android revokes
+                // overlay permission; only new ARM requires permission.
+                if (mayToggleHud(store.enabled(), permission)) {
+                    val restore = hudTileDecision(store.enabled(), permission,
+                        HudWindowStatusHub.state.value) == HudTileDecision.RESTORE
+                    issue = setHudArmed(context, store,
+                        requested = if (restore) true else !store.enabled())
+                    armed = store.enabled()
+                } else {
+                    issue = "Overlay permission is required for HUD display."
+                }
+    }
+    if (hero) {
+        HorizonAction({
+            if (!permission && !armed) {
+                runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + context.packageName))) }
+                    .onFailure { issue = "Overlay permission settings unavailable." }
+            } else toggle()
+        }) {
+            Text(when {
+                missingHud -> "Restore HUD"
+                armed -> "Hide HUD"
+                !permission -> "Allow HUD"
+                else -> "Show HUD"
+            })
+        }
+        issue?.let { Text(it,color=V2Palette.warning,fontSize=11.sp) }
+        return
+    }
     V2Surface {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("In-game HUD", color = V2Palette.cyan,
@@ -135,18 +167,7 @@ internal fun V2LiveHudEntry(compact: Boolean = false, onSettings: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             Button(interactionSource = press, enabled = armed || permission, onClick = {
-                permission = Settings.canDrawOverlays(context)
-                // Disarm must remain reachable even after Android revokes
-                // overlay permission; only new ARM requires permission.
-                if (mayToggleHud(store.enabled(), permission)) {
-                    val restore = hudTileDecision(store.enabled(), permission,
-                        HudWindowStatusHub.state.value) == HudTileDecision.RESTORE
-                    issue = setHudArmed(context, store,
-                        requested = if (restore) true else !store.enabled())
-                    armed = store.enabled()
-                } else {
-                    issue = "Overlay permission is required for HUD display."
-                }
+                toggle()
             }, modifier = Modifier.weight(1f).then(pressFeedback(press))) {
                 Text(if (missingHud) "Restore HUD"
                     else if (armed) "Hide HUD" else "Show HUD",

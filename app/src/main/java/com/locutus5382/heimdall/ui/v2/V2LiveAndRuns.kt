@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.horizontalScroll
+import com.locutus5382.heimdall.engine.duko.setupLabel
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
@@ -155,49 +156,72 @@ internal fun V2LiveScreen(
         val wideLayout = maxWidth >= 560.dp
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
-                    V2PageTitle("Live monitor")
+            val ready = state.status is RecorderStatus.Idle || state.status is RecorderStatus.Finished
+            val draft = recordingDraft()
+            val saved = state.status as? RecorderStatus.Finished
+            Column(Modifier.fillMaxWidth().arcticSky().padding(horizontal=14.dp,vertical=10.dp),
+                verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text(if (recording!=null) "●  RECORDING   /   #"+recording.sessionId else "Live monitor",
+                        color=if(recording!=null) V2Palette.yellow else V2Palette.cyan, fontWeight=FontWeight.Bold,
+                        fontSize=13.sp,letterSpacing=1.sp,modifier=Modifier.weight(1f))
+                    if (ready) QuickSetupEntry(state.status is RecorderStatus.Idle) { hudSettingsOpen=true }
                 }
-                if (state.status is RecorderStatus.Idle || state.status is RecorderStatus.Finished) {
-                    QuickSetupEntry(state.status is RecorderStatus.Idle) { hudSettingsOpen = true }
-                }
-                val start = recording?.startedElapsedMs
-                if (start != null) RecordingClock(start)
-                else Text(state.testProfile.title, color = V2Palette.muted, fontSize = 12.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.End)
-            }
-            (state.status as? RecorderStatus.Finished)?.let { saved ->
-                androidx.compose.runtime.key(saved.sessionId) { SavedRunSummary(saved,onAnalyze,onCompare) }
-            }
-            if (wideLayout) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.weight(1.15f)) { V2RecorderCard(state, recording, onStart, onStop) }
-                    Box(Modifier.weight(1f)) { V2LiveHudEntry(compact = true) { hudSettingsOpen = true } }
-                }
-            } else {
-                V2RecorderCard(state, recording, onStart, onStop)
-                V2LiveHudEntry(compact = true) { hudSettingsOpen = true }
+                if(ready) {
+                    Text(if(saved==null) "Ready to record" else if(saved.reason=="COMPLETED") "Run saved" else "Run interrupted",
+                        fontSize=if(wideLayout) 38.sp else 29.sp, lineHeight=44.sp,
+                        fontWeight=FontWeight.Bold,color=V2Palette.text,letterSpacing=(-1).sp)
+                    Text((if(saved!=null) "Next run  ·  " else "")+draft.setupLabel().ifBlank { "Choose tags below or start without them" },
+                        maxLines=2,overflow=TextOverflow.Ellipsis,color=V2Palette.text,fontSize=14.sp)
+                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(9.dp),
+                        verticalAlignment=Alignment.CenterVertically) {
+                        val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                        Button(onClick=onStart,interactionSource=press,enabled=!state.commandPending,
+                            modifier=pressFeedback(press).heightIn(min=48.dp),shape=RoundedCornerShape(15.dp),
+                            colors=ButtonDefaults.buttonColors(containerColor=V2Palette.electric,contentColor=Color.White)) {
+                            Text("Start recording",fontWeight=FontWeight.Bold)
+                        }
+                        V2LiveHudEntry(hero=true) { hudSettingsOpen=true }
+                        HorizonAction({hudSettingsOpen=true}) { Text("HUD Studio") }
+                        if(saved!=null) HorizonAction({onAnalyze(saved.sessionId)}) { Text("Analyze #"+saved.sessionId) }
+                    }
+                    state.issue?.let { Text(it,color=V2Palette.warning) }
+                } else if(recording!=null) {
+                    recording.startedElapsedMs?.let { RecordingClock(it) }
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Button(onClick=onStop,enabled=!state.commandPending,
+                            colors=ButtonDefaults.buttonColors(containerColor=V2Palette.electric,contentColor=Color.White)) {
+                            Text("Stop & save")
+                        }
+                        Text("${recording.persistedSamples} samples saved",color=V2Palette.text)
+                    }
+                    state.issue?.let { Text(it,color=V2Palette.warning) }
+                } else V2RecorderCard(state,recording,onStart,onStop)
             }
             if (recording != null) {
                 RunOptions(recording.sessionId)
                 LiveFps(recording.sessionId)
                 V2LiveMetrics(recording)
-            } else if (state.status is RecorderStatus.Idle || state.status is RecorderStatus.Finished) {
-                val setup: @Composable () -> Unit = {
-                    Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                        ProfileEntry()
-                        Text((if (state.testProfile.nextOnly) "Next only · " else "") + state.testProfile.details,
-                            color=V2Palette.muted,fontSize=12.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
-                    }
-                }
+                V2LiveHudEntry(compact=true) { hudSettingsOpen=true }
+            } else if (ready) {
+                TagStrip(draft,saved?.sessionId ?: 0L)
+                if (state.testProfile.nextOnly) Text("Tags apply to the next recording only",color=V2Palette.yellow)
+                if (saved!=null) androidx.compose.runtime.key(saved.sessionId) { SavedRunSummary(saved,onAnalyze,onCompare) }
                 if (wideLayout) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.weight(1f)) { setup() }
-                    Box(Modifier.weight(1.35f)) { RunOptions(null) }
+                    Column(Modifier.weight(1.2f),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                        FrameShortcut()
+                        V2SamplingMode(state)
+                        RunOptions(null)
+                    }
+                    Box(Modifier.weight(1f)) { V2Surface {
+                        Text("Quick Settings",color=V2Palette.cyan)
+                        TileSetupButtons()
+                    } }
                 } else {
-                    setup()
+                    FrameShortcut()
+                    V2SamplingMode(state)
                     RunOptions(null)
+                    TileSetupButtons()
                 }
                 RecentRuns(sessions, (state.status as? RecorderStatus.Finished)?.sessionId ?: 0L,
                     onAnalyze, onCompare, onRuns)
@@ -536,6 +560,7 @@ internal fun V2RunsScreen(
                 (runtime.isBlank() || runtime == run.emulator) &&
                 (mode.isBlank() || mode == run.performanceMode) && (term.isEmpty() || run.id.toString().contains(term) ||
                 run.runName(names).contains(term, ignoreCase = true) ||
+                run.driver.contains(term,true) || run.tuning.contains(term,true) ||
                 run.game.contains(term, ignoreCase = true) || run.emulator.contains(term, ignoreCase = true) ||
                 run.performanceMode.contains(term,ignoreCase=true) || run.reason.contains(term, ignoreCase = true) ||
                 date.contains(term, ignoreCase = true))
@@ -675,8 +700,8 @@ internal fun V2RunsScreen(
         state.notice?.let { notice -> item { Text(notice, color = V2Palette.coral) } }
         itemsIndexed(shown, key = { _,row -> row.first.nameKey }) { index, (session, date) ->
             Column(Modifier.fillMaxWidth().animateItemPlacement(tween(180))) {
-            if (grouped && (index == 0 || !session.game.equals(shown[index-1].first.game,true))) {
-                Text(session.game.ifBlank { "Untagged" },color=V2Palette.cyan,fontWeight=FontWeight.Bold,
+            if (grouped && session.game.isNotBlank() && (index == 0 || !session.game.equals(shown[index-1].first.game,true))) {
+                Text(session.game,color=V2Palette.cyan,fontWeight=FontWeight.Bold,
                     modifier=Modifier.padding(vertical=6.dp))
             }
             val order = selectionOrder[session.id] ?: -1
@@ -763,8 +788,8 @@ private fun V2RunRow(inArchive: Boolean, archive: ()->Unit, delete: ()->Unit,
             Text(formatV2Time(s.endedAtMs - s.startedAtMs) + " · " + s.samples + " samples" +
                 (s.sampleIntervalMs?.let { " · " + cadenceLabel(it) + " cadence" } ?: ""),
                 color = V2Palette.text, fontSize = 13.sp)
-            if (name != listOf(s.game,s.emulator).filter { it.isNotBlank() }.joinToString(" · ") && (s.game.isNotBlank() || s.emulator.isNotBlank()))
-                Text(listOf(s.game,s.emulator).filter { it.isNotBlank() }.joinToString(" · "),
+            if (name != s.runName(emptyMap()) && s.runName(emptyMap()).isNotBlank())
+                Text(s.runName(emptyMap()),
                     color=V2Palette.text,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
             if (s.performanceMode.isNotEmpty() || s.hasFps)
                 Text(listOfNotNull(s.performanceMode.takeIf { it.isNotBlank() }, "FPS recorded".takeIf { s.hasFps }).joinToString(" · "),

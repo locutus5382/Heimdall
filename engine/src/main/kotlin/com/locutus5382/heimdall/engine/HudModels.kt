@@ -5,9 +5,9 @@ enum class HudLayout(val token: String, val title: String) {
     // Persisted tokens from older alpha builds remain readable; their new
     // presentation is the approved dense utility-first layout.
     PILL("pill", "Adaptive grid"),
-    CARD("card", "Vertical Status Panel"),
+    CARD("card", "Compass card"),
     RIBBON("ribbon", "Adaptive ribbon"),
-    SPINE("spine", "Vertical Status (legacy)");
+    SPINE("spine", "Vertical ribbon");
 
     fun next(): HudLayout = entries[(ordinal + 1) % entries.size]
 

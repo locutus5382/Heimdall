@@ -59,7 +59,7 @@ class RecordingRoundTripTest {
         // this test begins. The final exact-one-row assertion guards freshness.
 
         // The previous test called the Service directly and missed broken UI wiring.
-        compose.onNodeWithText("Precision · 1s").performClick()
+        compose.onNodeWithText("Balanced · 1s").performScrollTo().performClick()
         compose.onNodeWithText("Start recording").performScrollTo().performClick()
         val recording = await("initial persisted recording", 30_000L) {
             (RecorderStatusHub.state.value as? RecorderStatus.Recording)
@@ -111,8 +111,8 @@ class RecordingRoundTripTest {
                 .setAction(HeimdallRecorderService.START))
         compose.waitForIdle()
         compose.onNodeWithText("Start recording").assertDoesNotExist()
-        compose.onNodeWithText("Lightweight · 5s").assertDoesNotExist()
-        compose.onNodeWithText("Balanced · 3s").assertDoesNotExist()
+        compose.onNodeWithText("Long · 5s").assertDoesNotExist()
+        compose.onNodeWithText("Eco · 3s").assertDoesNotExist()
 
         // STOP must also originate from the dashboard, not a direct Service call.
         compose.onNodeWithText("Stop & save").performClick()
@@ -181,7 +181,7 @@ class RecordingRoundTripTest {
         // Repeated recordings are an important real-world failure mode.
         // A prior completed row must be immutable when another session starts.
         // Select the lighter cadence via the actual UI for the second session.
-        compose.onNodeWithText("Lightweight · 5s").performClick()
+        compose.onNodeWithText("Long · 5s").performScrollTo().performClick()
         compose.onNodeWithText("Start recording").performScrollTo().performClick()
         val next = await("second persisted recording", 30_000L) {
             (RecorderStatusHub.state.value as? RecorderStatus.Recording)
@@ -209,7 +209,7 @@ class RecordingRoundTripTest {
                 assertFalse(c.moveToNext())
             }
         }
-        compose.onNodeWithText("Precision · 1s").performClick()
+        compose.onNodeWithText("Balanced · 1s").performScrollTo().performClick()
 
         // Emulate process death between writing a session and receiving STOP.
         // Opening the dashboard must NOT silently allocate another row.

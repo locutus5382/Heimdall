@@ -1,6 +1,6 @@
 # Heimdall
 
-[Beta 2 user guide](docs/USER_GUIDE.md) · [Changes and testing](docs/BETA_2.md)
+[Beta 3 user guide](docs/USER_GUIDE.md) · [Changes and testing](docs/BETA_3.md)
 
 **Record a game, find a slowdown and compare two setups on your Android handheld.**
 

@@ -17,7 +17,7 @@ object HudPrecisionFit {
         val system = systemScale.takeIf { it.isFinite() && it > 0 } ?: 1f
         var font = p.textScale
         val compact = p.locked && p.compactLocked
-        var table = p.layout == HudLayout.CARD || p.layout == HudLayout.SPINE
+        var table = p.layout == HudLayout.SPINE
         val chrome = if (p.locked) 32 else 88
         val graph = if (p.showGraph) 30 else 0
         if (table && chrome + graph + count * 18 * font * system > availableHeight) table = false
@@ -26,7 +26,8 @@ object HudPrecisionFit {
         val stacked = (longest * 7.7f + 8f) * font * system
         val inlineWidth = (longest * 7.7f + 42f) * font * system
         val preferred = when {
-            table -> 240
+            table -> 192
+            p.layout == HudLayout.CARD -> 276
             p.layout == HudLayout.PILL -> 400
             compact -> (minOf(count, 8) * (inlineWidth + 4) + 18).roundToInt().coerceAtLeast(150)
             else -> 640
@@ -36,7 +37,7 @@ object HudPrecisionFit {
         val inline = compact && !table && p.layout == HudLayout.RIBBON && inner >= inlineWidth * minOf(2, count)
         val cell = if (inline) inlineWidth else stacked
         val columns = if (table) 1 else {
-            val maxColumns = minOf(count, if (p.layout == HudLayout.PILL) 4 else 8)
+            val maxColumns = minOf(count, when (p.layout) { HudLayout.CARD -> 2; HudLayout.PILL -> 4; else -> 8 })
             (maxColumns downTo 1).first {
                 it <= maxColumns && (it == 1 || inner >= cell * it + 4 * (it - 1))
             }
