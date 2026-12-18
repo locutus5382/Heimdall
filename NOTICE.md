@@ -21,17 +21,6 @@ contract and tests were added. The file header credits the original authors.
 `docs/SOURCE_PROVENANCE.md` links to the upstream revision.
 No Xendroid runtime or HUD component is incorporated.
 
-## PULSE design reference
-
-[PULSE](https://github.com/keiretrogaming/pulse) informed early overlay and
-diagnostic design. Heimdall replaced the earlier Compose host with an
-AndroidX implementation that manages each overlay attachment separately.
-The 19 December 2026 source review found no copied PULSE implementation
-in the current HUD and no bundled PULSE library. Heimdall can recognize
-the PULSE app and record its name as a session tag. It runs without PULSE.
-
-See the [source review](docs/SOURCE_PROVENANCE.md) for the history and scope.
-
 ## Other references/dependencies
 ClusterTune (MIT): https://github.com/AurelioB/ClusterTune — a
 read-only provider contract is consulted; preserve relevant MIT notices

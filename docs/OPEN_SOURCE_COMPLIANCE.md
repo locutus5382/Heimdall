@@ -3,13 +3,6 @@
 Heimdall is licensed under [GNU AGPL version 3 only](../LICENSE).
 [NOTICE.md](../NOTICE.md) records authorship, adaptations and references.
 
-## HUD review, 19 December 2026
-
-The [source comparison](SOURCE_PROVENANCE.md) found no copied PULSE
-implementation in the current HUD. The earlier host was replaced.
-The old host warning is retired for the reviewed source revisions.
-The checks below still apply to each APK.
-
 ## Xendroid adaptation
 - Origin: https://github.com/phforner0/Xendroid-Plus
 - Revision: `8b1919d36a2634759d829342f1524678c5e1c1fc`
