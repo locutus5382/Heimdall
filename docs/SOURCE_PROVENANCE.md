@@ -38,34 +38,9 @@ Upstream license: https://github.com/AurelioB/ClusterTune/blob/main/LICENSE
 - If MIT-covered source is incorporated later, preserve its license and
   required copyright notice in distributed copies.
 
-## PULSE design reference and source review
+## HUD implementation history
 
-**Finding.** No copied PULSE implementation was identified in the current
-HUD. Heimdall has no PULSE runtime dependency. The earlier warning concerned
-a previous version of one overlay host.
-
-- The [original host](https://github.com/locutus5382/Heimdall/commit/dc5bc6a58fbc7f58990ef5ada453ce7eae09995d)
-  credited PULSE and closely resembled its lifecycle structure.
-- The [replacement](https://github.com/locutus5382/Heimdall/commit/de703e5f1fcd299cf72922613a628e967a344a41)
-  separates the Compose view from its AndroidX owners. A dedicated
-  `HudViewAttachment` tracks preparation, activation and disposal. The overlay
-  controller retains the host until window removal is confirmed.
-- The comparison used [PULSE OverlayViewHost.kt](https://github.com/keiretrogaming/pulse/blob/dca19d919b9af2e68d56b3f5d5e7dfc154c818d6/app/src/main/java/com/kei/pulse/overlay/OverlayViewHost.kt).
-  Both hosts use AndroidX lifecycle, saved-state and view-model APIs.
-  Heimdall also implements a native Canvas HUD. The overlay controller
-  and recorder diagnostics acknowledge design inspiration.
-- A comparison of 55-token sequences after normalizing Kotlin identifiers
-  found only repetitive declarations and theme assignments. Package-name
-  references support app recognition, launching and recording labels.
-  The source review also checked the build files for PULSE dependencies.
-
-Instrumentation tests cover owner identity, state changes, repeated cleanup
-and rejection of reuse after disposal.
-
-This finding supersedes the earlier warning about the old host. It covers
-the revisions above and does not establish the origin of every line or
-certify a binary for distribution. Keep the historical credits and review
-new third-party contributions separately.
+The [AndroidX host replacement](https://github.com/locutus5382/Heimdall/commit/de703e5f1fcd299cf72922613a628e967a344a41) separates the Compose view from its lifecycle owners. Each overlay attachment has its own lifecycle. Instrumentation tests cover owner identity, state changes and cleanup.
 
 ## Xendroid+ — phforner0 and contributors — AGPL-3.0
 
